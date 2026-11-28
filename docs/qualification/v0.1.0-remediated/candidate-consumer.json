@@ -1,0 +1,47 @@
+{
+  "archive_file_count": 490,
+  "archive_inventory_sha256": "2953e539860709f1677c3a8e2d44d51b11d0b36a0e31b827856781a62e1bceaf",
+  "sqlite": {
+    "version": "v1.14.53",
+    "module_sum": "h1:mnTM0owzUMrKuLo+0w51NUiB0ir2Fo7kFXlPt/l3BGs=",
+    "go_mod_sum": "h1:6JTjA44L93a0QCyJef5YvlPoKXntQPjzWv5gtm9sB6w="
+  },
+  "output": [
+    "ticket accepted; routing request retained; attempts=0",
+    "routing calls=1; open runs=0",
+    "triager succeeded; queue=expedited",
+    "replay verified 5 commits, 1 intent; queue=expedited"
+  ],
+  "go_doc": [
+    "Create",
+    "Open",
+    "Store.Run",
+    "Store.RunProgress",
+    "Store.Close",
+    "Store.AdmitInput",
+    "Store.ApproveContinuation",
+    "InspectExecution",
+    "ExecutionSnapshot.Run",
+    "ExecutionSnapshot.History",
+    "Replay",
+    "RunOptions",
+    "Provision.AssetScopes",
+    "ErrCapabilityUnavailable",
+    "ErrAdapterOutput",
+    "ErrIneligible"
+  ],
+  "module_verify": "all modules verified",
+  "go_version": "go version go1.27.4 darwin/arm64",
+  "target": [
+    "darwin",
+    "arm64",
+    "1"
+  ],
+  "mode": "candidate",
+  "commit": "f8226e352fe5ef7f0c29a9e36821c25ad3ac1542",
+  "version": "v0.1.0",
+  "module_sum": "h1:H59Glr+5y85Iw19FUyKFpvawezuj82Uiw2zZCkG1+dU=",
+  "go_mod_sum": "h1:bcCHLYgenqOFuEiadL70fQjYGYCi7XaIwZXW7y69Iy0=",
+  "archive_bytes": 2698782,
+  "archive_sha256": "7ac9d59136d4661e04cadd848e1e26c6492e33172bc9941e989f66a5b371ca7d"
+}
