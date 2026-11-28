@@ -1,0 +1,132 @@
+{
+  "source": "f8226e352fe5ef7f0c29a9e36821c25ad3ac1542",
+  "source_tree": "095ceb5b85f91eaca29f169af0ce4875237f00ac",
+  "later_commits_not_covered_by_suites": [
+    "44cfb9b17ea3af3b7a2d5307fa66da495a6dcde8 Run the integration-tagged suites in CI"
+  ],
+  "platform": "Go 1.27.4, Darwin 27.3.0 arm64, CGO enabled, Apple clang 21.0.0",
+  "suites": [
+    {
+      "commit": "f8226e352fe5ef7f0c29a9e36821c25ad3ac1542",
+      "mode": "integration",
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "-count=1",
+        "-timeout=60m",
+        "-tags",
+        "integration",
+        "./..."
+      ],
+      "seconds": 457.46,
+      "exit": 0,
+      "valid": true,
+      "named_passed": 3148,
+      "named_skipped": 1,
+      "named_failed": 0,
+      "skips": [
+        "github.com/JakeFAU/alan/internal/durabletest.TestPhase3B3BaselineS2CompletionExpectedFailure"
+      ],
+      "packages": {
+        "github.com/JakeFAU/alan/adapters/lookup": "pass",
+        "github.com/JakeFAU/alan/adapters/openai": "pass",
+        "github.com/JakeFAU/alan/adapters/openmeteo": "pass",
+        "github.com/JakeFAU/alan/adapters/receiptquery": "pass",
+        "github.com/JakeFAU/alan/author": "pass",
+        "github.com/JakeFAU/alan/cmd/alan": "pass",
+        "github.com/JakeFAU/alan/compose": "pass",
+        "github.com/JakeFAU/alan/effects": "pass",
+        "github.com/JakeFAU/alan/examples/delegation": "pass",
+        "github.com/JakeFAU/alan/examples/inspect-execution": "skip",
+        "github.com/JakeFAU/alan/examples/investigator": "pass",
+        "github.com/JakeFAU/alan/examples/outing-planner": "pass",
+        "github.com/JakeFAU/alan/examples/quickstart": "skip",
+        "github.com/JakeFAU/alan/examples/ticket-routing": "skip",
+        "github.com/JakeFAU/alan/examples/weather-agent": "pass",
+        "github.com/JakeFAU/alan/internal/boundary": "pass",
+        "github.com/JakeFAU/alan/internal/durabletest": "pass",
+        "github.com/JakeFAU/alan/internal/executor": "pass",
+        "github.com/JakeFAU/alan/internal/fixture": "pass",
+        "github.com/JakeFAU/alan/internal/storetest": "skip",
+        "github.com/JakeFAU/alan/internal/testcmd/alan-resource": "pass",
+        "github.com/JakeFAU/alan/runtime": "pass",
+        "github.com/JakeFAU/alan/schema": "pass"
+      }
+    },
+    {
+      "commit": "f8226e352fe5ef7f0c29a9e36821c25ad3ac1542",
+      "mode": "race",
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "-count=1",
+        "-timeout=60m",
+        "-race",
+        "-tags",
+        "integration",
+        "./..."
+      ],
+      "seconds": 4532.52,
+      "exit": 0,
+      "valid": true,
+      "named_passed": 3148,
+      "named_skipped": 1,
+      "named_failed": 0,
+      "skips": [
+        "github.com/JakeFAU/alan/internal/durabletest.TestPhase3B3BaselineS2CompletionExpectedFailure"
+      ],
+      "packages": {
+        "github.com/JakeFAU/alan/adapters/lookup": "pass",
+        "github.com/JakeFAU/alan/adapters/openai": "pass",
+        "github.com/JakeFAU/alan/adapters/openmeteo": "pass",
+        "github.com/JakeFAU/alan/adapters/receiptquery": "pass",
+        "github.com/JakeFAU/alan/author": "pass",
+        "github.com/JakeFAU/alan/cmd/alan": "pass",
+        "github.com/JakeFAU/alan/compose": "pass",
+        "github.com/JakeFAU/alan/effects": "pass",
+        "github.com/JakeFAU/alan/examples/delegation": "pass",
+        "github.com/JakeFAU/alan/examples/inspect-execution": "skip",
+        "github.com/JakeFAU/alan/examples/investigator": "pass",
+        "github.com/JakeFAU/alan/examples/outing-planner": "pass",
+        "github.com/JakeFAU/alan/examples/quickstart": "skip",
+        "github.com/JakeFAU/alan/examples/ticket-routing": "skip",
+        "github.com/JakeFAU/alan/examples/weather-agent": "pass",
+        "github.com/JakeFAU/alan/internal/boundary": "pass",
+        "github.com/JakeFAU/alan/internal/durabletest": "pass",
+        "github.com/JakeFAU/alan/internal/executor": "pass",
+        "github.com/JakeFAU/alan/internal/fixture": "pass",
+        "github.com/JakeFAU/alan/internal/storetest": "skip",
+        "github.com/JakeFAU/alan/internal/testcmd/alan-resource": "pass",
+        "github.com/JakeFAU/alan/runtime": "pass",
+        "github.com/JakeFAU/alan/schema": "pass"
+      }
+    }
+  ],
+  "static_analysis": {
+    "commands": [
+      "go mod verify",
+      "go mod tidy -diff",
+      "gofmt -l adapters author cmd compose effects examples internal runtime schema",
+      "go build ./...",
+      "go vet ./...",
+      "go vet -tags integration ./...",
+      "staticcheck ./...",
+      "staticcheck -tags integration ./..."
+    ],
+    "combined_exit": 0,
+    "output": [
+      "all modules verified",
+      "staticcheck 2026.2.2 (0.8.2)"
+    ]
+  },
+  "frozen_input_manifest": "inputs.json",
+  "fixture_env": [
+    "ALAN_RELEASE_STORES",
+    "ALAN_PHASE3B3_OLD_READER",
+    "ALAN_PHASE3B4_OLD_READER",
+    "ALAN_PHASE3B4_PUBLIC_PARENTS",
+    "ALAN_PHASE3B4_PROMOTED_OUTPUT"
+  ]
+}
