@@ -10,9 +10,16 @@ env:
   CGO_ENABLED: "1"
 jobs:
   build:
+    # Keep this job's name stable: branch protection requires the
+    # "Build, vet and test" context by that exact string.
+    #
+    # Steps mirror the release gate's static analysis and suites, minus
+    # Staticcheck, which the gate pins to one version out of band. Most of the
+    # suite is behind the integration tag, so running untagged alone would
+    # leave the crash, continuation and format tests out of CI entirely.
     name: Build, vet and test
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -26,17 +33,27 @@ jobs:
           if [ -n "$unformatted" ]; then
             echo "gofmt needed:"; echo "$unformatted"; exit 1
           fi
+      - run: go mod verify
+      - run: go mod tidy -diff
       - run: go build ./...
       - run: go vet ./...
+      - run: go vet -tags integration ./...
       - run: go test -count=1 ./...
+      - run: go test -count=1 -tags integration ./...
   race:
-    # The durable example suites re-marshal every retained row to prove the
-    # stored form is canonical, so -race makes them minutes long: measured on
-    # this revision, outing-planner takes 14m and weather-agent 8m on an
-    # M-series Mac. A slower runner multiplies that, so those suites get their
-    # own shard and timeout instead of sharing one budget with everything else.
-    # SLOW is the single source of truth: the slow shard runs it, and the rest
-    # shard runs its complement, so a newly added package is covered by default.
+    # Sharded because the durable example suites re-marshal every retained row
+    # to prove the stored form is canonical, which makes them minutes long
+    # under -race. Measured on this revision with -race -tags integration on an
+    # M-series Mac: outing-planner 50m, weather-agent 8m, durabletest 7m,
+    # investigator 5m, executor 4m. A hosted runner measured ~2.2x slower, so
+    # outing-planner would need ~113m fully tagged — past any sane budget.
+    #
+    # The compromise: every package carries the integration tag, which is where
+    # the crash, continuation and format suites live, except outing-planner,
+    # which runs untagged (~32m on a runner). The full race+integration pass on
+    # that package stays a release-gate step run locally, recorded under
+    # docs/qualification. Each list is a single source of truth and the rest
+    # shard is their complement, so a new package is covered by default.
     name: Race detector (${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.minutes }}
@@ -45,19 +62,33 @@ jobs:
       matrix:
         include:
           - shard: rest
-            minutes: 45
-            timeout: 25m
+            minutes: 60
+            timeout: 45m
+            tags: integration
           - shard: slow-examples
-            minutes: 90
-            timeout: 70m
+            minutes: 60
+            timeout: 45m
+            tags: integration
+          - shard: outing-planner
+            minutes: 75
+            timeout: 60m
+            tags: ""
     env:
       # One package per line. Whole-line matched, so no regex quoting.
-      SLOW: |
-        github.com/JakeFAU/alan/examples/outing-planner
+      SLOW_EXAMPLES: |
         github.com/JakeFAU/alan/examples/weather-agent
         github.com/JakeFAU/alan/examples/investigator
+      OUTING_PLANNER: |
+        github.com/JakeFAU/alan/examples/outing-planner
       SHARD: ${{ matrix.shard }}
       GO_TEST_TIMEOUT: ${{ matrix.timeout }}
+      GO_TEST_TAGS: ${{ matrix.tags }}
+      # Match the release gate's parallelism and drop the detector's post-exit
+      # wait, which the suites' many child processes would otherwise pay.
+      GOFLAGS: -p=2
+      GOMAXPROCS: "4"
+      GOGC: "200"
+      GORACE: atexit_sleep_ms=0
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -68,19 +99,29 @@ jobs:
       - name: Select packages
         run: |
           set -eu
-          printf '%s\n' "$SLOW" | sed '/^[[:space:]]*$/d' > slow.txt
+          printf '%s\n' "$SLOW_EXAMPLES" | sed '/^[[:space:]]*$/d' > slow.txt
+          printf '%s\n' "$OUTING_PLANNER" | sed '/^[[:space:]]*$/d' > outing.txt
+          cat slow.txt outing.txt > named.txt
           go list ./... > all.txt
-          # A stale entry would silently drop its suite from both shards.
-          missing=$(grep -Fxv -f all.txt slow.txt || true)
+          # A stale entry would silently drop its suite from every shard.
+          missing=$(grep -Fxv -f all.txt named.txt || true)
           if [ -n "$missing" ]; then
-            echo "SLOW names packages that no longer exist:"; echo "$missing"; exit 1
+            echo "shard lists name packages that no longer exist:"; echo "$missing"; exit 1
           fi
-          if [ "$SHARD" = "slow-examples" ]; then
-            cp slow.txt packages.txt
-          else
-            grep -Fxv -f slow.txt all.txt > packages.txt
-          fi
-          echo "Shard $SHARD covers $(wc -l < packages.txt) of $(wc -l < all.txt) packages:"
+          case "$SHARD" in
+            slow-examples)   cp slow.txt packages.txt ;;
+            outing-planner)  cp outing.txt packages.txt ;;
+            *)               grep -Fxv -f named.txt all.txt > packages.txt ;;
+          esac
+          echo "Shard $SHARD covers $(wc -l < packages.txt) of $(wc -l < all.txt) packages"
+          echo "tags=${GO_TEST_TAGS:-<none>} timeout=$GO_TEST_TIMEOUT"
           cat packages.txt
       - name: Race test
-        run: xargs go test -race -count=1 -timeout "$GO_TEST_TIMEOUT" < packages.txt
+        run: |
+          set -eu
+          if [ -n "$GO_TEST_TAGS" ]; then
+            set -- -tags "$GO_TEST_TAGS"
+          else
+            set --
+          fi
+          xargs go test -race -count=1 -timeout "$GO_TEST_TIMEOUT" "$@" < packages.txt
