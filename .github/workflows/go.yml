@@ -19,7 +19,13 @@ jobs:
     # leave the crash, continuation and format tests out of CI entirely.
     name: Build, vet and test
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Must stay above the point where a hung package's own -timeout fires, so
+    # Go panics with the goroutine dump that names it instead of GitHub
+    # cancelling the job with no indication of where it stalled. Measured on
+    # this revision: 5m34s of setup, build, vet and the untagged suite before
+    # the tagged one starts, and `go test` starts each package's clock when
+    # that binary starts, so a late starter can trip 30m near the 45m mark.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -38,8 +44,11 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go vet -tags integration ./...
-      - run: go test -count=1 ./...
-      - run: go test -count=1 -tags integration ./...
+      # Both runs need an explicit -timeout. Go's default is 600s per package,
+      # and examples/outing-planner passes that on a hosted runner once the
+      # integration tag is on: it took 243s locally and 600s+ here.
+      - run: go test -count=1 -timeout 30m ./...
+      - run: go test -count=1 -timeout 30m -tags integration ./...
   race:
     # Sharded because the durable example suites re-marshal every retained row
     # to prove the stored form is canonical, which makes them minutes long
