@@ -3,12 +3,14 @@ package executor
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -209,6 +211,70 @@ func TestReopenRejectsCorruptionAndVersions(t *testing.T) {
 			}
 			if _, err := Replay(t.Context(), path, DefaultLimits()); err == nil {
 				t.Fatal("replay accepted corruption")
+			}
+		})
+	}
+}
+
+// Each corruption here is rejected by exactly one Replay guard, so the expected
+// message is asserted: a different guard firing first would hide a dropped one.
+func TestReopenRejectsUnexplainedIntentAndEpochRegression(t *testing.T) {
+	for _, c := range []struct {
+		name, want string
+		corrupt    func(*testing.T, *Store)
+	}{
+		{"forged intent on a committed step", "unexplained intent", func(t *testing.T, s *Store) {
+			// A self-consistent extra row: correct run, sequence and next ordinal.
+			var id string
+			var raw []byte
+			if err := s.conn.QueryRowContext(t.Context(), "SELECT id,descriptor FROM intents").Scan(&id, &raw); err != nil {
+				t.Fatal(err)
+			}
+			var forged Intent
+			if err := decode(raw, &forged); err != nil {
+				t.Fatal(err)
+			}
+			forged.ID, forged.Ordinal = id+"-forged", forged.Ordinal+1
+			raw, err := json.Marshal(forged)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.conn.ExecContext(t.Context(), "INSERT INTO intents SELECT ?,subject,generation,sequence,?,source_revision,? FROM intents WHERE id=?", forged.ID, forged.Ordinal, raw, id); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"history epochs regress", "history identity/authority", func(t *testing.T, s *Store) {
+			// Both epochs stay within [1, run.Epoch]; only their order is wrong.
+			for _, query := range []string{`UPDATE runs SET epoch=2`, `UPDATE history SET epoch=CASE sequence WHEN 1 THEN 2 ELSE 1 END`} {
+				if _, err := s.conn.ExecContext(t.Context(), query); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, path := newStore(t, false)
+			for range 2 {
+				if _, err := s.Commit(t.Context(), state(t, s).Authority(), ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if count(t, s, "history") != 2 || count(t, s, "intents") != 1 {
+				t.Fatalf("fixture changed: history=%d intents=%d", count(t, s, "history"), count(t, s, "intents"))
+			}
+			c.corrupt(t, s)
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := Open(t.Context(), path, DefaultLimits())
+			if err == nil {
+				reopened.Close()
+			}
+			if !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("Open: want %q corruption, got %v", c.want, err)
+			}
+			if _, err = Replay(t.Context(), path, DefaultLimits()); !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("Replay: want %q corruption, got %v", c.want, err)
 			}
 		})
 	}

@@ -7,7 +7,7 @@ import (
 
 	"github.com/JakeFAU/alan/adapters/receiptquery"
 	"github.com/JakeFAU/alan/effects"
-	resource "github.com/JakeFAU/alan/internal/fixture"
+	resource "github.com/JakeFAU/alan/internal/externalwire"
 )
 
 // These are the retained wire records of the built-in external counter protocol.

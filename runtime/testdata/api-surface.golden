@@ -1,0 +1,920 @@
+runtime.AdapterAttempt = executor.AdapterAttempt
+runtime.AdapterResult = executor.AdapterResult
+runtime.AdmissionResult = executor.AdmissionResult
+runtime.AdmissionView = executor.AdmissionView
+runtime.Artifact = executor.Artifact
+runtime.Asset = effects.Asset
+runtime.Authority = executor.Authority
+runtime.AuthorityAdmission = executor.AuthorityAdmission
+runtime.AuthorityDecision = executor.AuthorityDecision
+runtime.AuthorityRoot = executor.AuthorityRoot
+runtime.AuthorityUse = executor.AuthorityUse
+runtime.Authorization = executor.Authorization
+runtime.CompositionProvision = executor.compositionProvision
+runtime.ContinuationApproval = executor.ContinuationApproval
+runtime.ContinuationBasis = executor.ContinuationBasis
+runtime.ContinuationSlot = executor.ContinuationSlot
+runtime.ContinuationView = executor.ContinuationView
+runtime.DelegationClaim = executor.DelegationClaim
+runtime.DispatchAdmission = executor.DispatchAdmission
+runtime.DispatchAuthority = executor.DispatchAuthority
+runtime.EffectAuthority = executor.EffectAuthority
+runtime.EffectDispatch = executor.EffectDispatch
+runtime.EffectRead = executor.EffectRead
+runtime.EffectReceipt = executor.EffectReceipt
+runtime.EffectSettlement = executor.EffectSettlement
+runtime.EffectStage = executor.EffectStage
+runtime.ExecutionDeployment = executor.ExecutionDeployment
+runtime.ExecutionEffect = executor.ExecutionEffect
+runtime.ExecutionRun = executor.ExecutionRun
+runtime.ExecutionSnapshot = runtime.ExecutionSnapshot
+runtime.ExecutionStep = executor.ExecutionStep
+runtime.ExternalAttempt = executor.ExternalAttempt
+runtime.ExternalConsequence = executor.ExternalConsequence
+runtime.ExternalReceipt = externalwire.Receipt
+runtime.ExternalRequest = externalwire.Request
+runtime.HistoryPage = executor.HistoryPage
+runtime.InitialRun = executor.InitialRun
+runtime.Input = runtime.Input
+runtime.Inspection = executor.Inspection
+runtime.InspectionFeatures = executor.InspectionFeatures
+runtime.Intent = executor.Intent
+runtime.InvocationAdmission = executor.compositionAdmission
+runtime.InvocationClosure = executor.InvocationClosure
+runtime.InvocationDescriptor = executor.compositionInvocation
+runtime.InvocationFreeze = executor.compositionFreeze
+runtime.InvocationHandoff = executor.InvocationHandoff
+runtime.InvocationOutcome = executor.compositionOutcome
+runtime.InvocationPreparation = executor.InvocationPreparation
+runtime.InvocationReply = executor.compositionReply
+runtime.InvocationStage = executor.InvocationStage
+runtime.InvocationView = executor.InvocationView
+runtime.LifecycleRequest = executor.LifecycleRequest
+runtime.LifecycleResult = executor.LifecycleResult
+runtime.Limits = runtime.Limits
+runtime.Observation = executor.Observation
+runtime.ObservationView = executor.ObservationView
+runtime.PendingObligation = executor.PendingObligation
+runtime.Permission = executor.Permission
+runtime.Projection = executor.Projection
+runtime.Provision = runtime.Provision
+runtime.ReceiptEvidence = executor.ReceiptEvidence
+runtime.ReceiptGrant = executor.ReceiptGrant
+runtime.ReceiveWait = executor.ReceiveWait
+runtime.ReconciliationProfile = executor.ReconciliationProfile
+runtime.ReductionRef = executor.ReductionRef
+runtime.ReplayReport = executor.ReplayReport
+runtime.ResourceLimits = executor.compositionLimits
+runtime.ResourceRoot = executor.compositionRoot
+runtime.RevocationClaim = executor.RevocationClaim
+runtime.RootCompletion = executor.RootCompletion
+runtime.RunID = executor.RunID
+runtime.RunLocalState = executor.RunLocalState
+runtime.RunOptions = runtime.RunOptions
+runtime.RunProgress = runtime.RunProgress
+runtime.RunReport = runtime.RunReport
+runtime.RunState = executor.RunState
+runtime.Store = runtime.Store
+runtime.Subject = executor.Subject
+runtime.TargetState = executor.TargetState
+runtime.TerminalDestination = executor.TerminalDestination
+runtime.Value = schema.Value
+
+effects.Adapter: interface
+	method Execute func(context.Context, effects.Prepared) effects.Candidate
+	method Prepare func(effects.Request) (effects.Prepared, error)
+
+effects.Asset: struct
+	field ID string
+	field Source string
+	field Version string
+	field Content string
+	method (*) Check func() (error)
+
+effects.Candidate: struct
+	field ID string
+	field Key string
+	field Disposition string
+	field Payload map[string]schema.Value
+	field HTTPStatus int
+	field RequestID string
+	field ResponseID string
+	field ReturnedModel string
+	field Response string
+	field Usage *effects.Usage
+
+effects.Prepared: struct
+	field Request effects.Request
+	field Digest string
+	field Protocol string
+	field Endpoint string
+	field Model string
+	field MaxOutputTokens int
+	field MaxResponseBytes int
+	field Wire string
+
+effects.Request: struct
+	field ID string
+	field Key string
+	field Capability string
+	field Effect string
+	field Input schema.Retained
+	field Output schema.Retained
+	field Payload map[string]schema.Value
+	field Assets []effects.Asset
+
+effects.Usage: struct
+	field InputTokens *int64
+	field OutputTokens *int64
+	field TotalTokens *int64
+	field Details jsontext.Value
+
+executor.AdapterAttempt: struct
+	field Authority *executor.EffectAuthority `json:",omitempty"`
+	field Intent executor.Intent
+	field AuthorizationID string
+	field Prepared effects.Prepared
+	field Allowed bool
+	field Reason string
+
+executor.AdapterResult: struct
+	field RefusalWitness string `json:",omitempty"`
+	field Read *executor.receiptReadDecision `json:",omitempty"`
+	field Reconciled *executor.receiptReconstruction `json:",omitempty"`
+	field Digest string
+	field Candidate effects.Candidate
+	field Values map[string]schema.Value
+	field Disposition string
+
+executor.AdmissionResult: struct
+	field TransportID string
+	field Accepted bool
+	field Reason string
+	field Bound *executor.RunID
+	field ObservationID string
+
+executor.AdmissionView: struct
+	field AdmissionResult executor.AdmissionResult (embedded)
+	field ID string
+	field Domain string
+	field LogicalID string
+	field Target string
+	field RequestedGeneration int64
+	field Source executor.RunID
+	field Obligation string
+	field Correlation string
+	field SourceOperationID string
+
+executor.Artifact: struct
+	field ID string
+	field Semantics string
+	field Bytes []uint8
+
+executor.Authority: struct
+	field Run executor.RunID
+	field Epoch int64
+	field Sequence int64
+	field Revision int64
+
+executor.AuthorityAdmission: struct
+	field Version string
+	field Namespace string
+	field Ordinal int64
+	field Source executor.Authority
+	field AttemptDigest string
+	field Allowed bool
+	field Reason string
+
+executor.AuthorityDecision: struct
+	field Version string
+	field Namespace string
+	field Root executor.AuthorityRoot
+	field RootID string
+	field RecipientRootID string
+
+executor.AuthorityRoot: struct
+	field Run executor.RunID
+	field RootRun executor.RunID
+	field Permission executor.Permission
+
+executor.AuthorityUse: struct
+	field Version string
+	field Path string
+	field Root executor.AuthorityRoot
+	field GrantID string
+
+executor.Authorization: struct
+	field ID string
+	field IntentID string
+	field Allowed bool
+	field Reason string
+	field Source executor.Authority
+	field ClosureOperation string
+
+executor.ConnectionSettings: struct
+	field JournalMode string
+	field SQLiteVersion string
+	field SQLiteSourceID string
+	field Synchronous int
+	field ForeignKeys int
+	field BusyTimeoutMS int
+	field QueryOnly int
+
+executor.ContinuationApproval: struct
+	field ContinuationBasis executor.ContinuationBasis (embedded)
+	field Reason string
+	field ScopeDigest string
+	field TargetRevision int64
+
+executor.ContinuationBasis: struct
+	field Namespace string
+	field Target executor.RunID
+	field PredecessorID string
+	field PreparedDigest string
+	field ResultDigest string
+	field Admitted bool
+
+executor.ContinuationSlot: struct
+	field Predecessor executor.RunID
+	field Target executor.RunID
+	field Effect string
+	field Obligation string
+	field ApprovalID string
+
+executor.ContinuationView: struct
+	field Approval executor.ContinuationApproval
+	field DecisionOrder int64
+	field ObservationID string
+	field SelectedAt *executor.ReductionRef
+	field SuccessorOperationID string
+
+executor.Cursor: struct
+	field Snapshot schema.Value
+	field Index int
+
+executor.DelegationClaim: struct
+	field Version string
+	field Root executor.AuthorityRoot
+	field Recipient executor.RunID
+	field RecipientRoot executor.RunID
+	field RecipientRevision int64
+	field OriginalRequestID string
+	field ServiceOperationID string
+
+executor.DispatchAdmission: struct
+	field OperationID string
+	field PreparedDigest string
+	field AfterFact int64
+
+executor.DispatchAuthority: struct
+	field Namespace string
+	field Run executor.RunID
+	field OwningScope bool
+
+executor.EffectAuthority: struct
+	field Version string
+	field Namespace string
+	field Use *executor.AuthorityUse
+	field RootID string
+	field ServingRootID string
+	field Allowed bool
+	field Reason string
+	field OriginalRequestID string
+	field ServiceOperationID string
+	field RequestObservationID string
+	field RequestConsumedSequence int64
+	field GrantDecisionSequence int64
+
+executor.EffectDispatch: struct
+	field Minimum int
+	field Maximum *int
+
+executor.EffectRead: struct
+	field Query receiptquery.Query
+	field OriginalRun executor.RunID
+	field OriginalAuthorization string
+	field Resolver executor.Authority
+	field MayAdopt bool
+	field Snapshot *receiptquery.Snapshot
+	field Adoption string
+
+executor.EffectReceipt: struct
+	field Digest string
+	field Adapter *executor.AdapterResult
+	field External *externalwire.Receipt
+
+executor.EffectSettlement: struct
+	field ID string
+	field ObservationID string
+
+executor.EffectStage: string
+
+executor.ExecutionDeployment: struct
+	field Subjects []executor.Subject
+	field Runs []executor.InitialRun
+	field Permissions []executor.Permission
+
+executor.ExecutionEffect: struct
+	field OperationID string
+	field Source executor.RunID
+	field Sequence int64
+	field SourceRevision int64
+	field Kind string
+	field Capability string
+	field Name string
+	field State executor.EffectStage
+	field ResultDisposition string
+	field Consequence executor.ExternalConsequence
+	field Authorization *executor.Authorization
+	field AdapterAttempt *executor.AdapterAttempt
+	field AdapterResult *executor.AdapterResult
+	field ExternalAttempt *executor.ExternalAttempt
+	field ExternalReceipt *externalwire.Receipt
+	field Settlement *executor.EffectSettlement
+	field Dispatch executor.EffectDispatch
+	field DispatchAdmission *executor.DispatchAdmission `json:",omitempty"`
+	field AuthorityAdmissions []executor.AuthorityAdmission `json:",omitempty"`
+	field Usage *effects.Usage
+	field ReceiptEvidenceState string
+	field AdditionalReceipts []executor.EffectReceipt
+	field ReadOpportunities []executor.EffectRead
+	field ReadsOfOriginal []string
+
+executor.ExecutionRun: struct
+	field RunState executor.RunState (embedded)
+	field LocalState executor.RunLocalState
+	field UnresolvedConsequences []string
+	field Initial executor.Projection
+	field Subject executor.Subject
+	field Semantics string
+	field Origin string
+	field RootID string
+	field OwningInvocationID string
+	field OriginOperationID string
+	field Predecessor *executor.RunID
+	field Instruction string
+	field Wait *executor.ReceiveWait
+	field OperationIDs []string
+	field InvocationIDs []string
+	field EffectIDs []string
+	method (*) Authority func() (executor.Authority)
+
+executor.ExecutionStep: struct
+	field ReductionRef executor.ReductionRef (embedded)
+	field Epoch int64
+	field SourceRevision int64
+	field BeforePC int
+	field AfterPC int
+	field Instruction string
+	field Status string
+	field SelectedObservationID string
+	field OperationIDs []string
+
+executor.ExternalAttempt: struct
+	field Authority *executor.EffectAuthority `json:",omitempty"`
+	field Intent executor.Intent
+	field AuthorizationID string
+	field Request externalwire.Request
+	field Allowed bool
+	field Reason string
+
+executor.ExternalConsequence: string
+
+executor.HistoryPage: struct
+	field Steps []executor.ExecutionStep
+	field Next int
+	field Total int
+	field More bool
+
+executor.InitialRun: struct
+	field ID executor.RunID
+	field ProgramID string
+	field Projection executor.Projection
+
+executor.Inspection: struct
+	field Namespace string
+	field KeyVersion int
+	field Settings executor.ConnectionSettings
+	field Tables map[string][]map[string]interface {}
+	field Roots []executor.RootCompletion
+	field ReceiptEvidence []executor.ReceiptEvidence `json:",omitempty"`
+
+executor.InspectionFeatures: struct
+	field RequestAuthority bool `json:",omitempty"`
+	field Composition bool
+	field ReceiptReads bool
+	field ConflictJournal bool
+	field DispatchAdmissions bool `json:",omitempty"`
+
+executor.Intent: struct
+	field Authority *executor.AuthorityUse `json:",omitempty"`
+	field ID string
+	field Run executor.RunID
+	field Sequence int64
+	field Ordinal int
+	field Kind string
+	field Target string
+	field Generation int64
+	field Obligation string
+	field Payload map[string]schema.Value
+
+executor.InvocationClosure: struct
+	field OperationID string
+	field Reason string
+	field Freeze executor.compositionFreeze
+
+executor.InvocationHandoff: struct
+	field Caller executor.RunID
+	field Sequence int64
+	field CallerPort string
+	field EntryPort string
+
+executor.InvocationPreparation: struct
+	field Ready bool
+	field Pending string
+	field Freeze executor.compositionFreeze
+	field Outcome executor.compositionOutcome
+
+executor.InvocationStage: string
+
+executor.InvocationView: struct
+	field OperationID string
+	field TemplateID string
+	field Caller executor.RunID
+	field Sequence int64
+	field SourceRevision int64
+	field Inputs map[string]schema.Value
+	field State executor.InvocationStage
+	field ParentSelection string
+	field Authorization *executor.Authorization
+	field Admission *executor.compositionAdmission
+	field Freeze *executor.compositionFreeze
+	field Closure *executor.InvocationClosure
+	field Outcome *executor.compositionOutcome
+	field Replies []executor.compositionReply
+	field ResponseOperationID string
+	field RequestObservationID string
+	field OutcomeObservationID string
+	field SelectedAt *executor.ReductionRef
+	field Dependencies []executor.PendingObligation
+
+executor.LifecycleRequest: struct
+	field Intent executor.Intent
+	field SourceRevision int64
+	field Operation string
+	field ExpectedRevision int64
+
+executor.LifecycleResult: struct
+	field Authority *executor.AuthorityDecision `json:",omitempty"`
+	field Request executor.LifecycleRequest
+	field DecisionSequence int64
+	field Accepted bool
+	field Reason string
+	field Successor int64
+	field Before *executor.TargetState
+	field After *executor.TargetState
+
+executor.Observation: struct
+	field ID string
+	field Run executor.RunID
+	field Kind string
+	field Provenance string
+	field Source string
+	field SourceGeneration int64
+	field Obligation string
+	field Operation string
+	field Payload map[string]schema.Value
+
+executor.ObservationView: struct
+	field Observation executor.Observation (embedded)
+	field ProducerRun *executor.RunID
+	field ProducerReduction *executor.ReductionRef
+	field Origin string
+	field SourceOperationID string
+	field Admissions []string
+	field SelectedAt *executor.ReductionRef
+
+executor.PendingObligation: struct
+	field Kind string
+	field Run executor.RunID
+	field OperationID string
+	field ObservationID string
+	field DependsOn string
+	field DependsOnRun *executor.RunID
+	field AdmissionIDs []string
+
+executor.Permission: struct
+	field Kind string
+	field Source string
+	field Target string
+	field Operation string
+	field Revision int64
+	field Obligation string
+
+executor.Projection: struct
+	field PC int
+	field Data map[string]schema.Value
+	field Status string
+	field Cursors map[int]executor.Cursor `json:",omitempty"`
+
+executor.ReceiptEvidence: struct
+	field IntentID string
+	field State string
+	field ReceiptDigest string `json:",omitempty"`
+
+executor.ReceiptGrant: struct
+	field Resolver executor.RunID
+	field Original executor.RunID
+	field Invocation string
+	field Member string
+	field Sequence int64
+	field Endpoint string
+	field Adopt bool
+
+executor.ReceiveWait: struct
+	field Kind string
+	field Provenance string
+	field Source string
+	field SourceGeneration int64
+	field Obligation string
+	field OperationID string
+	field Resolved bool
+	field MatchingObservationIDs []string
+
+executor.ReconciliationProfile: struct
+	field Grants []executor.ReceiptGrant
+
+executor.ReductionRef: struct
+	field Run executor.RunID
+	field Sequence int64
+
+executor.ReplayReport: struct
+	field Namespace string
+	field SQLiteVersion string
+	field SQLiteSourceID string
+	field HistoryCount int
+	field IntentCount int
+	field Runs []executor.RunState
+	field Roots []executor.RootCompletion
+	field ReceiptEvidence []executor.ReceiptEvidence `json:",omitempty"`
+
+executor.RevocationClaim: struct
+	field Version string
+	field Root executor.AuthorityRoot
+
+executor.RootCompletion: struct
+	field RootID string
+	field Run executor.RunID
+	field LocalStatus string
+	field Limits executor.compositionLimits
+	field Charges executor.compositionCharge
+	field Outcome *executor.compositionOutcome
+	field Pending string
+	field PendingInvocations []string
+	field UnresolvedExternal []string
+	field UnknownExternal []string
+
+executor.RunID: struct
+	field Subject string
+	field Generation int64
+
+executor.RunLocalState: string
+
+executor.RunState: struct
+	field ID executor.RunID
+	field ProgramID string
+	field Epoch int64
+	field Sequence int64
+	field Revision int64
+	field Projection executor.Projection
+	method (*) Authority func() (executor.Authority)
+
+executor.Subject: struct
+	field ID string
+	field Generation int64
+	field Owner string
+	field Revision int64
+	field Retired bool
+	field RetryCancelled bool
+
+executor.TargetState: struct
+	field Run executor.RunID
+	field ProgramID string
+	field Owner string
+	field Revision int64
+	field Epoch int64
+	field Sequence int64
+	field Retired bool
+	field RetryCancelled bool
+	field Projection executor.Projection
+
+executor.TerminalDestination: struct
+	field Target string
+	field Obligation string
+
+executor.compositionAdmission: struct
+	field Invocation executor.compositionInvocation
+	field Accepted bool
+	field Reason string
+	field BindingID string
+	field Members []executor.RunID
+
+executor.compositionCharge: struct
+	field RootID string
+	field OperationID string
+	field Kind string
+	field Invocations int64
+	field CreatedRuns int64
+	field Effects int64
+	field DecisionOrder int64
+
+executor.compositionFreeze: struct
+	field InvocationID string
+	field Trigger string
+	field Run executor.RunID
+	field Sequence int64
+	field DecisionOrder int64
+	field Status string
+	field ReplyIntents []string
+	field InvocationIntents []string
+	field ExternalIntents []string
+
+executor.compositionInvocation: struct
+	field ID string
+	field OperationID string
+	field TemplateID string
+	field RootID string
+	field ParentInvocationID string
+	field Caller executor.RunID
+	field SourceRevision int64
+	field SourceSequence int64
+	field Depth int64
+	field Inputs map[string]schema.Value
+
+executor.compositionLimits: struct
+	field MaxInvocations int64
+	field MaxCreatedRuns int64
+	field MaxDepth int64
+	field MaxEffects int64
+	field MaxInFlight int64
+
+executor.compositionOutcome: struct
+	field ID string
+	field InvocationID string
+	field OperationID string
+	field TemplateID string
+	field Caller executor.RunID
+	field Status string
+	field Reason string
+	field ResponsePresent bool
+	field Response map[string]schema.Value
+	field DecisionOrder int64
+
+executor.compositionProvision: struct
+	field RequestAuthority string `json:",omitempty"`
+	field Version string `json:",omitempty"`
+	field Roots []executor.compositionRoot
+	field Templates []executor.compositionTemplate
+	field RecordDispatchAdmissions bool `json:",omitempty"`
+	field Continuations []executor.ContinuationSlot `json:",omitempty"`
+
+executor.compositionReply: struct
+	field InvocationID string
+	field RootID string
+	field Intent executor.Intent
+	field Authorization executor.Authorization
+	field Accepted bool
+	field Reason string
+
+executor.compositionRoot: struct
+	field ID string
+	field Version string
+	field Run executor.RunID
+	field Members []executor.RunID
+	field Templates []string
+	field Capabilities []string
+	field Limits executor.compositionLimits
+
+executor.compositionTemplate: struct
+	field Handoff *executor.InvocationHandoff `json:",omitempty"`
+	field ID string
+	field Version string
+	field Members map[string]executor.compositionTemplateMember
+	field EntryMember string
+	field EntryPort string
+	field CallerPeer string
+	field Templates []string
+	field Capabilities []string
+
+executor.compositionTemplateMember: struct
+	field ProgramID string
+	field Initial executor.Projection
+
+executor.receiptReadDecision: struct
+	field Ordinal int
+	field Adoption string
+
+executor.receiptReconstruction: struct
+	field Target string
+	field QueryID string
+	field Ordinal int
+	field Receipt receiptquery.Receipt
+
+externalwire.Receipt: struct
+	field Key string
+	field Profile string
+	field Delta int64
+	field Mutation int64
+	field Total int64
+	field Process string
+	field PID int
+
+externalwire.Request: struct
+	field Key string
+	field Profile string
+	field Subject string
+	field Authorization string
+	field Generation int64
+	field Epoch int64
+	field Sequence int64
+	field Delta int64
+
+receiptquery.Query: struct
+	field QueryID string
+	field QueryKey string
+	field TargetID string
+	field TargetKey string
+	field LedgerID string
+	field Wire string
+	field WireSHA256 string
+	field Ordinal int
+	method (*) Check func() (error)
+
+receiptquery.Receipt: struct
+	field Key string
+	field Profile string
+	field Delta int64
+	field Mutation int64
+	field Total int64
+	field Process string
+	field PID int
+
+receiptquery.Snapshot: struct
+	field Query receiptquery.Query
+	field Number int64
+	field Status string
+	field Count int64
+	field AppliedWire string
+	field Receipt *receiptquery.Receipt
+
+runtime.ExecutionSnapshot: struct
+	field Features executor.InspectionFeatures
+	field Namespace string
+	field StorageVersion int
+	field Runs []*executor.ExecutionRun
+	field Invocations []*executor.InvocationView
+	field Effects []*executor.ExecutionEffect
+	field Observations []*executor.ObservationView
+	field Admissions []*executor.AdmissionView
+	field Continuations []*executor.ContinuationView `json:",omitempty"`
+	field LifecycleDecisions []executor.LifecycleResult
+	field Operations []executor.Intent
+	field Roots []executor.RootCompletion
+	field AssetScopes map[string][]string `json:",omitempty"`
+	field Assets []effects.Asset
+	field Composition *executor.compositionProvision
+	field Deployment *executor.ExecutionDeployment
+	field Permissions []executor.Permission
+	field Reconciliation *executor.ReconciliationProfile
+	field Pending []executor.PendingObligation
+	method (*) Admission func(string) (*executor.AdmissionView, bool)
+	method (*) Asset func(string) (*effects.Asset, bool)
+	method (*) Continuation func(executor.RunID) (*executor.ContinuationView, bool)
+	method (*) ContinuationBasis func(executor.RunID) (executor.ContinuationBasis, error)
+	method (*) Effect func(string) (*executor.ExecutionEffect, bool)
+	method (*) History func(int, int) (executor.HistoryPage, error)
+	method (*) Invocation func(string) (*executor.InvocationView, bool)
+	method (*) InvocationByID func(string) (*executor.InvocationView, bool)
+	method (*) LifecycleDecision func(string) (executor.LifecycleResult, bool)
+	method (*) Observation func(string) (*executor.ObservationView, bool)
+	method (*) Operation func(string) (*executor.Intent, bool)
+	method (*) Reduction func(executor.ReductionRef) (*executor.ExecutionStep, bool)
+	method (*) Root func(string) (*executor.RootCompletion, bool)
+	method (*) Run func(executor.RunID) (*executor.ExecutionRun, bool)
+
+runtime.Input: struct
+	field TransportID string
+	field LogicalID string
+	field Target string
+	field Generation int64
+	field Obligation string
+	field Operation string
+	field Payload map[string]schema.Value
+
+runtime.Limits: struct
+	field MaxProgramBytes int
+	field MaxDataBytes int
+	field MaxObservationBytes int
+	field MaxOutputBytes int
+
+runtime.Provision: struct
+	field Reconciliation *executor.ReconciliationProfile `json:",omitempty"`
+	field Composition *executor.compositionProvision `json:",omitempty"`
+	field AssetScopes map[string][]string `json:",omitempty"`
+	field Assets []effects.Asset
+	field Programs []executor.Artifact
+	field Subjects []executor.Subject
+	field Runs []executor.InitialRun
+	field Permissions []executor.Permission
+
+runtime.RunOptions: struct
+	field Adapters map[string]effects.Adapter
+	field MaxSteps int
+	field MaxDispatch int
+	field MaxInFlight int
+	field ExternalTimeout time.Duration
+
+runtime.RunProgress: struct
+	field Steps int
+	field Dispatches int
+	field Quiescent bool
+
+runtime.RunReport: struct
+	field Steps int
+	field Dispatches int
+	field Quiescent bool
+	field OpenRuns []executor.RunID
+	field UnresolvedIntents []executor.Intent
+	field PendingDeliveries []string
+	field UnknownExternal []string
+	field UnknownAdapters []string
+	field Roots []executor.RootCompletion
+	field RejectedAdmissions int
+
+runtime.Store: struct
+	method (*) AcknowledgeMessage func(context.Context, string, string) (error)
+	method (*) AcknowledgeTerminal func(context.Context, executor.RunID, executor.TerminalDestination, string) (error)
+	method (*) AdmitInput func(context.Context, runtime.Input) (executor.AdmissionResult, error)
+	method (*) AdmitInvocation func(context.Context, string) (executor.compositionAdmission, error)
+	method (*) ApproveContinuation func(context.Context, executor.ContinuationBasis, string) (executor.AdmissionResult, error)
+	method (*) AuthorizeIntent func(context.Context, string) (executor.Authorization, error)
+	method (*) AwaitDispatchQuiescence func(context.Context, executor.DispatchAuthority) (error)
+	method (*) Close func() (error)
+	method (*) Commit func(context.Context, executor.Authority, string) (executor.RunState, error)
+	method (*) ContinuationBasis func(context.Context, executor.RunID) (executor.ContinuationBasis, error)
+	method (*) DecideLifecycle func(context.Context, executor.LifecycleRequest) (executor.LifecycleResult, error)
+	method (*) DeliverMessage func(context.Context, string, string) (executor.AdmissionResult, error)
+	method (*) DeliverTerminal func(context.Context, executor.RunID, executor.TerminalDestination, string) (executor.AdmissionResult, error)
+	method (*) DispatchExternal func(context.Context, string) (bool, error)
+	method (*) LoadLifecycleRequest func(context.Context, string) (executor.LifecycleRequest, error)
+	method (*) Namespace func() (string)
+	method (*) PrepareInvocation func(context.Context, string) (executor.InvocationPreparation, error)
+	method (*) PrepareRoot func(context.Context, string) (executor.InvocationPreparation, error)
+	method (*) Run func(context.Context, runtime.RunOptions) (runtime.RunReport, error)
+	method (*) RunProgress func(context.Context, runtime.RunOptions) (runtime.RunProgress, error)
+	method (*) SettleInvocation func(context.Context, string) (executor.AdmissionResult, error)
+	method (*) SettleLifecycle func(context.Context, string, string) (executor.AdmissionResult, error)
+	method (*) SettleRoot func(context.Context, string) (executor.InvocationPreparation, error)
+	method (*) Snapshot func(context.Context, executor.RunID) (executor.RunState, error)
+
+schema.Field: struct
+	field Kind string
+	field MaxBytes int
+	field Enum []string
+	field Element schema.Record `json:",omitempty"`
+	field MaxItems int `json:",omitempty"`
+	field UniqueKey string `json:",omitempty"`
+	method (*) Append func(schema.Value, map[string]schema.Value) (schema.Value, error)
+	method (*) MarshalJSON func() ([]uint8, error)
+	method (*) Retain func() (schema.Field, error)
+	method (*) Validate func(schema.Value) (error)
+
+schema.ListData: struct
+	method (*) MarshalJSON func() ([]uint8, error)
+	method (*) UnmarshalJSON func([]uint8) (error)
+
+schema.Record: map
+	underlying map
+	method (*) Check func() (error)
+	method (*) HasCollections func() (bool)
+	method (*) Retain func() (schema.Retained, error)
+	method (*) Validate func(map[string]schema.Value) (error)
+
+schema.Retained: struct
+	field ID string
+	field Record schema.Record
+	method (*) Check func() (error)
+
+schema.Value: struct
+	field Kind string
+	field Number int64
+	field Text string
+	field Flag bool
+	field List *schema.ListData `json:",omitempty"`
+	method (*) At func(int) (map[string]schema.Value, error)
+	method (*) Clone func() (schema.Value)
+	method (*) Equal func(schema.Value) (bool)
+	method (*) Len func() (int, error)
+	method (*) Records func() ([]map[string]schema.Value, error)
+	method (*) UnmarshalJSON func([]uint8) (error)
+	method (*) Valid func() (bool)

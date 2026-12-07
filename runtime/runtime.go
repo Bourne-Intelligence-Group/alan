@@ -89,6 +89,8 @@ type RunOptions struct {
 	// bound yields disposition "unknown", which leaves a possibly-charged
 	// operation unresolved across restart. Set it from the capability's own
 	// latency. The bundled model and forecast examples use 30 to 60 seconds.
+	// It is also how long Run can wait for admitted calls after a budget is
+	// exhausted, since those calls are allowed to finish.
 	ExternalTimeout time.Duration
 }
 
@@ -125,6 +127,16 @@ type Value = schema.Value
 // ErrAdapterOutput identifies an invalid response from an application adapter.
 // The paid operation may already have taken effect. Inspect its original ID.
 var ErrAdapterOutput = executor.ErrAdapterOutput
+
+// ErrAdapterPanic identifies a panic inside an adapter. In Prepare nothing was
+// reserved and the request stays available. In Execute that one operation
+// stays unknown and is not dispatched again.
+var ErrAdapterPanic = executor.ErrAdapterPanic
+
+// ErrAdapterAbandoned identifies an Execute that ignored the end of its
+// context. The runner stopped waiting after a fixed grace. The operation stays
+// unknown, and a value the call returns later is discarded.
+var ErrAdapterAbandoned = executor.ErrAdapterAbandoned
 
 // ErrCapabilityUnavailable means a committed request needs an adapter absent
 // from the current registry. Register it on a subsequent Run to continue.
@@ -197,6 +209,11 @@ func Open(ctx context.Context, path string, l Limits) (*Store, error) {
 
 // Inspect reads a coherent raw table snapshot without taking ownership.
 // Use InspectExecution for typed execution, effect, and pending-work views.
+//
+// Inspect is a diagnostic. Its Tables field exposes raw SQLite table and
+// column names, which are implementation details outside the compatibility
+// contract and can change in any release. Do not build application logic on
+// them.
 func Inspect(ctx context.Context, path string, l Limits) (Inspection, error) {
 	return executor.Inspect(ctx, path, executor.Limits(l))
 }

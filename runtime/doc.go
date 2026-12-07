@@ -14,7 +14,11 @@
 // capability name to effects.Adapter. It returns when execution is quiescent,
 // a budget is exhausted, the context is cancelled, or an error occurs.
 // RunProgress skips the full report. Both methods may have committed steps
-// before returning an error. Quiescent executions can still wait for local input,
+// before returning an error. An adapter call that was already admitted when a
+// budget ran out or an error occurred is not cancelled: Run waits for it, up to
+// ExternalTimeout, and records its result before returning, so slicing work
+// into budgeted Run calls creates no unknown outcomes. Cancelling the context
+// or closing the Store does cancel in-flight calls. Quiescent executions can still wait for local input,
 // protected continuation approval, or a missing receipt. Use AdmitInput for an
 // application request. For protected continuation slots, read ContinuationBasis,
 // make the application's approval decision, then call ApproveContinuation.
@@ -48,6 +52,12 @@
 // reopen, including an explicit "unknown" candidate. RunReport.UnknownAdapters
 // and InspectExecution identify these operations. The runner will not dispatch
 // that ordinary effect again. External application remains uncertain.
+//
+// ErrAdapterPanic and ErrAdapterAbandoned report a faulty adapter. A panic in
+// Execute, or an Execute that keeps running after its context ended, leaves
+// only that operation unknown. Other in-flight calls are still joined and
+// recorded. A panic in Prepare happens before reservation and leaves the
+// request available.
 //
 // ErrCorrupt indicates a persistent integrity violation. ErrVersion indicates
 // an unsupported format or protocol. Filesystem, database and cancellation
