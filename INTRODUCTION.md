@@ -127,6 +127,6 @@ go test -count=1 -tags integration \
 
 ## Going Deeper
 
-- **[Technical Guide (`technical-guide.md`)](technical-guide.md)** — `Projection` internals, identity tiers, admission gates, SQLite storage formats (3–16), and exact theorem and counterexample mappings.
+- **[Technical Guide (`technical-guide.md`)](technical-guide.md)** — `Projection` internals, identity tiers, admission gates, SQLite storage formats (3–30), and exact theorem and counterexample mappings.
 - **Examples & Contracts:** **[Weather Agent](examples/weather-agent/README.md)** · **[Quickstart](examples/quickstart/main.go)** · **[Document Investigator](examples/investigator/README.md)** · **[Reciprocal Delegation](examples/delegation/README.md)** · **[Inspection](docs/inspection.md)** · **[Continuations](docs/continuations.md)**
 - **[ALAN Research Monograph (`paper/alan-dissertation.md`)](https://github.com/JakeFAU/alan-research/blob/488fc3b7a97a73907338938099c6ce2dadc827a6/paper/alan-dissertation.md)** and **[Foundational Notes (`docs/foundational/`)](https://github.com/JakeFAU/alan-research/blob/488fc3b7a97a73907338938099c6ce2dadc827a6/docs/foundational/01-foundations.md)**
