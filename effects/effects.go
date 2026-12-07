@@ -115,6 +115,16 @@ type Candidate struct {
 // in a bounded worker after authorization and durable attempt reservation. It
 // performs one effect, has no Store, and must respect context cancellation.
 // Implementations are trusted deployment code; this is not a sandbox.
+//
+// The runner cancels Execute's context when the per-call timeout expires, the
+// caller's context ends or the Store closes. It does not cancel an admitted
+// call because Run stopped for a budget or an error: Run waits for the call and
+// records its result. Two faults are contained rather than trusted away. A
+// panic in Execute, and an Execute still running after a fixed grace beyond
+// the end of its context, each leave that one operation unknown, exactly as an
+// "unknown" candidate does, and Run returns an error. The operation is never
+// dispatched again. A panic in Prepare is returned as an error before any
+// reservation, so the request stays available.
 type Adapter interface {
 	Prepare(Request) (Prepared, error)
 	Execute(context.Context, Prepared) Candidate

@@ -95,12 +95,20 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 		s.ownerMu.Unlock()
 		return report, ErrRunActive
 	}
+	// The scheduler and its admitted calls end separately. A call the gate has
+	// admitted may already be charged and is never dispatched again, so a local
+	// exit (budget, error) must let it finish and be accounted. Only the caller
+	// or Close cancels calls; ExternalTimeout bounds each one either way.
+	calls, stopCalls := context.WithCancel(ctx)
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	wake := make(chan struct{}, 1)
 	s.runWake = wake
 	s.runDone = done
-	s.runCancel = cancel
+	s.runCancel = func() {
+		cancel()
+		stopCalls()
+	}
 	s.ownerMu.Unlock()
 	completions := make(chan externalCompletion, options.MaxInFlight)
 	var workers sync.WaitGroup
@@ -120,8 +128,12 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 	quiescent := false
 	defer func() {
 		cancel()
-		// Each claimed slot has exactly one buffered result; sends cannot block join.
+		// Admitted calls keep their own context here. Each worker returns within
+		// ExternalTimeout plus the abandon grace, even if its adapter ignores
+		// cancellation. Each claimed slot has exactly one buffered result; sends
+		// cannot block join.
 		workers.Wait()
+		stopCalls()
 		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), runnerCleanupTimeout)
 		defer stop()
 		for active > 0 {
@@ -226,7 +238,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 						if op.read != nil {
 							work.event.Epoch = op.read.Resolver.Epoch
 						}
-						result := transportAdapter(ctx, *work)
+						result := transportAdapter(calls, *work)
 						return externalCompletion{adapter: &result}
 					}
 				}
@@ -243,7 +255,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 							work.event.Epoch = op.authority.Source.Epoch
 							work.event.Sequence = op.authority.Source.Sequence
 						}
-						return transportExternal(ctx, *work)
+						return transportExternal(calls, *work)
 					}
 				}
 			}

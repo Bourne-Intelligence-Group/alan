@@ -21,6 +21,20 @@ import (
 var ErrAdapterOutput = errors.New("invalid adapter output")
 var ErrCapabilityUnavailable = errors.New("adapter capability unavailable")
 
+// ErrAdapterPanic reports a panic inside trusted adapter code. A panic in
+// Prepare precedes any reservation, so the request stays available. A panic in
+// Execute leaves that one operation unknown: the effect may have been applied.
+var ErrAdapterPanic = errors.New("adapter panicked")
+
+// ErrAdapterAbandoned reports an Execute that had not returned within the
+// abandon grace after its context ended. The runner stops waiting, the
+// operation stays unknown and any later return value is discarded.
+var ErrAdapterAbandoned = errors.New("adapter call abandoned after ignoring cancellation")
+
+// adapterAbandonGrace bounds how long a worker waits for Execute to return
+// after its context has ended. It is a variable only so tests can shorten it.
+var adapterAbandonGrace = runnerCleanupTimeout
+
 type AdapterAttempt struct {
 	Authority       *EffectAuthority `json:",omitempty"`
 	Intent          Intent
@@ -214,17 +228,20 @@ func (s *Store) prepareAdapterWork(ctx context.Context, id string, registry map[
 	// trusted to follow the documented pure/bounded contract.
 	var p effects.Prepared
 	if withheld == nil {
-		p, e = adapter.Prepare(effects.Copy(request))
+		p, e = prepareAdapter(adapter, effects.Copy(request))
 	} else if s.reconciliation && (intent.Target == receiptReadCapability || intent.Target == receiptCounterCapability) {
 		// Controlled receipt protocols require their canonical endpoint and wire
 		// even on refusal. Both concrete serializers were checked above and
 		// their protocol fields are independent of the retained assets.
 		bare := request
 		bare.Assets = nil
-		p, e = adapter.Prepare(effects.Copy(bare))
+		p, e = prepareAdapter(adapter, effects.Copy(bare))
 		p.Request.Assets = request.Assets
 	} else {
 		p = *withheld
+	}
+	if errors.Is(e, ErrAdapterPanic) {
+		return nil, fmt.Errorf("capability %q effect %q: %w", intent.Target, intent.Obligation, e)
 	}
 	if e != nil {
 		return nil, fmt.Errorf("adapter configuration/preparation rejected for capability %q effect %q", intent.Target, intent.Obligation)
@@ -339,6 +356,52 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 	return a, nil
 }
 
+// prepareAdapter converts a panic in trusted Prepare code into an error. No
+// attempt has been reserved yet, so nothing can have been sent.
+func prepareAdapter(adapter effects.Adapter, request effects.Request) (p effects.Prepared, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			p, err = effects.Prepared{}, fmt.Errorf("%w in Prepare: %v", ErrAdapterPanic, v)
+		}
+	}()
+	return adapter.Prepare(request)
+}
+
+// callAdapter runs one admitted call and always returns. A panic, or a call
+// still running adapterAbandonGrace after ctx ended, yields an explicit unknown
+// candidate with an error: the effect may have been applied, so nothing here
+// may claim a result or permit another dispatch.
+func callAdapter(ctx context.Context, a AdapterAttempt, call func() effects.Candidate) (effects.Candidate, error) {
+	unknown := effects.Candidate{ID: a.Intent.ID, Key: a.Prepared.Request.Key, Disposition: "unknown"}
+	type outcome struct {
+		candidate effects.Candidate
+		err       error
+	}
+	// One buffered slot: an abandoned call can still finish and exit.
+	done := make(chan outcome, 1)
+	go func() {
+		defer func() {
+			if v := recover(); v != nil {
+				done <- outcome{unknown, fmt.Errorf("%w in Execute for capability %q: %v", ErrAdapterPanic, a.Intent.Target, v)}
+			}
+		}()
+		done <- outcome{candidate: call()}
+	}()
+	select {
+	case o := <-done:
+		return o.candidate, o.err
+	case <-ctx.Done():
+	}
+	grace := time.NewTimer(adapterAbandonGrace)
+	defer grace.Stop()
+	select {
+	case o := <-done:
+		return o.candidate, o.err
+	case <-grace.C:
+		return unknown, fmt.Errorf("%w: capability %q", ErrAdapterAbandoned, a.Intent.Target)
+	}
+}
+
 func transportAdapter(ctx context.Context, w adapterWork) adapterCompletion {
 	r := adapterCompletion{attempt: w.attempt, event: w.event, read: w.read}
 	if w.refusal != "" {
@@ -355,15 +418,20 @@ func transportAdapter(ctx context.Context, w adapterWork) adapterCompletion {
 		r.err = err
 		return r
 	}
+	var callErr error
 	if w.read != nil {
 		reader, _ := controlledReader(w.adapter)
-		r.candidate = reader.ExecuteRead(limited, effects.Copy(w.attempt.Prepared), w.read.Query)
+		r.candidate, callErr = callAdapter(limited, w.attempt, func() effects.Candidate {
+			return reader.ExecuteRead(limited, effects.Copy(w.attempt.Prepared), w.read.Query)
+		})
 	} else {
-		r.candidate = w.adapter.Execute(limited, effects.Copy(w.attempt.Prepared))
+		r.candidate, callErr = callAdapter(limited, w.attempt, func() effects.Candidate {
+			return w.adapter.Execute(limited, effects.Copy(w.attempt.Prepared))
+		})
 	}
 	r.event.Boundary = "adapter.response"
 	r.event.Phase = "pre-record"
-	r.err = boundary.Reached(ctx, r.event)
+	r.err = errors.Join(callErr, boundary.Reached(ctx, r.event))
 	finished := w.event
 	finished.Boundary = "adapter.finished"
 	finished.Phase = "transport-ended"
