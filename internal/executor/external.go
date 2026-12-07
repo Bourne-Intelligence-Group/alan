@@ -15,7 +15,7 @@ import (
 	"reflect"
 	"time"
 
-	resource "github.com/JakeFAU/alan/internal/fixture"
+	resource "github.com/JakeFAU/alan/internal/externalwire"
 )
 
 type ExternalAttempt struct {

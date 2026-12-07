@@ -35,6 +35,10 @@ type receiptReconstruction struct {
 	Receipt         receiptquery.Receipt
 }
 
+// controlledReader gates trust on the concrete receiptquery types: only these
+// exact values count as a controlled reader. A Reader wrapped in middleware or
+// another type is not recognized, and admission then fails as an untrusted
+// receipt reader. Register the receiptquery value itself.
 func controlledReader(adapter effects.Adapter) (receiptquery.Reader, bool) {
 	switch r := adapter.(type) {
 	case receiptquery.Reader:

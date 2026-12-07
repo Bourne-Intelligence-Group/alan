@@ -15,23 +15,16 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/JakeFAU/alan/internal/externalwire"
 	_ "github.com/mattn/go-sqlite3"
 )
 
 var ErrConflict = errors.New("resource parameter conflict")
 
-type Request struct {
-	Key, Profile                string
-	Subject, Authorization      string
-	Generation, Epoch, Sequence int64
-	Delta                       int64
-}
-type Receipt struct {
-	Key, Profile           string
-	Delta, Mutation, Total int64
-	Process                string
-	PID                    int
-}
+// Request and Receipt are the executor-owned wire contract this resource serves.
+type Request = externalwire.Request
+type Receipt = externalwire.Receipt
+
 type Snapshot struct {
 	ForeignKeys, BusyTimeoutMS                 int
 	SQLiteVersion, SQLiteSourceID, JournalMode string
