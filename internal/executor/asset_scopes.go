@@ -19,13 +19,29 @@ const assetScopeFormatOffset = 14
 // no asset-scope offset. Every new protocol version must raise it.
 const maxUnscopedProtocolSchema = requestAuthorityBindingConflictSchema
 
-// The scoped band is [SchemaVersion+offset, maxUnscopedProtocolSchema+offset]
-// and currently begins one past the highest unscoped number, so it has no
+// scopedFormatBandFirst and scopedFormatBandLast are the published asset-scoped
+// format numbers. They are frozen (decided 2026-12-09): stores written from
+// main and the v0.1.0 qualification campaigns carry them, so the mapping
+// scoped = unscoped + assetScopeFormatOffset cannot move without renumbering
+// existing stores. A protocol added after the highest unscoped number takes an
+// explicit number above this band; see docs/releases/format-registry.md.
+const scopedFormatBandFirst = 17
+const scopedFormatBandLast = 30
+
+// Both ends of the frozen band are pinned. Each pair of assertions stops
+// compiling unless the two sides are equal, so raising assetScopeFormatOffset,
+// changing SchemaVersion, or extending maxUnscopedProtocolSchema fails the
+// build instead of silently renumbering a published format.
+const _ = uint(SchemaVersion + assetScopeFormatOffset - scopedFormatBandFirst)
+const _ = uint(scopedFormatBandFirst - SchemaVersion - assetScopeFormatOffset)
+const _ = uint(maxUnscopedProtocolSchema + assetScopeFormatOffset - scopedFormatBandLast)
+const _ = uint(scopedFormatBandLast - maxUnscopedProtocolSchema - assetScopeFormatOffset)
+
+// The scoped band begins one past the highest unscoped number, so it has no
 // headroom. An unscoped version inside the band would be read as the scoped
 // encoding of an older protocol, and unscopedFormat would silently return that
 // older number: a store would be misread, including its asset-scope authority.
-// Raise assetScopeFormatOffset along with maxUnscopedProtocolSchema. This
-// assertion stops compiling as soon as the two bands would overlap.
+// This assertion stops compiling as soon as the two bands would overlap.
 const _ = uint(SchemaVersion + assetScopeFormatOffset - maxUnscopedProtocolSchema - 1)
 
 func hasAssetScopeFormat(v int) bool {
