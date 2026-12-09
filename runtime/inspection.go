@@ -96,85 +96,235 @@ type InspectionFeatures = executor.InspectionFeatures
 
 // ExecutionDeployment records original static subjects, runs and grants.
 type ExecutionDeployment = executor.ExecutionDeployment
+
+// ExecutionRun describes a logical generation at one cut: its current state and
+// subject authority, local work state, initial projection, parentage (origin,
+// root, owning invocation, predecessor), the current instruction and receive
+// Wait, and the operations, invocations and effects it emitted.
+// ExecutionSnapshot.Run returns it. See docs/inspection.md.
 type ExecutionRun = executor.ExecutionRun
+
+// ExecutionStep records one committed reduction: positions before and after,
+// the instruction, the selected observation and the operations emitted. Epoch
+// is the owner activation at commit, which can differ from the run's current
+// activation after recovery.
 type ExecutionStep = executor.ExecutionStep
+
+// ReductionRef identifies one committed reduction within a logical run.
 type ReductionRef = executor.ReductionRef
+
+// HistoryPage is a window of committed steps in a snapshot's append order. Pass
+// Next as the offset of the following call while More is true. Total counts all
+// steps in the snapshot.
 type HistoryPage = executor.HistoryPage
+
+// ReceiveWait identifies the exact receive contract at a run's current
+// instruction and the admitted observations that match it. Resolved is false
+// when a dynamic operand cannot be read from the retained data.
 type ReceiveWait = executor.ReceiveWait
+
+// PendingObligation is a retained dependency or outstanding local delivery at a
+// cut. DependsOn is an original operation or observation identity, when
+// applicable.
 type PendingObligation = executor.PendingObligation
+
+// InvocationView follows one committed invocation operation through its
+// original admission, members, publication and the parent reduction that
+// selected it. State is an InvocationStage. ExecutionSnapshot.Invocation and
+// InvocationByID return it.
 type InvocationView = executor.InvocationView
+
+// InvocationClosure retains the lifecycle decision that closed an invocation
+// scope. It is separate from a member's own terminal freeze.
 type InvocationClosure = executor.InvocationClosure
+
+// InvocationReply is an entry member's retained reply to its caller and the
+// authorization that admitted or refused it.
 type InvocationReply = executor.InvocationReply
+
+// ObservationView describes an admitted observation, its producer when one is
+// provable, its delivery attempts and the reduction that selected it, if any.
+// ExecutionSnapshot.Observation returns it.
 type ObservationView = executor.ObservationView
+
+// Observation is an admitted logical event retained for a run: its kind,
+// provenance, source, obligation, correlating operation and typed payload. A
+// reduction may select it at most once.
 type Observation = executor.Observation
+
+// AdmissionView describes one transport attempt and its admission result. A
+// refused transport has no observation. ExecutionSnapshot.Admission returns it.
 type AdmissionView = executor.AdmissionView
+
+// Intent is an original operation emitted by a committed reduction: a message,
+// effect request, invocation or lifecycle request, with its target, obligation
+// and payload. Authority is set when request-bound authority applies.
+// ExecutionSnapshot.Operation returns it.
 type Intent = executor.Intent
+
+// ExecutionEffect ties a committed effect to its historical authority,
+// reservation, original result and any later evidence. State is an EffectStage
+// and Consequence an ExternalConsequence. A retained receipt is an assertion by
+// the adapter or ledger, not independent remote finality. ExecutionSnapshot.Effect
+// returns it. See docs/inspection.md.
 type ExecutionEffect = executor.ExecutionEffect
+
+// EffectDispatch bounds the local transport calls made before a cut. A nil
+// Maximum denotes uncounted retries of an idempotent external request. These
+// bounds do not measure remote outstanding work.
 type EffectDispatch = executor.EffectDispatch
+
+// DispatchAdmission records a scoped adapter passing its owner's final local
+// gate after the identified composition fact. The transport may never have run.
+// See docs/dispatch-admissions.md.
 type DispatchAdmission = executor.DispatchAdmission
 
+// ContinuationSlot reserves one protected approval route for one adapter
+// operation on Target. Its action must match a paid operation on Predecessor.
+// See docs/continuations.md.
 type ContinuationSlot = executor.ContinuationSlot
+
+// ContinuationBasis names the exact predecessor evidence an operator reviews
+// before Store.ApproveContinuation. An empty ResultDigest means the original has
+// no retained adapter response. See docs/continuations.md.
 type ContinuationBasis = executor.ContinuationBasis
+
+// ContinuationApproval is the immutable basis, declared reason, prepared action
+// scope and target authority recorded at an approval decision.
 type ContinuationApproval = executor.ContinuationApproval
+
+// ContinuationView links one operator approval to the input it selected and the
+// adapter request it unlocked. Either link can still be pending.
+// ExecutionSnapshot.Continuation returns it.
 type ContinuationView = executor.ContinuationView
+
+// EffectSettlement records the settlement of an effect: its ID and the
+// observation that delivered the result to the requesting run.
 type EffectSettlement = executor.EffectSettlement
+
+// EffectRead is a spent receipt-query opportunity for an original effect under
+// a ReconciliationProfile. Snapshot and Adoption are present only when a response
+// and decision were recorded. The original can remain unresolved even when a read
+// found a receipt.
 type EffectRead = executor.EffectRead
+
+// EffectReceipt is an additional validated receipt offered for the same original
+// effect. Its protocol determines which member is present. Exact duplicates
+// coalesce, and no later offer replaces the original result.
 type EffectReceipt = executor.EffectReceipt
+
+// ExternalRequest is the retained wire request of the built-in external
+// counter profile (Store.DispatchExternal), defined in internal/externalwire.
 type ExternalRequest = executor.ExternalRequest
+
+// ExternalReceipt is the retained wire receipt of the built-in external counter
+// profile, defined in internal/externalwire.
 type ExternalReceipt = executor.ExternalReceipt
+
+// ExternalAttempt is the retained record of one authorized or refused request
+// under the built-in external profile: the Intent, its authorization and the wire
+// request.
 type ExternalAttempt = executor.ExternalAttempt
+
+// Authorization records the source decision for a committed intent: whether it
+// was Allowed, the Reason, and the source authority it was checked against.
+// Store.AuthorizeIntent returns it.
 type Authorization = executor.Authorization
+
+// LifecycleResult records the decision on a lifecycle request: whether it was
+// Accepted and why, the successor generation it created, and the target state
+// before and after. Store.DecideLifecycle returns it. See
+// docs/lifecycle-recovery.md.
 type LifecycleResult = executor.LifecycleResult
+
+// LifecycleRequest is a committed lifecycle operation (for example Retry,
+// CancelRun or RetireSubject) and the source and expected target revisions it was
+// issued under. Store.LoadLifecycleRequest returns it.
 type LifecycleRequest = executor.LifecycleRequest
+
+// TargetState is a run's retained lifecycle state at a decision boundary.
 type TargetState = executor.TargetState
 
+// MaxHistoryPage is the largest limit ExecutionSnapshot.History accepts.
 const MaxHistoryPage = executor.MaxHistoryPage
 
 // InvocationStage records the latest retained stage of a call and its delivery.
 type InvocationStage = executor.InvocationStage
 
 const (
-	InvocationCommitted     = executor.InvocationCommitted
-	InvocationAuthorized    = executor.InvocationAuthorized
+	// InvocationCommitted means the source reduction emitted the invocation.
+	InvocationCommitted = executor.InvocationCommitted
+	// InvocationAuthorized means the source decision allowed it.
+	InvocationAuthorized = executor.InvocationAuthorized
+	// InvocationSourceRefused means the source decision refused it.
 	InvocationSourceRefused = executor.InvocationSourceRefused
-	InvocationAdmitted      = executor.InvocationAdmitted
-	InvocationRefused       = executor.InvocationRefused
-	InvocationFrozen        = executor.InvocationFrozen
-	InvocationClosed        = executor.InvocationClosed
-	InvocationPublished     = executor.InvocationPublished
-	InvocationConsumed      = executor.InvocationConsumed
+	// InvocationAdmitted means its members were created.
+	InvocationAdmitted = executor.InvocationAdmitted
+	// InvocationRefused means creation was refused. An outcome can still be
+	// published to the caller.
+	InvocationRefused = executor.InvocationRefused
+	// InvocationFrozen means a member reached its terminal boundary and the
+	// freeze was recorded.
+	InvocationFrozen = executor.InvocationFrozen
+	// InvocationClosed means a lifecycle decision closed its scope.
+	InvocationClosed = executor.InvocationClosed
+	// InvocationPublished means its outcome is published to the caller.
+	InvocationPublished = executor.InvocationPublished
+	// InvocationConsumed means the caller selected the published outcome.
+	InvocationConsumed = executor.InvocationConsumed
 )
 
 // EffectStage records the latest retained stage of a local effect.
 type EffectStage = executor.EffectStage
 
 const (
-	EffectCommitted            = executor.EffectCommitted
-	EffectAuthorized           = executor.EffectAuthorized
+	// EffectCommitted means the request is committed and not yet authorized.
+	EffectCommitted = executor.EffectCommitted
+	// EffectAuthorized means the source decision allowed it.
+	EffectAuthorized = executor.EffectAuthorized
+	// EffectAuthorizationRefused means the source decision refused it.
 	EffectAuthorizationRefused = executor.EffectAuthorizationRefused
-	EffectReservationRefused   = executor.EffectReservationRefused
-	EffectReservedUnknown      = executor.EffectReservedUnknown
-	EffectResultUnsettled      = executor.EffectResultUnsettled
-	EffectSettled              = executor.EffectSettled
+	// EffectReservationRefused means the reservation was refused, for example
+	// because the scope had closed or its effect limit was spent.
+	EffectReservationRefused = executor.EffectReservationRefused
+	// EffectReservedUnknown means a dispatch opportunity was reserved and no
+	// result is retained. Dispatch and Consequence say whether a call can have
+	// happened. An ordinary effect in this stage is never dispatched again.
+	EffectReservedUnknown = executor.EffectReservedUnknown
+	// EffectResultUnsettled means a result is retained and not yet delivered to the run.
+	EffectResultUnsettled = executor.EffectResultUnsettled
+	// EffectSettled means the result was delivered to the run.
+	EffectSettled = executor.EffectSettled
 )
 
 // ExternalConsequence summarizes retained evidence concerning the original external operation.
 type ExternalConsequence = executor.ExternalConsequence
 
 const (
-	ConsequenceNoDispatch          = executor.ConsequenceNoDispatch
-	ConsequenceUnresolved          = executor.ConsequenceUnresolved
-	ConsequenceReceiptRetained     = executor.ConsequenceReceiptRetained
+	// ConsequenceNoDispatch means no transport call can have happened at this cut.
+	ConsequenceNoDispatch = executor.ConsequenceNoDispatch
+	// ConsequenceUnresolved means a call may have happened and no receipt resolves it.
+	ConsequenceUnresolved = executor.ConsequenceUnresolved
+	// ConsequenceReceiptRetained means one receipt is retained.
+	ConsequenceReceiptRetained = executor.ConsequenceReceiptRetained
+	// ConsequenceConflictingReceipts means two or more different receipts are retained.
 	ConsequenceConflictingReceipts = executor.ConsequenceConflictingReceipts
-	ConsequenceReadOnly            = executor.ConsequenceReadOnly
+	// ConsequenceReadOnly means the operation is a controlled receipt lookup.
+	ConsequenceReadOnly = executor.ConsequenceReadOnly
 )
 
 // RunLocalState describes the outstanding local work for a run.
 type RunLocalState = executor.RunLocalState
 
 const (
-	RunOpen                            = executor.RunOpen
-	RunTerminalWithObligations         = executor.RunTerminalWithObligations
+	// RunOpen means the run is not terminal.
+	RunOpen = executor.RunOpen
+	// RunTerminalWithObligations means the run is terminal and still has pending
+	// local deliveries or settlements.
+	RunTerminalWithObligations = executor.RunTerminalWithObligations
+	// RunTerminalWithUntrackedOperations means the run is terminal and emitted an
+	// operation of a kind whose local obligations inspection does not classify.
 	RunTerminalWithUntrackedOperations = executor.RunTerminalWithUntrackedOperations
-	RunTerminalSettled                 = executor.RunTerminalSettled
+	// RunTerminalSettled means the run is terminal with no pending local obligation.
+	RunTerminalSettled = executor.RunTerminalSettled
 )

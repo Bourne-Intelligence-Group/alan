@@ -64,4 +64,42 @@
 // errors retain their underlying error identities where supplied by the OS,
 // database driver or context. Inspect the returned error, the operation and
 // the retained state before deciding whether to continue.
+//
+// # Compatibility scope
+//
+// For v0.1.x the contract is the documented calls, error identities and
+// configuration meanings described in docs/releases/compatibility.md. Use keyed
+// struct literals and errors.Is. A later v0 minor release may change the API,
+// and its notes must name the callers affected.
+//
+// Most data types here are aliases of types defined in internal packages, so go
+// doc shows the comment written in this package but not the type's fields. The
+// fields and methods a caller can reach through each exported type are listed
+// in runtime/testdata/api-surface.golden, and TestPublicTypeSurface fails when
+// they change. For v0.1.x the recorded fields and methods of the documented
+// types belong to the contract above.
+//
+// Three groups of names carry narrower promises:
+//
+//   - Diagnostics. Inspect returns raw SQLite table and column names. They are
+//     implementation details that can change in any release. Use
+//     InspectExecution for typed views.
+//   - Retained evidence. ExecutionSnapshot and the view types it returns, such
+//     as ExecutionEffect, InvocationView and ObservationView, report what a
+//     store retained. Callers read them and do not construct them. A nil
+//     pointer or empty field means the evidence is absent at that cut, not that
+//     a value is zero. Each stage and state constant documents its meaning.
+//   - Bounded protocol profiles. Composition (CompositionProvision and the
+//     Invocation types), request-bound authority (RequestAuthorityVersion and
+//     the Authority and Claim types), receipt reconciliation
+//     (ReconciliationProfile), the built-in external profile
+//     (Store.DispatchExternal, ExternalRequest and ExternalReceipt) and the
+//     single-step Store methods such as Commit, DeliverMessage and
+//     DecideLifecycle are supported only within the profiles that
+//     technical-guide.md and the docs pages describe. Most applications need
+//     only Create, Open, AdmitInput, Run or RunProgress, continuation approval,
+//     InspectExecution, Replay and Close.
+//
+// Executor implementation types, internal instruction layouts, error text and
+// the internal packages themselves are outside the contract.
 package runtime
