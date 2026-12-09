@@ -42,11 +42,11 @@ func TestLiveConsentPrecedesOwnership(t *testing.T) {
 	if err := run(t.Context(), []string{"inspect", store}, &before); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("OPENAI_API_KEY", "synthetic-do-not-transmit")
+	t.Setenv("ANTHROPIC_API_KEY", "synthetic-do-not-transmit")
 	if err := run(t.Context(), []string{"resume", store}, io.Discard); err == nil || !strings.Contains(err.Error(), "--live") {
 		t.Fatalf("expected opt-in refusal, got %v", err)
 	}
-	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("ANTHROPIC_API_KEY", "")
 	if err := run(t.Context(), []string{"run", store, "--live"}, io.Discard); err == nil {
 		t.Fatal("live run accepted without credentials")
 	}

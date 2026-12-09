@@ -185,7 +185,7 @@ func priorDeployment(t *testing.T, endpoint string, queries [2]string) (runtime.
 // A prior public-API owner chooses its own adapter. Stop before a second
 // reservation so that an unguarded resume could still send another request.
 type firstModelOnly struct {
-	*openai.Adapter
+	effects.Adapter
 	firstPrepared bool
 	wireMismatch  bool
 }
@@ -244,6 +244,12 @@ func TestPriorModelDeploymentMustMatchBeforeResumeAndAnswer(t *testing.T) {
 				previous.MaxResponseBytes *= 2
 			}
 			model, err := previous.adapter(controlledCredential)
+			if scenario == "different endpoint" {
+				// The investigator routes only its own endpoint paths. A prior
+				// public-API owner can construct the adapter directly.
+				model, err = openai.New(openai.Config{APIKey: controlledCredential, Model: previous.Model, Endpoint: previous.Endpoint,
+					MaxOutputTokens: previous.MaxOutputTokens, MaxResponseBytes: previous.MaxResponseBytes})
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

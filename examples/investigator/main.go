@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/JakeFAU/alan/adapters/lookup"
-	"github.com/JakeFAU/alan/adapters/openai"
 	"github.com/JakeFAU/alan/effects"
 	"github.com/JakeFAU/alan/runtime"
 )
@@ -119,6 +118,10 @@ func approvedDeployment(snapshot *runtime.ExecutionSnapshot) (deploymentApproval
 func (d *deploymentApproval) checkReservations(snapshot *runtime.ExecutionSnapshot) error {
 	// JSON marshaling escapes tabs, so this verification-only credential cannot
 	// collide with any serialized prompt. Pure Prepare requires no real secret.
+	provider, err := d.Provider.provider()
+	if err != nil {
+		return err
+	}
 	model, err := d.Provider.adapter("investigator\tverification")
 	if err != nil {
 		return err
@@ -154,8 +157,8 @@ func (d *deploymentApproval) checkReservations(snapshot *runtime.ExecutionSnapsh
 				// native verdict on a copy while preserving the retained rejection.
 				c.Disposition = "validated"
 			}
-			if err := openai.VerifyResponseEvidence(a.Prepared, c); err != nil {
-				if c.Disposition == "validated" || !errors.Is(err, openai.ErrUnverifiableResponseEvidence) {
+			if err := provider.verify(a.Prepared, c); err != nil {
+				if c.Disposition == "validated" || !errors.Is(err, provider.unverifiable) {
 					return fmt.Errorf("retained model response evidence for %s: %w", a.Intent.ID, err)
 				}
 				if d.incompleteBodies == nil {
@@ -185,14 +188,18 @@ func operate(ctx context.Context, path string, live bool, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	provider, err := d.Provider.provider()
+	if err != nil {
+		return err
+	}
 	key := controlledCredential
-	if d.Provider.Endpoint == officialEndpoint {
+	if provider.isOfficial(d.Provider.Endpoint) {
 		if !live {
 			return errors.New("live provider is disabled; add --live to authorize this run against the retained official endpoint")
 		}
-		key = os.Getenv("OPENAI_API_KEY")
+		key = os.Getenv(provider.keyVariable)
 	} else if live {
-		return errors.New("--live requires a store provisioned for the official Responses endpoint")
+		return errors.New("--live requires a store provisioned for an official provider endpoint")
 	}
 	model, err := d.Provider.adapter(key)
 	if err != nil {

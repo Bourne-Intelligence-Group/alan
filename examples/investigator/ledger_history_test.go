@@ -11,6 +11,8 @@ import (
 
 	"github.com/JakeFAU/alan/internal/boundary"
 	"github.com/JakeFAU/alan/runtime"
+
+	"github.com/JakeFAU/alan/adapters/anthropic"
 )
 
 type caseLedger struct {
@@ -156,10 +158,19 @@ func (l caseLedger) compareContacts(t *testing.T, p *responsesFixture) {
 		}
 		charges++
 		if a.Intent.Target == "model" {
-			if a.Prepared.Protocol != "openai/responses/v1" || a.Prepared.Endpoint != p.server.URL+"/v1/responses" || a.Prepared.Model != "test-model" || a.Prepared.MaxOutputTokens != 96 || a.Prepared.MaxResponseBytes != 16384 {
+			protocol := "openai/responses/v1"
+			if p.messages {
+				protocol = anthropic.Protocol
+			}
+			if a.Prepared.Protocol != protocol || a.Prepared.Endpoint != p.server.URL+p.path() || a.Prepared.Model != "test-model" || a.Prepared.MaxOutputTokens != 96 || a.Prepared.MaxResponseBytes != 16384 {
 				t.Fatal("different original provider deployment")
 			}
 			id := fmt.Sprintf("alan-%x", sha256.Sum256([]byte(a.Prepared.Request.Key)))
+			if p.messages {
+				// Messages has no client correlation header; each role has
+				// one original model reservation.
+				id = "role:" + a.Prepared.Request.Payload["role"].Text
+			}
 			if _, ok := byID[id]; ok {
 				t.Fatal("two reservations share a client identity")
 			}
@@ -170,6 +181,12 @@ func (l caseLedger) compareContacts(t *testing.T, p *responsesFixture) {
 		t.Fatalf("durable debit %d for %d allowed reservations", got, charges)
 	}
 	for _, c := range p.contacts() {
+		if p.messages {
+			if c.clientID != "" {
+				t.Fatal("Messages request carried a client correlation header")
+			}
+			c.clientID = "role:" + c.role
+		}
 		a, ok := byID[c.clientID]
 		if !ok || a.Prepared.Wire != c.wire || a.Prepared.Request.ID != a.Intent.ID || a.Prepared.Request.Payload["role"].Text != c.role {
 			t.Fatalf("repeated or unmatched physical %s contact %s", c.role, c.clientID)
@@ -197,7 +214,7 @@ func (l caseLedger) compareContacts(t *testing.T, p *responsesFixture) {
 		if r.Disposition != want || candidate.Disposition != want {
 			t.Fatalf("%s: retained disposition %s, want %s", c.role, r.Disposition, want)
 		}
-		if c.mode == "malformed" || c.mode == "http_rejected" {
+		if c.mode == "malformed" || c.mode == "http_rejected" || p.messages && c.mode == "provider_failed" {
 			if candidate.Usage != nil || candidate.ResponseID != "" {
 				t.Fatal("manufactured metadata for unreadable/HTTP-rejected envelope")
 			}
@@ -213,6 +230,13 @@ func (l caseLedger) compareContacts(t *testing.T, p *responsesFixture) {
 			continue
 		}
 		u := candidate.Usage
+		if p.messages {
+			// Messages reports no total, and none is derived.
+			if u == nil || u.InputTokens == nil || *u.InputTokens != 17 || u.OutputTokens == nil || *u.OutputTokens != 3 || u.TotalTokens != nil || !strings.Contains(string(u.Details), `"cache_creation_input_tokens":1`) {
+				t.Fatal("lost actual provider usage and breakdown")
+			}
+			continue
+		}
 		if u == nil || u.InputTokens == nil || *u.InputTokens != 17 || u.OutputTokens == nil || *u.OutputTokens != 3 || u.TotalTokens == nil || *u.TotalTokens != 20 || !strings.Contains(string(u.Details), `"reasoning_tokens":1`) {
 			t.Fatal("lost actual provider usage and breakdown")
 		}

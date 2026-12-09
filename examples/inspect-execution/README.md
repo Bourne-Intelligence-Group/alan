@@ -24,7 +24,7 @@ root "investigator" generation=1 local=succeeded published_outcome=succeeded inv
     evidence document="inspection" sha256=771a445d5806b817da6208739aee8de44743fd48bd1c0f3c58934b038a29c27b bytes=[0,44) matches_source=true quote="The ventilation inspection passed on Monday."
 ```
 
-The two invocation operations publish separate worker outcomes. Their lines report `parent_selected_sequence=5` and `parent_selected_sequence=6` in this example. The two model results each report 30 input tokens, 20 output tokens and 50 total tokens. These values come from the controlled HTTP fixture. Missing counters render as `?`, and a missing usage object renders as `reported_usage=unknown`.
+The two invocation operations publish separate worker outcomes. Their lines report `parent_selected_sequence=5` and `parent_selected_sequence=6` in this example. The two model results each report 30 input tokens and 20 output tokens. These values come from the controlled Claude Messages fixture. The Messages API reports no total, so `total=?`. Missing counters render as `?`, and a missing usage object renders as `reported_usage=unknown`.
 
 ## Failed and interrupted workers
 

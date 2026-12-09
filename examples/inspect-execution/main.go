@@ -129,7 +129,7 @@ func writeEffect(b *strings.Builder, s *runtime.ExecutionSnapshot, e *runtime.Ex
 	if r != nil {
 		fmt.Fprintf(b, " retained_disposition=%q", r.Disposition)
 	}
-	if a != nil && a.Prepared.Protocol == "openai/responses/v1" {
+	if a != nil && (a.Prepared.Protocol == "anthropic/messages/v1" || a.Prepared.Protocol == "openai/responses/v1") {
 		fmt.Fprintf(b, " model=%q", a.Prepared.Model)
 		if r != nil {
 			fmt.Fprintf(b, " http_status=%d response_id=%q", r.Candidate.HTTPStatus, r.Candidate.ResponseID)

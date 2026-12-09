@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"github.com/JakeFAU/alan/adapters/openai"
 	"github.com/JakeFAU/alan/effects"
 	"github.com/JakeFAU/alan/runtime"
 	"github.com/JakeFAU/alan/schema"
@@ -102,8 +101,8 @@ func describeEffect(effect *runtime.ExecutionEffect) effectReport {
 		return e
 	}
 	e.Model, e.ReservationReason = attempt.Prepared.Model, attempt.Reason
-	if attempt.Allowed && attempt.Prepared.Protocol == "openai/responses/v1" {
-		e.ClientRequestID = openai.ClientRequestID(attempt.Prepared.Request.Key)
+	if p, ok := providerForProtocol(attempt.Prepared.Protocol); ok && attempt.Allowed && p.clientRequestID != nil {
+		e.ClientRequestID = p.clientRequestID(attempt.Prepared.Request.Key)
 	}
 	e.State = "reserved_outcome_unknown"
 	if !attempt.Allowed {
@@ -167,7 +166,7 @@ func (a *accounting) countEffect(e effectReport, executions *bounds) {
 		a.ReservationDecisions++
 	}
 	executions.Minimum += e.effect.Dispatch.Minimum
-	// The approved investigator deploys ordinary lookup and Responses
+	// The approved investigator deploys ordinary lookup and model
 	// adapters, both with a finite execution bound per original operation.
 	if max := e.effect.Dispatch.Maximum; max != nil {
 		executions.Maximum += *max
@@ -422,7 +421,7 @@ func (w workerReport) verifyReply(s *runtime.ExecutionSnapshot) error {
 	return nil
 }
 
-func readEffect(s *runtime.ExecutionSnapshot, run runtime.RunID, id, capability, operation, protocol string) (effectReport, error) {
+func readEffect(s *runtime.ExecutionSnapshot, run runtime.RunID, id, capability, operation string, protocols map[string]bool) (effectReport, error) {
 	if id == "" {
 		return describeEffect(nil), nil
 	}
@@ -430,7 +429,7 @@ func readEffect(s *runtime.ExecutionSnapshot, run runtime.RunID, id, capability,
 	if !ok || effect.Source != run || effect.Kind != "adapter" || effect.Capability != capability || effect.Name != operation {
 		return effectReport{}, errors.New("worker's authored handle does not identify its expected effect")
 	}
-	if a := effect.AdapterAttempt; a != nil && a.Prepared.Protocol != protocol {
+	if a := effect.AdapterAttempt; a != nil && !protocols[a.Prepared.Protocol] {
 		return effectReport{}, errors.New("worker effect used a different adapter protocol")
 	}
 	return describeEffect(effect), nil
@@ -463,11 +462,11 @@ func readWorker(s *runtime.ExecutionSnapshot, root runtime.RootCompletion, data 
 			w.Run = &member.ID
 			w.LocalStatus = member.Projection.Status
 			var err error
-			w.Lookup, err = readEffect(s, member.ID, member.Projection.Data["lookup_id"].Text, "corpus", "search", "lookup/tokens/v1")
+			w.Lookup, err = readEffect(s, member.ID, member.Projection.Data["lookup_id"].Text, "corpus", "search", map[string]bool{"lookup/tokens/v1": true})
 			if err != nil {
 				return w, err
 			}
-			w.Model, err = readEffect(s, member.ID, member.Projection.Data["model_id"].Text, "model", "reason", "openai/responses/v1")
+			w.Model, err = readEffect(s, member.ID, member.Projection.Data["model_id"].Text, "model", "reason", modelProtocols())
 			if err != nil {
 				return w, err
 			}

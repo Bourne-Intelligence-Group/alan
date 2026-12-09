@@ -6,19 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/JakeFAU/alan/adapters/openai"
 	"github.com/JakeFAU/alan/effects"
 	"github.com/JakeFAU/alan/runtime"
 )
-
-const officialEndpoint = "https://api.openai.com/v1/responses"
 
 // Reserve room in the 1 MiB result envelope for both JSON-escaped raw
 // response bytes and their parsed usage details, plus the bounded proposal.
@@ -26,8 +22,11 @@ const maxProviderResponseBytes = 64 << 10
 const controlledCredential = "alan-controlled-credential"
 
 type providerConfig struct {
-	Model            string `json:"model"`
-	Endpoint         string `json:"endpoint"`
+	Model    string `json:"model"`
+	Endpoint string `json:"endpoint"`
+	// Effort is the Claude Messages output_config.effort. Omitted, the model's
+	// default applies; it is left out of the retained settings when empty.
+	Effort           string `json:"effort,omitempty"`
 	MaxOutputTokens  int    `json:"max_output_tokens"`
 	MaxResponseBytes int    `json:"max_response_bytes"`
 }
@@ -57,11 +56,20 @@ type investigationSpec struct {
 	Documents []documentSpec `json:"documents"`
 }
 
-func (cfg providerConfig) adapter(key string) (*openai.Adapter, error) {
-	return openai.New(openai.Config{
-		APIKey: key, Model: cfg.Model, Endpoint: cfg.Endpoint,
-		MaxOutputTokens: cfg.MaxOutputTokens, MaxResponseBytes: cfg.MaxResponseBytes,
-	})
+func (cfg providerConfig) provider() (modelProvider, error) {
+	p, ok := providerFor(cfg.Endpoint)
+	if !ok {
+		return p, errors.New("choose an official Messages or Responses endpoint, or a literal loopback HTTP /v1/messages or /v1/responses endpoint")
+	}
+	return p, nil
+}
+
+func (cfg providerConfig) adapter(key string) (effects.Adapter, error) {
+	p, err := cfg.provider()
+	if err != nil {
+		return nil, err
+	}
+	return p.build(cfg, key)
 }
 
 func (d deployment) validate() error {
@@ -71,12 +79,6 @@ func (d deployment) validate() error {
 	}
 	if p.MaxResponseBytes > maxProviderResponseBytes {
 		return fmt.Errorf("max_response_bytes exceeds the investigator limit of %d", maxProviderResponseBytes)
-	}
-	if p.Endpoint != officialEndpoint {
-		u, err := url.Parse(p.Endpoint)
-		if err != nil || u.Scheme != "http" || u.EscapedPath() != "/v1/responses" || u.ForceQuery {
-			return errors.New("choose the official Responses endpoint or a literal loopback HTTP /v1/responses endpoint")
-		}
 	}
 	// The shared adapter also checks the endpoint authority, response bound and
 	// per-request output token bound. Construction performs no network I/O.
@@ -175,7 +177,7 @@ func loadSpec(path string) (investigationSpec, []effects.Asset, error) {
 		return spec, nil, fmt.Errorf("investigation specification: %w", err)
 	}
 	if spec.Provider.Endpoint == "" {
-		spec.Provider.Endpoint = officialEndpoint
+		spec.Provider.Endpoint = defaultEndpoint
 	}
 	if err := spec.deployment.validate(); err != nil {
 		return spec, nil, err
