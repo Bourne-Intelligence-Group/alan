@@ -52,7 +52,10 @@ When a release is published, `release.yml` runs Syft (v1.57.2) over the
 tagged source, leaving out `docs/` and the govulncheck fixture, and attaches
 `alan-<tag>.spdx.json` and `alan-<tag>.cdx.json` to the release. It never
 creates or moves a tag. For an existing release, run the workflow by hand with
-its tag. The SBOM lists Go modules and pinned actions; the bundled SQLite C
+its tag. This relies on release immutability being off, which it is today:
+immutability forbids adding assets to a published release. Turning it on
+means moving the SBOM before publication, as alan-research's release script
+does (draft, upload, publish). The SBOM lists Go modules and pinned actions; the bundled SQLite C
 source is not a Go module and does not appear in it.
 
 ## Dependency updates
