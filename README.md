@@ -6,7 +6,7 @@ ALAN (Agentic Lambda Abstraction Network) is a Go library for computations that 
 
 The ticket router receives a priority, asks an application-owned adapter to choose a queue, and retains the answer in SQLite. Its [complete Go source](examples/ticket-routing/main.go) uses only `author`, `schema`, `effects` and `runtime`. The application defines the record fields, routing rule and success branch. ALAN retains the request identity and the result that branch consumes.
 
-The minimum Go version is 1.27.3. `go.mod` selects the Go 1.27.4 toolchain, which carries security fixes to the cgo build path that ALAN depends on. Enable CGO and use a C compiler and a local Unix filesystem with working locks, SQLite WAL and durable synchronization.
+The minimum Go version is 1.27.4, the version the release evidence was produced with. It carries security fixes to the cgo build path that ALAN depends on, and `go.mod` requires it. Enable CGO and use a C compiler and a local Unix filesystem with working locks, SQLite WAL and durable synchronization.
 
 **v0.1.0 is a release candidate and is not tagged yet.** The commands below are the ones the release will support, and `go get github.com/JakeFAU/alan/runtime@v0.1.0` fails until the tag is published. `@latest` resolves to an unqualified pseudo-version of `main`. Until publication, build the example from a checkout (`go build -o triage ./examples/ticket-routing`) and run the same four `./triage` commands, or build the exact candidate with the [packaged-module qualification](docs/releases/consumer.md).
 

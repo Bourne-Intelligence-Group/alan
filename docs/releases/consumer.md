@@ -1,6 +1,6 @@
 # Consumer release qualification
 
-Run on a local Unix filesystem with Go 1.27.3 or newer (`go.mod` selects the 1.27.4 toolchain; the qualifier itself runs with `GOTOOLCHAIN=local`), a C compiler, CGO, Git and Python 3. The producer needs a verified copy of the SQLite dependency or connectivity to obtain it. From the runtime checkout, select the exact committed revision for the candidate.
+Run on a local Unix filesystem with Go 1.27.4 or newer (the minimum `go.mod` declares; the qualifier itself runs with `GOTOOLCHAIN=local`, so the installed Go must already meet it), a C compiler, CGO, Git and Python 3. The producer needs a verified copy of the SQLite dependency or connectivity to obtain it. From the runtime checkout, select the exact committed revision for the candidate.
 
 ```sh
 python3 tools/qualify_consumer.py --candidate HEAD --output /tmp/alan-v0.1.0-candidate.json

@@ -134,3 +134,33 @@ jobs:
             set --
           fi
           xargs go test -race -count=1 -timeout "$GO_TEST_TIMEOUT" "$@" < packages.txt
+  govulncheck:
+    # A separate job so it adds no time to the others. Source mode, with the
+    # scanner pinned and built by the go.mod toolchain. A finding fails the job;
+    # triage it into a ticket rather than suppressing it.
+    name: Vulnerability check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+      - name: Scanner reports a known-vulnerable fixture
+        # govulncheck exits 3 when it finds a vulnerability. Any other status
+        # means the scanner, database or build is broken, and a green scan
+        # below would prove nothing.
+        working-directory: tools/govulncheck-fixture
+        run: |
+          set +e
+          govulncheck ./...
+          status=$?
+          set -e
+          if [ "$status" -ne 3 ]; then
+            echo "expected exit status 3 (vulnerability found) on the fixture, got $status"; exit 1
+          fi
+      - run: govulncheck ./...
+      - run: govulncheck -tags integration ./...
