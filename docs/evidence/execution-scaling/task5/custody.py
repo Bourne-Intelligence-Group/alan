@@ -14,7 +14,7 @@ APPARATUS = HERE.parent / 'apparatus'
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(P3 / 'final'), str(P3 / 'qualification'), str(APPARATUS)]
 from common import copy_db, members, inventory, sha
-from recorder import Recorder, write
+from recorder import Recorder, read_observation, write
 
 
 def load(name, source):
@@ -53,10 +53,10 @@ def require_copy(source, target, record, *, stopped=False):
 
 
 class TaskRecorder(Recorder):
-    def __init__(self, root, *, env, sources=None, tools=None, expected=None):
+    def __init__(self, root, *, env, sources=None, tools=None, expected=None, storage=None):
         if not env:
             raise ValueError('explicit Task 5 environment required')
-        super().__init__(root, sources, tools, env)
+        super().__init__(root, sources, tools, env, storage=storage)
         self.expected = expected or super().snapshot()
         self.snapshot()
 

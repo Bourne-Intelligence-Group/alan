@@ -9,7 +9,7 @@ import platform
 import shutil
 import sys
 
-from custody import EVIDENCE, HERE, P3, TaskRecorder, extract_source, inventory, read, restore_inputs, separate_inputs, sha, write
+from custody import EVIDENCE, HERE, P3, TaskRecorder, extract_source, inventory, read, read_observation, restore_inputs, separate_inputs, sha, write
 from measurement import BOUNDS, TUPLES, analyze, check_schedule, command, row, schedule, validate_report
 from overlays import generate, probe_keys, scopes
 
@@ -246,7 +246,7 @@ def check_record(rec, record):
     stdout = gate / 'stdout.log'
     outcome = read(gate / 'outcome.json')
     recorded = read(gate / 'command.json')
-    post = read(gate / 'after.json')
+    post = read_observation(gate / 'after.json')
     if (outcome['exit'] != 0 or outcome['timeout'] or outcome['spawn_error'] or
             recorded['argv'] != record['argv'] or recorded['cwd'] != str(sample) or
             recorded['executable_sha256'] != record['binary_sha256'] or
@@ -254,7 +254,7 @@ def check_record(rec, record):
             recorded['environment'] != dict(rec.env, GOFLAGS='-buildvcs=false') or
             post['stdout_sha256'] != sha(stdout) or post['stderr_sha256'] != sha(gate / 'stderr.log')):
         raise ValueError('row process result, configuration or report identity differs: ' + design['name'])
-    before = read(gate / 'before.json')
+    before = read_observation(gate / 'before.json')
     after = {k: post[k] for k in ('sources', 'tools')}
     # Sample execution uses exactly the frozen build inputs, including the
     # binary and controllers. Later phases can introduce additional tools.

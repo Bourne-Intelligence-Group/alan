@@ -11,7 +11,7 @@ import sys
 
 from measure import BASE, BASE_TREE, EVIDENCE, HERE, REPO, attribution, build_driver, pinned_inputs
 from controller import OLD_CLI, OLD_OWNER, bind_toolchain, environment
-from custody import TaskRecorder, extract_source, inventory, members, read, separate_inputs, sha, write
+from custody import TaskRecorder, extract_source, inventory, members, read, read_observation, separate_inputs, sha, write
 from measurement import BOUNDS, command, resources, row, summary, validate_report
 from overlays import scopes
 from sample_usage import USAGE_PREFIX
@@ -245,7 +245,8 @@ def checked_report(rec, record):
     design = record['design']
     sample = rec.root / 'samples' / design['name']
     gate = rec.gates / ('sample-' + design['name'])
-    cmd, outcome, after = (read(gate / name) for name in ('command.json', 'outcome.json', 'after.json'))
+    cmd, outcome = (read(gate / name) for name in ('command.json', 'outcome.json'))
+    after = read_observation(gate / 'after.json')
     if (type(outcome['exit']) is not int or outcome['exit'] != 0 or outcome['timeout'] is not False
             or outcome['spawn_error'] is not None or cmd['expected_exit'] != 0
             or cmd['argv'] != record['argv'] or cmd['cwd'] != str(sample)
@@ -256,7 +257,7 @@ def checked_report(rec, record):
             or cmd['environment'] != dict(rec.env, GOFLAGS='-buildvcs=false')
             or after['stdout_sha256'] != sha(gate / 'stdout.log')
             or after['stderr_sha256'] != sha(gate / 'stderr.log')
-            or read(gate / 'before.json') != rec.expected
+            or read_observation(gate / 'before.json') != rec.expected
             or {k: after[k] for k in ('sources', 'tools')} != rec.expected):
         raise ValueError('recorded process, report or input identity differs: ' + design['name'])
     store = sample / 'store/store.sqlite'

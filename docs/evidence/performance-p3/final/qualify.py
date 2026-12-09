@@ -8,7 +8,7 @@ import shutil
 import sys
 import tarfile
 
-from recorder import Recorder, environment, inventory, sha, write
+from recorder import Recorder, environment, inventory, read_observation, sha, write
 from external_inputs import ExternalInputs
 
 BASE = '926a899b651fccc48be52a054612a92afcf1ddfd'
@@ -154,7 +154,7 @@ def external(root):
         'freeze_sha256': sha(root / 'freeze.json'),
         'source_tool_hashes_sha256': sha(root / 'external-source-tool-hashes.json'),
         'outcomes': {g.name: json.loads((g / 'outcome.json').read_text()) for g in sorted(r.gates.iterdir())},
-        'terminal_events': {g.name: json.loads((g / 'after.json').read_text())['events'] for g in sorted(r.gates.iterdir())},
+        'terminal_events': {g.name: read_observation(g / 'after.json')['events'] for g in sorted(r.gates.iterdir())},
         'root_suite_scope': 'not run by this phase; consult the explicit delivery byte bridge'})
     write(root / 'raw-index.json', inventory(root))
     print('EXTERNAL COMPLETE ' + r.plan['sources']['candidate'], flush=True)
@@ -240,7 +240,7 @@ def execute(root):
         if final_snapshot['sources'][name] != expected:
             raise ValueError('export changed: ' + name)
     outcomes = {g.name: json.loads((g / 'outcome.json').read_text()) for g in sorted(r.gates.iterdir())}
-    terminal = {g.name: json.loads((g / 'after.json').read_text()).get('events') for g in sorted(r.gates.iterdir())}
+    terminal = {g.name: read_observation(g / 'after.json').get('events') for g in sorted(r.gates.iterdir())}
     write(root / 'attestation.json', {'freeze_sha256': sha(root / 'freeze.json'),
           'execution_plan_sha256': sha(root / 'execution-plan.json'),
           'tested_commit': r.plan['sources']['candidate'],
