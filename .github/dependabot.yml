@@ -1,0 +1,27 @@
+# Dependency updates (ALN-39). Dependabot rather than Renovate: it is built
+# into GitHub, needs no app, and the dependency set is one Go module plus
+# pinned actions. Updates are grouped so each ecosystem opens at most one
+# pull request a week.
+#
+# tools/govulncheck-fixture is left out on purpose: it pins a vulnerable
+# golang.org/x/text so CI can prove govulncheck fails. Updating it would
+# break that negative check.
+#
+# Not covered: tools that workflows install with `go install ...@version`
+# (go-licenses, gitleaks, syft, govulncheck). Bump those by hand.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      go-modules:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

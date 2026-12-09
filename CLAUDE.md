@@ -13,9 +13,13 @@ go build ./... && go vet ./... && go vet -tags integration ./...
 go test -count=1 -timeout 30m ./...
 go test -count=1 -timeout 30m -tags integration ./...
 govulncheck ./... && govulncheck -tags integration ./...   # golang.org/x/vuln/cmd/govulncheck@v1.10.0
-go-licenses check ./... --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC   # github.com/google/go-licenses/v2@v2.0.1
+go-licenses check ./... --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0   # github.com/google/go-licenses/v2@v2.0.1
+go-licenses report ./... | python3 tools/license_review.py   # flags MPL-2.0 for review
 python3 tools/check_python_imports.py docs/evidence/ docs/qualification/   # Python stays stdlib-only
+gitleaks git --redact --config .gitleaks.toml --log-opts=origin/main..HEAD .   # github.com/zricethezav/gitleaks/v8@v8.30.1
 ```
+
+Supply-chain checks (license policy, secret scan, SBOM, Dependabot) are described in `docs/releases/supply-chain.md`. Never add a `.gitleaksignore` entry or allowlist without checking the finding by hand.
 
 Most crash, continuation and format tests sit behind the `integration` tag. CI also runs `-race` in shards. `examples/outing-planner` is slow under race and integration together, so run that pairing only when the change touches it.
 
