@@ -1,0 +1,27 @@
+# CLAUDE.md
+
+ALAN is a Go library for single-host agent computations that survive process restarts. Programs, state, observations and effect requests are retained in SQLite. The research behind it, including the monograph, experiments and qualification records, lives in [`JakeFAU/alan-research`](https://github.com/JakeFAU/alan-research). That repository's `AGENTS.md` governs research claims. This file covers work on the runtime.
+
+## Build and test
+
+Use Go 1.27.4 with CGO enabled and a C compiler. `go.mod` selects the toolchain. CI (`.github/workflows/`) runs the following, and a change should pass all of it:
+
+```sh
+gofmt -l $(git ls-files '*.go')   # must print nothing
+go mod verify && go mod tidy -diff
+go build ./... && go vet ./... && go vet -tags integration ./...
+go test -count=1 -timeout 30m ./...
+go test -count=1 -timeout 30m -tags integration ./...
+```
+
+Most crash, continuation and format tests sit behind the `integration` tag. CI also runs `-race` in shards. `examples/outing-planner` is slow under race and integration together, so run that pairing only when the change touches it.
+
+## Rules
+
+- **Public surface.** Most `runtime` types are aliases of `internal` types. `TestPublicTypeSurface` records what callers can reach in `runtime/testdata/api-surface.golden`. If it fails, the change altered the public API. Regenerate the golden file (`go test ./runtime -run TestPublicTypeSurface -args -update-api-surface`) only when the change is intended, and call out the diff in the PR. The v0.1 contract is in `docs/releases/compatibility.md`.
+- **Store formats.** Format numbers are a registry, not arithmetic. Never reuse or reinterpret a number. Numbers 17–20 mean asset scopes here and composition v2 in alan-research. Assign any new number in the registry in both repositories before code uses it. Opening or replaying a store must preserve its format.
+- **Effects stay honest.** Never automatically re-send an ordinary effect whose outcome is unknown, and never invent a receipt. Replay must not dispatch anything. A change that weakens one of these needs an explicit design decision, not a test update.
+- **Fixes shared with research.** For a fix that applies to both repositories, record its originating commit and regression case. Port it in a separate PR that cites that commit, add a note under `docs/research-ports/`, and rerun this repository's checks.
+- **Evidence is archival.** Do not edit files under `docs/evidence/` or `docs/qualification/`. They record specific commits, and old branch names or paths in them are historical.
+- **Docs match code.** When behavior changes, update `README.md`, `technical-guide.md` and the relevant `docs/` page in the same PR. Keep documented limits, such as the single trusted writer and unknown external outcomes, as precise as the code.
+- **Releases.** v0.1.0 is an untagged candidate. Creating or moving a tag is a separate maintainer action, so don't do it as part of a change.
