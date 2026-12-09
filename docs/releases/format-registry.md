@@ -1,0 +1,86 @@
+# Store format number registry (runtime half)
+
+**Rule.** Across `JakeFAU/alan` and `JakeFAU/alan-research`, each store format number has one recorded meaning per repository, and no number gains a new meaning after it is assigned. This file is the runtime's half. The research half is [`docs/format-registry.md` in alan-research](https://github.com/JakeFAU/alan-research/blob/main/docs/format-registry.md). Assign a new number in both halves before code uses it.
+
+- **Not cross-recognition.** Neither implementation opens the other's stores, apart from the shared lineage 3–8 that both inherited from the research split. See [compatibility](compatibility.md#sqlite-and-history).
+- **Where the number lives.** A store carries its number in `metadata.schema_version` and in SQLite's `PRAGMA user_version`, and the two must agree.
+- **New numbers are explicit.** Every number assigned after 30 is a named constant looked up in a table. It is not derived by offset from another number. The existing offset code for 6–8 and 17–30 is frozen and listed below for each number it produces.
+
+Constants are in `internal/executor` at the commit that adds this file.
+
+## Assigned numbers
+
+| Format | Meaning | Defining expression | Band | Research meaning |
+| --- | --- | --- | --- | --- |
+| 1, 2 | Pre-protocol schemas. Every reader rejects them. | — | — | Same. Retired. |
+| 3 | Ordinary computation | `SchemaVersion` (`store.go`) | unscoped | Shared lineage |
+| 4 | Finite composition (`alan/composition/v1`) | `compositionSchemaVersion` (`composition_types.go`) | unscoped | Shared lineage |
+| 5 | Controlled receipt reconciliation | `reconciliationSchemaVersion` (`reconciliation_profile.go`) | unscoped | Shared lineage |
+| 6 | 3 with conflicting receipt evidence retained | `SchemaVersion + receiptConflictSchemaOffset` | unscoped | Shared lineage |
+| 7 | 4 with conflicting receipt evidence retained | `compositionSchemaVersion + receiptConflictSchemaOffset` | unscoped | Shared lineage |
+| 8 | 5 with conflicting receipt evidence retained | `reconciliationSchemaVersion + receiptConflictSchemaOffset` | unscoped | Shared lineage |
+| 9 | Local dispatch admission evidence | `dispatchAdmissionSchema` (`receipt_conflict.go`) | unscoped | Not used |
+| 10 | 9 with conflicting receipt evidence retained | `dispatchAdmissionConflictSchema` | unscoped | Not used |
+| 11 | Protected continuation | `continuationSchema` | unscoped | Not used |
+| 12 | 11 with conflicting receipt evidence retained | `continuationConflictSchema` | unscoped | Not used |
+| 13 | Request authority v1 | `requestAuthoritySchema` (`request_authority.go`) | unscoped | Not used |
+| 14 | 13 with conflicting receipt evidence retained | `requestAuthorityConflictSchema` | unscoped | Not used |
+| 15 | Exact request binding v2 | `requestAuthorityBindingSchema` | unscoped | Not used |
+| 16 | 15 with conflicting receipt evidence retained | `requestAuthorityBindingConflictSchema` | unscoped | Not used |
+| 17–20 | Asset-scoped 3, 4, 5, 6 | unscoped `+ assetScopeFormatOffset` (`asset_scopes.go`) | scoped | **Collision.** Composition drain v2 (`alan/composition/v2`) and its promotions. See "Collision". |
+| 21–30 | Asset-scoped 7–16, in order | unscoped `+ assetScopeFormatOffset` | scoped | Not used |
+| 31–40 | **Reserved** for the runtime port of `alan/composition/v2` | explicit constants, to be assigned by the port | — | Not used |
+| 100–109 | Research's Phase 2E admission-log formats | — | — | Research only. Never used here. |
+| 110–119 | **Reserved** for the runtime port of the Phase 2E admission log | explicit constants, to be assigned by the port | — | Not used |
+
+The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
+
+**41 is the first unreserved number.** Numbers 41–99 and from 120 up are free. Take a new number from them only by adding a row here and in the research half first.
+
+## Invariants of 3–30
+
+1. **The unscoped band is exactly 3–16.**
+2. **The scoped band is exactly 17–30**, with `scoped = unscoped + assetScopeFormatOffset` and `assetScopeFormatOffset = 14`. `hasAssetScopeFormat` tests the range, and `unscopedFormat` subtracts the offset. These numbers are **frozen** (see "Decision").
+3. **The bands are disjoint and adjacent.** The scoped band begins one past the highest unscoped number, so it has no headroom: an unscoped protocol numbered 17 would be read as scoped 3.
+4. **Conflict variants use two encodings.** For 3, 4 and 5 the variant is base `+ receiptConflictSchemaOffset` (`= 3`), giving 6, 7 and 8. From 9 on it is the next number: 9→10, 11→12, 13→14, 15→16 (`ensureReceiptConflictSchema`). `receiptConflictSchemaOffset` must not be generalized. Promotion keeps the scope offset, so 20 is promoted 17.
+5. **Promotion keeps the protocol.** The first retained losing receipt promotes a store to its conflict variant inside the recording transaction. `protocolSchemaNumber` maps a number back to its governing protocol.
+6. **Reopen and replay keep the number.** There is no migration or downgrade.
+
+**Enforced at compile time** in `internal/executor/asset_scopes.go`:
+- Invariant 3: the build fails if the highest unscoped number reaches the scoped band.
+- Invariant 2: both ends of the band are pinned by equality assertions. The build fails if `assetScopeFormatOffset`, `SchemaVersion` or `maxUnscopedProtocolSchema` changes in a way that would renumber 17–30.
+
+No assertion can see numbers assigned in the other repository. That is why this registry exists.
+
+## Collision (17–20)
+
+Research assigned 17–20 to composition drain v2 on 2026-11-16 (research `3d1d63fa`). This repository assigned 17–30 to its scoped band on 2026-11-24 (`3fc4c4c`). Neither ancestry contains the other's assignment.
+
+| Number | Runtime meaning | Research meaning |
+| --- | --- | --- |
+| 17 | asset-scoped 3 (ordinary) | composition drain v2 |
+| 18 | asset-scoped 4 (composition v1) | reconciliation drain v2 |
+| 19 | asset-scoped 5 (reconciliation v1) | 17 + receipt conflict |
+| 20 | asset-scoped 6 (ordinary + receipt conflict) | 18 + receipt conflict |
+
+- **The version gate does not tell them apart.** Both repositories use `metadata.semantics = "alan/1d/v1"`.
+- **What a cross read did on 2026-11-28.** The research cross-open witness opened each repository's 17–20 stores with the other and rejected all 24 cross reads. This runtime rejects research stores with `ErrVersion`, because the metadata asset-scope column is missing. Research rejects this runtime's 18 and 19 with `ErrVersion`, and its 17 and 20 with a SQLite "no such table" error.
+- **Why that is not a guarantee.** Each rejection rests on an incidental structural difference, not on a check of lineage.
+- **Obligation.** Re-run the witness (research `docs/foundational/phase2e/witness/xopen/run.sh`) whenever either repository changes what it numbers 17–20.
+
+## Decision (2026-12-09, ALN-1)
+
+**Neither repository renumbers.** This runtime keeps 17–30 as its scoped band, and v0.1.0 ships with them. Research keeps 17–20 as composition drain v2. The decision was made by Claude (Opus 5.5) on Jake's delegation, and Jake accepted it by merging alan-research #75.
+
+**No retained store in either repository is 17–30.** Every SQLite header in tracked files of both repositories, including archive members, was read for `user_version`. That was at alan `82bcb65` and research `9277c9eb`. So the decision does not rest on retained evidence. It rests on four points:
+- **Moving the band is a decoder change.** It is computed (`+14`), so moving it changes the decoder, every scoped fixture and the storage qualification campaigns.
+- **Scoped stores already exist in the field.** The documented quickstart writes a scoped store (`store.go`, `version += assetScopeFormatOffset`). A renumbered reader would still have to read 17–30 as scoped, so the collision would stay on the read side.
+- **Research names these numbers too.** Its manuscript and its Phase 2E line table name 17–18 for composition v2.
+- **The benefit is small.** The implementations do not open each other's stores, and every later number is explicit.
+
+**Composition v2 in this runtime** takes numbers from 31–40, not 17–20.
+- **Count.** The expected need is eight: composition and reconciliation v2, each with its conflict variant, each unscoped and scoped.
+- **Form.** Each number is a named constant in a lookup table, not an offset from 3–16 or 17–20. Each carries a lineage marker of the form `alan/<line>` that its reader checks, as research's Phase 2E formats do.
+- **No shared lineage.** These stores do not share lineage with research 17–20, unlike 3–8, so the same protocol has different numbers in the two repositories.
+
+The lookup-table refactor of 3–30 that PR #40 proposed is not part of this decision. It is a decoder change that needs its own qualification after the tag.
