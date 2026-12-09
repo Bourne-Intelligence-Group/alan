@@ -12,9 +12,13 @@ import (
 const publicationCut = "invocation.result-recorded"
 
 func TestInvestigatorCompletionOrders(t *testing.T) {
+	forEachProvider(t, testCompletionOrders)
+}
+
+func testCompletionOrders(t *testing.T, server func(*testing.T, string, ...string) *responsesFixture) {
 	for _, first := range []string{"primary", "counter"} {
 		t.Run(first+"_first", func(t *testing.T) {
-			p := responsesServer(t, "opposes", "primary", "counter")
+			p := server(t, "opposes", "primary", "counter")
 			db := initializeCase(t, p, 4)
 			c := startInvestigator(t, []string{"run", db}, repeatedCut(publicationCut, "pre-consumption", 1)...)
 			p.waitBoth(t)
@@ -307,9 +311,13 @@ func assertPending(t *testing.T, l caseLedger, p *responsesFixture, id string) {
 }
 
 func TestInvestigatorProviderHistories(t *testing.T) {
+	forEachProvider(t, testProviderHistories)
+}
+
+func testProviderHistories(t *testing.T, server func(*testing.T, string, ...string) *responsesFixture) {
 	for _, mode := range []string{"refusal", "incomplete", "provider_failed", "malformed", "schema_invalid", "http_rejected", "fabricated_quote", "no_usage", "disconnect"} {
 		t.Run(mode, func(t *testing.T) {
-			p := responsesServer(t, mode)
+			p := server(t, mode)
 			db := initializeCase(t, p, 4)
 			cliOutput(t, "run", db)
 			l := inspectCase(t, db)
@@ -336,7 +344,11 @@ func TestInvestigatorProviderHistories(t *testing.T) {
 }
 
 func TestInvestigatorDurableEffectCeiling(t *testing.T) {
-	p := responsesServer(t, "supports")
+	forEachProvider(t, testDurableEffectCeiling)
+}
+
+func testDurableEffectCeiling(t *testing.T, server func(*testing.T, string, ...string) *responsesFixture) {
+	p := server(t, "supports")
 	db := initializeCase(t, p, 3)
 	cliOutput(t, "run", db)
 	l := inspectCase(t, db)

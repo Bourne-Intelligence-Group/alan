@@ -104,7 +104,7 @@ func startInvestigator(t *testing.T, args []string, filters ...boundary.Event) *
 		t.Fatal(err)
 	}
 	// No live user credential is required by, or passed to, the offline child.
-	cmd.Env = append(os.Environ(), "ALAN_BARRIER=", "OPENAI_API_KEY=", "ALAN_INVESTIGATOR_TEST_ARGS="+string(encoded), "GORACE=atexit_sleep_ms=0")
+	cmd.Env = append(os.Environ(), "ALAN_BARRIER=", "OPENAI_API_KEY=", "ANTHROPIC_API_KEY=", "ALAN_INVESTIGATOR_TEST_ARGS="+string(encoded), "GORACE=atexit_sleep_ms=0")
 	out, err := os.CreateTemp(t.TempDir(), "process-*.txt")
 	if err != nil {
 		t.Fatal(err)

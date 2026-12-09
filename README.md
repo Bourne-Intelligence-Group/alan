@@ -89,7 +89,7 @@ work. [Execution progress and reporting](docs/execution-progress.md)
 
 ## Run a document investigation
 
-The [investigator example](examples/investigator/README.md) starts two retained workers, verifies their model-proposed quotations against local documents, and preserves agreement, disagreement or an unresolved call across process restarts. Run the bundled loopback provider in one terminal with `python3 examples/investigator/testdata/responses.py`, then use a second terminal.
+The [investigator example](examples/investigator/README.md) starts two retained workers, verifies their model-proposed quotations against local documents, and preserves agreement, disagreement or an unresolved call across process restarts. Run the bundled loopback provider in one terminal with `python3 examples/investigator/testdata/messages.py`, then use a second terminal.
 
 ```sh
 work=$(mktemp -d)

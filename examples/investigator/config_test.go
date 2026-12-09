@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/JakeFAU/alan/adapters/anthropic"
 )
 
 func TestInvestigationSpecification(t *testing.T) {
@@ -27,6 +29,14 @@ func TestInvestigationSpecification(t *testing.T) {
 		{"empty document list", strings.Replace(valid, `[{"id":"guide","path":"a.txt"}]`, `[]`, 1), false},
 		{"unknown spending field", strings.Replace(valid, `"max_effects":4`, `"max_effects":4,"estimated_cost":100`, 1), false},
 		{"trailing value", valid + " {}", false},
+		{"loopback Messages", strings.Replace(valid, "/v1/responses", "/v1/messages", 1), true},
+		{"Messages effort", strings.Replace(strings.Replace(valid, "/v1/responses", "/v1/messages", 1), `"max_output_tokens"`, `"effort":"low","max_output_tokens"`, 1), true},
+		{"unknown effort", strings.Replace(strings.Replace(valid, "/v1/responses", "/v1/messages", 1), `"max_output_tokens"`, `"effort":"extreme","max_output_tokens"`, 1), false},
+		{"effort is Claude only", strings.Replace(valid, `"max_output_tokens"`, `"effort":"low","max_output_tokens"`, 1), false},
+		{"official Claude", strings.Replace(valid, "http://127.0.0.1:1234/v1/responses", "https://api.anthropic.com/v1/messages", 1), true},
+		{"official OpenAI", strings.Replace(valid, "http://127.0.0.1:1234/v1/responses", "https://api.openai.com/v1/responses", 1), true},
+		{"Claude host with Responses path", strings.Replace(valid, "http://127.0.0.1:1234/v1/responses", "https://api.anthropic.com/v1/responses", 1), false},
+		{"unknown loopback path", strings.Replace(valid, "/v1/responses", "/v1/complete", 1), false},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -37,6 +47,18 @@ func TestInvestigationSpecification(t *testing.T) {
 			spec, assets, err := loadSpec(path)
 			if (err == nil) != tt.ok {
 				t.Fatalf("loadSpec error %v", err)
+			}
+			if tt.name == "valid" {
+				// An omitted endpoint selects Claude.
+				var omitted investigationSpec
+				raw := strings.Replace(tt.input, `"endpoint":"http://127.0.0.1:1234/v1/responses",`, "", 1)
+				if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+					t.Fatal(err)
+				}
+				omitted, _, err = loadSpec(path)
+				if err != nil || omitted.Provider.Endpoint != anthropic.OfficialEndpoint {
+					t.Fatalf("omitted endpoint selected %q: %v", omitted.Provider.Endpoint, err)
+				}
 			}
 			if tt.ok && (spec.Question != "What do the documents say?" || len(assets) != 1 || assets[0].Content != "alpha\nβeta\n" || assets[0].Source != "a.txt") {
 				t.Fatalf("bad retained input %v", assets)

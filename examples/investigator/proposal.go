@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/JakeFAU/alan/adapters/openai"
 	"github.com/JakeFAU/alan/effects"
 	"github.com/JakeFAU/alan/schema"
 )
@@ -16,7 +15,7 @@ const invalidQuestion = "proposal_invalid_question"
 // proposalAdapter delegates the original request once and checks whether each
 // prose field contains a Unicode letter or number. This is a local text-shape
 // check. The parent still selects the response and verifies its proposed quote.
-type proposalAdapter struct{ *openai.Adapter }
+type proposalAdapter struct{ effects.Adapter }
 
 func (a proposalAdapter) Execute(ctx context.Context, prepared effects.Prepared) effects.Candidate {
 	result := a.Adapter.Execute(ctx, prepared)
@@ -28,7 +27,7 @@ func (a proposalAdapter) Execute(ctx context.Context, prepared effects.Prepared)
 }
 
 // The same rule applies to a live response and a previously recorded response
-// from an owner that may have used the unwrapped Responses adapter.
+// from an owner that may have used the unwrapped provider adapter.
 func proposalDisposition(payload map[string]schema.Value) string {
 	hasText := func(s string) bool {
 		return strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) })

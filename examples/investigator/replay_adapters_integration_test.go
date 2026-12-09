@@ -17,18 +17,26 @@ import (
 // that the instrumentation sees each real adapter. Replay must leave every
 // statement in those same Prepare and Execute implementations untouched.
 func TestInvestigatorReplayDoesNotExecuteAdapters(t *testing.T) {
-	p := responsesServer(t, "supports")
+	forEachProvider(t, testReplayDoesNotExecuteAdapters)
+}
+
+func testReplayDoesNotExecuteAdapters(t *testing.T, server func(*testing.T, string, ...string) *responsesFixture) {
+	p := server(t, "supports")
+	model := "/adapters/openai/openai.go"
+	if p.messages {
+		model = "/adapters/anthropic/anthropic.go"
+	}
 	db := initializeCase(t, p, 4)
 	for _, action := range []string{"run", "replay"} {
 		profile := filepath.Join(t.TempDir(), "adapter.cover")
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "-run=^TestInvestigatorProcess$", "-coverpkg=github.com/JakeFAU/alan/adapters/lookup,github.com/JakeFAU/alan/adapters/openai", "-coverprofile="+profile, ".")
+		cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "-run=^TestInvestigatorProcess$", "-coverpkg=github.com/JakeFAU/alan/adapters/lookup,github.com/JakeFAU/alan/adapters/openai,github.com/JakeFAU/alan/adapters/anthropic", "-coverprofile="+profile, ".")
 		args, err := json.Marshal([]string{action, db})
 		if err != nil {
 			t.Fatal(err)
 		}
-		cmd.Env = append(os.Environ(), "ALAN_BARRIER=", "OPENAI_API_KEY=", "ALAN_INVESTIGATOR_TEST_ARGS="+string(args))
+		cmd.Env = append(os.Environ(), "ALAN_BARRIER=", "OPENAI_API_KEY=", "ANTHROPIC_API_KEY=", "ALAN_INVESTIGATOR_TEST_ARGS="+string(args))
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("instrumented %s: %v: %s", action, err, output)
 		}
@@ -43,7 +51,7 @@ func TestInvestigatorReplayDoesNotExecuteAdapters(t *testing.T) {
 				continue
 			}
 			path, _, _ := strings.Cut(fields[0], ":")
-			if !strings.HasSuffix(path, "/adapters/lookup/lookup.go") && !strings.HasSuffix(path, "/adapters/openai/openai.go") {
+			if !strings.HasSuffix(path, "/adapters/lookup/lookup.go") && !strings.HasSuffix(path, model) {
 				continue
 			}
 			if (fields[2] == "0.0%") != (action == "replay") {
