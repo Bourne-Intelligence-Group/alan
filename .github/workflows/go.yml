@@ -211,6 +211,9 @@ jobs:
         # inspect. This fails on the first third-party import outside archived
         # evidence; declare it then and add a pip-licenses step.
         run: python3 tools/check_python_imports.py docs/evidence/ docs/qualification/
+      - name: Relative Markdown links resolve
+        # Files, heading anchors and #L line anchors; archived evidence is skipped.
+        run: python3 tools/check_links.py .
 
   secrets:
     # gitleaks over the commits a pull request or push adds. The full history

@@ -19,6 +19,18 @@ def run(args, cwd, **extra):
     subprocess.run(args, cwd=cwd, check=True, env={**os.environ, "GOWORK": "off", "GOTOOLCHAIN": "local", **extra})
 
 
+def ensure_commit(repo, revision):
+    """Fetch a pinned revision that a plain clone lacks.
+
+    PRE_BINDING is reachable only from a pull-request ref (refs/pull/13/head),
+    which `git clone` does not fetch. GitHub serves a reachable commit by its
+    hash, so fetch exactly that commit from origin; no ref is created.
+    """
+    probe = subprocess.run(["git", "cat-file", "-e", revision + "^{commit}"], cwd=repo, capture_output=True)
+    if probe.returncode != 0:
+        run(["git", "fetch", "--quiet", "origin", revision], repo)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new directory for the immutable inputs")
@@ -27,6 +39,8 @@ def main():
     repo = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
     matrix = output / "matrix"
     matrix.mkdir()
+    for revision in (BASE, PRE_AUTHORITY, PRE_BINDING):
+        ensure_commit(repo, revision)
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "source"
         run(["git", "clone", "--quiet", "--shared", "--no-checkout", str(repo), str(source)], repo)
