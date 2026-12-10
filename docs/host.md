@@ -1,0 +1,47 @@
+# Run an application with `host`
+
+Every ALAN application needs the same commands around its programs: create a store, admit input, run with its adapters, show what is waiting and verify history. The `host` package supplies them. The application supplies what is its own.
+
+```go
+var app = host.App{
+	Name:      "triage",
+	Provision: provision, // init STORE [ARGS...]: the store's programs, assets and grants
+	Input:     input,     // admit STORE [ARGS...]: one runtime.Input
+	Adapters:  adapters,  // run STORE [ARGS...]: the trusted adapters for this run
+	Status:    status,    // optional: replaces the default status summary
+}
+
+func main() { app.Main() }
+```
+
+[Ticket router](../examples/ticket-routing/main.go) · [Quickstart](../examples/quickstart/main.go) · [Research agent](../examples/research-agent/main.go)
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `init STORE [ARGS...]` | Calls `Provision` and `runtime.Create`. It refuses an existing store. |
+| `admit STORE [ARGS...]` | Calls `Input` and `Store.AdmitInput`. A refused input is an error that wraps `host.ErrRejected`. Redelivering the same transport ID and content does not start a second job. Offered only when `Input` is set. |
+| `run STORE [ARGS...]` | Calls `Adapters`, opens the store and runs until no supported work remains. It prints steps, dispatched work, open runs and calls that ended without a known result. If a committed request needs a capability that this process did not register, it says so and exits 0; the request stays unspent for a later run. |
+| `status STORE` | Reads the store with `runtime.InspectExecution`. By default it prints each run's status, what an open run waits for, and every request that is waiting, unresolved or not yet delivered. |
+| `replay STORE` | Verifies retained history with `runtime.Replay`. It makes no calls. |
+
+Each command is its own process, opens the store, and closes it before exiting. `ARGS` belong to the application: the hooks receive them and can return `host.ErrUsage`.
+
+`Main` exits 0 on success, 2 for a usage error, 130 after an interrupt and 1 for any other error. Use `App.Execute` to run a command from your own `main` or a test.
+
+## What the package does not change
+
+`host` adds no semantics. The limits are the runtime's: one trusted writer on one host, at most one automatic attempt for each ordinary effect, and an outcome that stays unknown when no result was retained. `host.Run` and `host.Admit` are the same open, call and close steps without the command line.
+
+## Interrupts and crashes
+
+On the first SIGINT or SIGTERM, `Main` cancels the run. The runtime stops scheduling, waits for calls already admitted to return or time out, and retains what they report. The process then prints `interrupted; retained state is intact, run again to continue` and exits 130. A second signal ends the process at once.
+
+| What happens during a call | What the next `run` does |
+| --- | --- |
+| SIGTERM, and the adapter reports a result before it returns | Delivers the retained result. The adapter is not called again. |
+| SIGTERM, and the adapter returns without a result (an adapter that honors its context reports `unknown`) | Nothing for that call. `status` reports it as unresolved. It is never sent again automatically. |
+| SIGKILL or a crash | The same as the previous row: the call may have happened and nothing records its outcome. |
+
+`host/process_test.go` runs each row as separate processes against [a minimal application](../host/testdata/hostapp/main.go), with and without the race detector.

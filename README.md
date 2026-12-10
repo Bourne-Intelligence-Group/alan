@@ -4,13 +4,13 @@ ALAN (Agentic Lambda Abstraction Network) is a Go library for computations that 
 
 ## Build your own durable agent
 
-The ticket router receives a priority, asks an application-owned adapter to choose a queue, and retains the answer in SQLite. Its [complete Go source](examples/ticket-routing/main.go) uses only `author`, `schema`, `effects` and `runtime`. The application defines the record fields, routing rule and success branch. ALAN retains the request identity and the result that branch consumes.
+The ticket router receives a priority, asks an application-owned adapter to choose a queue, and retains the answer in SQLite. Its [complete Go source](examples/ticket-routing/main.go) defines the record fields, the program, the ticket input and the routing desk. The [`host`](docs/host.md) package supplies the commands. ALAN retains the request identity and the result that the success branch consumes.
 
 The minimum Go version is 1.27.4, the version the release evidence was produced with. It carries security fixes to the cgo build path that ALAN depends on, and `go.mod` requires it. Enable CGO and use a C compiler and a local Unix filesystem with working locks, SQLite WAL and durable synchronization.
 
 **The module path is `github.com/Bourne-Intelligence-Group/alan`.** The repository moved from `JakeFAU/alan` on 2026-12-10, so pre-release code that imports `github.com/JakeFAU/alan/...` must change its imports.
 
-**v0.1.0 is a release candidate and is not tagged yet.** The commands below are the ones the release will support, and `go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.1.0` fails until the tag is published. `@latest` resolves to an unqualified pseudo-version of `main`. Until publication, build the example from a checkout (`go build -o triage ./examples/ticket-routing`) and run the same four `./triage` commands, or build the exact candidate with the [packaged-module qualification](docs/releases/consumer.md).
+**The latest release is [v0.1.0](docs/releases/v0.1.0.md).** This README describes `main`, which the next release, v0.2.0, will ship. v0.1.0 has no `host` package, and its ticket router uses the `start`, `resume`, `inspect` and `replay` commands in [its README](https://github.com/Bourne-Intelligence-Group/alan/blob/v0.1.0/README.md). Until v0.2.0 is tagged, `go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.2.0` fails. Build the example from a checkout instead (`go build -o triage ./examples/ticket-routing`) and run the same `./triage` commands, or build the exact candidate with the [packaged-module qualification](docs/releases/consumer.md). [Unreleased changes](docs/releases/v0.2.0.md)
 
 <!-- consumer-commands -->
 ```sh
@@ -18,27 +18,35 @@ mkdir ticket-routing
 cd ticket-routing
 export GOWORK=off
 go mod init example.org/ticket-routing
-go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.1.0
+go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.2.0
 alan_dir=$(go list -m -f '{{.Dir}}' github.com/Bourne-Intelligence-Group/alan)
 cp "$alan_dir/examples/ticket-routing/main.go" main.go
 go build -mod=readonly -o triage .
-./triage start tickets.sqlite
-./triage resume tickets.sqlite
-./triage inspect tickets.sqlite
+./triage init tickets.sqlite
+./triage admit tickets.sqlite ticket-783 3
+./triage run tickets.sqlite --desk-closed
+./triage status tickets.sqlite
+./triage run tickets.sqlite
+./triage status tickets.sqlite
 ./triage replay tickets.sqlite
 ```
 
-Each invocation starts a new process. `start` admits one ticket, checks the missing-capability error and exits with the request retained and unspent. `resume` opens the store and registers the routing desk. The adapter returns the original ID and key with the selected queue. Inspection and replay run offline. Expected application output follows.
+Each invocation starts a new process. `init` creates the store with one triager waiting for a ticket, and `admit` delivers ticket 783 with priority 3. The first `run` registers no routing desk, so the program commits its routing request and stops with nothing sent. `status` shows the request waiting. The second `run` registers the desk, which returns the original ID and key with the selected queue. `status` and `replay` read the store offline. Expected output follows.
 
 <!-- consumer-output -->
 ```text
-ticket accepted; routing request retained; attempts=0
-routing calls=1; open runs=0
-triager succeeded; queue=expedited
-replay verified 5 commits, 1 intent; queue=expedited
+created tickets.sqlite: runs=1
+accepted ticket-783 for triager
+run: steps=2 dispatched=1; waiting for an adapter this process did not register (adapter capability unavailable: "routing-desk")
+triager/1 open waiting for adapter route
+  routing-desk route: requested, not yet sent
+run: steps=3 dispatched=1 open=0
+triager/1 succeeded
+queue=expedited
+replay: commits=5 requests=1 succeeded=1; no calls made
 ```
 
-Edit the local `main.go` to change the agent. `program` defines its checked input, effect and output contracts. `routingDesk.Prepare` validates the request, and `routingDesk.Execute` implements the tool. The authored branch checks the runtime's `valid` field before publishing a queue. [API and store compatibility](docs/releases/compatibility.md)
+Edit the local `main.go` to change the agent. `program` defines its checked input, effect and output contracts. `routingDesk.Prepare` validates the request, and `routingDesk.Execute` implements the tool. The authored branch checks the runtime's `valid` field before publishing a queue. The `host.App` value names the hooks for each command. [Run an application with host](docs/host.md) · [API and store compatibility](docs/releases/compatibility.md)
 
 ## A durable weather agent
 
@@ -68,21 +76,23 @@ The [weekend outing planner](examples/outing-planner/README.md) uses two retaine
 
 ## Run a computation
 
-From an application module, install the version shown in the ticket-routing example once it is published. Import `github.com/Bourne-Intelligence-Group/alan/author` to define a program and `github.com/Bourne-Intelligence-Group/alan/runtime` to run it. From a checkout, run the [quickstart](examples/quickstart/main.go).
+From an application module, import `github.com/Bourne-Intelligence-Group/alan/author` to define a program, `github.com/Bourne-Intelligence-Group/alan/runtime` to run it and, for the standard commands, `github.com/Bourne-Intelligence-Group/alan/host`. From a checkout, run the [quickstart](examples/quickstart/main.go).
 
 ```sh
 work=$(mktemp -d)
 go build -o "$work/quickstart" ./examples/quickstart
-"$work/quickstart" start   "$work/reader.sqlite"
-"$work/quickstart" inspect "$work/reader.sqlite"
-"$work/quickstart" resume  "$work/reader.sqlite"
-"$work/quickstart" replay  "$work/reader.sqlite"
+"$work/quickstart" init   "$work/reader.sqlite"
+"$work/quickstart" run    "$work/reader.sqlite"
+"$work/quickstart" status "$work/reader.sqlite"
+"$work/quickstart" admit  "$work/reader.sqlite"
+"$work/quickstart" run    "$work/reader.sqlite"
+"$work/quickstart" replay "$work/reader.sqlite"
 ```
 
-1. `start` calls `author.Compile` on an ordinary program, wires an instance named `reader` with `author.Application.Provision`, and retains the program and a two-line document with `runtime.Create`. Its first `Store.Run` saves the query “SQLite” and waits at a local input port. The runner reports `quiescent=true open_runs=1`.
-2. `inspect` uses `runtime.Inspect` to read the retained projection at sequence 1. The `programs`, `runs` and `history` tables expose the program bytes, current state and individual commits. At this point there are zero adapter attempts.
-3. `resume` uses `runtime.Open` to validate the ledger and renew the open run's activation epoch. It supplies a `continue` event with `Store.AdmitInput` and calls `Store.Run` with a lookup adapter. The program consumes the correlated result and takes its success branch.
-4. `replay` uses `runtime.Replay` to reconstruct the six commits and one intent in a read-only transaction. It prints `reader succeeded line="SQLite retains its state."`. Both read APIs work without a registered adapter. Run `inspect` again to see the settled projection and the single attempt and result.
+1. `init` calls `author.Compile` on an ordinary program, wires an instance named `reader` with `author.Application.Provision`, and retains the program and a two-line document with `runtime.Create`.
+2. The first `run` opens the store with `runtime.Open` and calls `Store.Run`. The program saves the query “SQLite” and waits at a local input port (`run: steps=1 dispatched=0 open=1`). `status` reads the store with `runtime.InspectExecution` and prints `reader/1 open waiting for input continue`. No adapter has been called.
+3. `admit` supplies a `continue` event with `Store.AdmitInput`. The second `run` registers a lookup adapter. The program consumes the correlated result and takes its success branch.
+4. `replay` uses `runtime.Replay` to reconstruct the six commits and one request in a read-only transaction. Run `status` again to see `line="SQLite retains its state."`. Both read commands work without a registered adapter.
 
 Use `Store.RunProgress` when the application needs per-call step and dispatch
 counts and a quiescence flag. Call `Store.Run` for the full report, or
@@ -119,7 +129,7 @@ The reader takes no ownership and needs no adapter registry. See the [typed insp
 
 In the quickstart, the definition declares an effect named `search`, its capability `corpus`, and its input and output schemas. Provisioning derives an adapter grant in `p.Permissions` for subject `reader`, revision 1, capability `corpus` and operation/obligation `search`. Review the grants when creating the store. To withhold this authority, omit that adapter grant before calling `runtime.Create`. Bind the documents this capability needs in `p.AssetScopes`. [Capability-scoped inputs](docs/asset-scopes.md)
 
-At execution time the host sets `Adapters: map[string]effects.Adapter{"corpus": lookup.New()}` in `runtime.RunOptions`. For an ordinary adapter, trusted `Prepare` code validates and serializes the request without I/O. The runner checks source authority and the retained grant, reserves an attempt and applies its local dispatch gate before calling `Execute`. That method performs one context-aware operation and returns the supplied request ID and key. `author.Request` saves the original operation ID and `author.Await` selects its result. A missing registry entry leaves the committed request available for the next run without spending an attempt.
+At execution time the quickstart's `Adapters` hook returns `map[string]effects.Adapter{"corpus": lookup.New()}`, which `host` passes in `runtime.RunOptions`. For an ordinary adapter, trusted `Prepare` code validates and serializes the request without I/O. The runner checks source authority and the retained grant, reserves an attempt and applies its local dispatch gate before calling `Execute`. That method performs one context-aware operation and returns the supplied request ID and key. `author.Request` saves the original operation ID and `author.Await` selects its result. A missing registry entry leaves the committed request available for the next run without spending an attempt.
 
 ## Guarantees and limits
 
