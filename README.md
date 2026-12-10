@@ -101,6 +101,10 @@ go build -o "$work/investigator" ./examples/investigator
 "$work/investigator" answer "$work/case.sqlite"
 ```
 
+## Let a model choose tools
+
+`author.ToolLoop` builds a bounded loop in which a model proposes the next tool call and the retained program checks the proposal and requests only a declared, granted tool. Refusals and denied grants come back to the model as values. An unknown tool outcome stops the loop rather than being resent or guessed. [Tool loop](docs/tool-loop.md)
+
 ## Inspect an execution
 
 An application can inspect a live, interrupted or completed store through `runtime.InspectExecution`. The returned snapshot connects each caller to its invoked members, the original effect and result, and the exact parent reduction that consumed a published outcome. A missing provider response remains attached to the original operation.
