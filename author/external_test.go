@@ -27,7 +27,7 @@ func TestExternalConsumerCompileRunReopenReplay(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(dir, "main.go"), source, 0600); err != nil {
 		t.Fatal(err)
 	}
-	mod := "module external.example/consumer\n\ngo 1.27.4\n\nrequire github.com/Bourne-Intelligence-Group/alan v0.0.0\nreplace github.com/Bourne-Intelligence-Group/alan => " + strconv.Quote(root) + "\n"
+	mod := "module external.example/consumer\n\ngo 1.27.5\n\nrequire github.com/Bourne-Intelligence-Group/alan v0.0.0\nreplace github.com/Bourne-Intelligence-Group/alan => " + strconv.Quote(root) + "\n"
 	if err = os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0600); err != nil {
 		t.Fatal(err)
 	}

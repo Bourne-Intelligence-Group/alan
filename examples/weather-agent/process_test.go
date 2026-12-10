@@ -44,7 +44,7 @@ func publicWeatherBinary(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	module := "module example.org/independent-weather-agent\n\ngo 1.27.4\n\nrequire github.com/Bourne-Intelligence-Group/alan v0.0.0\nreplace github.com/Bourne-Intelligence-Group/alan => " + strconv.Quote(root) + "\n"
+	module := "module example.org/independent-weather-agent\n\ngo 1.27.5\n\nrequire github.com/Bourne-Intelligence-Group/alan v0.0.0\nreplace github.com/Bourne-Intelligence-Group/alan => " + strconv.Quote(root) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(module), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -23,7 +23,7 @@ go build -o "$work/research-agent" ./examples/research-agent
 
 The ticket router receives a priority, asks an application-owned adapter to choose a queue, and retains the answer in SQLite. Its [complete Go source](examples/ticket-routing/main.go) defines the record fields, the program, the ticket input and the routing desk. The [`host`](docs/host.md) package supplies the commands. ALAN retains the request identity and the result that the success branch consumes.
 
-The minimum Go version is 1.27.4, the version the release evidence was produced with. It carries security fixes to the cgo build path that ALAN depends on, and `go.mod` requires it. Enable CGO and use a C compiler and a local Unix filesystem with working locks, SQLite WAL and durable synchronization.
+The minimum Go version is 1.27.5, and `go.mod` requires it. Go 1.27.4 carries security fixes to the cgo build path that ALAN depends on, and 1.27.5 fixes an HTTP/2 client vulnerability (GO-2026-7052) reachable from the HTTP adapters. v0.1.0 required 1.27.4. Enable CGO and use a C compiler and a local Unix filesystem with working locks, SQLite WAL and durable synchronization.
 
 **The module path is `github.com/Bourne-Intelligence-Group/alan`.** The repository moved from `JakeFAU/alan` on 2026-12-10, so pre-release code that imports `github.com/JakeFAU/alan/...` must change its imports.
 

@@ -1,6 +1,6 @@
 # Consumer release qualification
 
-Run on a local Unix filesystem with Go 1.27.4 or newer (the minimum `go.mod` declares; the qualifier itself runs with `GOTOOLCHAIN=local`, so the installed Go must already meet it), a C compiler, CGO, Git and Python 3. The producer needs a verified copy of the SQLite dependency or connectivity to obtain it. From the runtime checkout, select the exact committed revision for the candidate.
+Run on a local Unix filesystem with Go 1.27.5 or newer (the minimum `go.mod` declares; the qualifier itself runs with `GOTOOLCHAIN=local`, so the installed Go must already meet it), a C compiler, CGO, Git and Python 3. The producer needs a verified copy of the SQLite dependency or connectivity to obtain it. From the runtime checkout, select the exact committed revision for the candidate.
 
 ```sh
 python3 tools/qualify_consumer.py --candidate HEAD --output /tmp/alan-v0.2.0-candidate.json
@@ -22,7 +22,7 @@ The published check confirms the Git tag’s commit before downloading that vers
 
 ### Reproduce the historical reader gates
 
-The following commands use the same Go toolchain and require local loopback and subprocess support. Supply a fresh path. The preparer builds the historical readers, checks the archive and member hashes for formats 3–12, and generates four authority stores with the pre-release runtime for formats 13–16. Their promoted copies retain conflicting receipt evidence. Generation assigns fresh store namespaces. Each run records its input hashes and checks the same format and replay outcomes. The preparer runs with `GOTOOLCHAIN=local`, so put Go 1.27.4 first on `PATH`. One pinned reader revision (`PRE_BINDING`) is reachable only from a pull-request ref that a plain clone does not fetch; the preparer fetches that commit from `origin` by its hash when it is missing, so the first run needs network access to GitHub.
+The following commands use the same Go toolchain and require local loopback and subprocess support. Supply a fresh path. The preparer builds the historical readers, checks the archive and member hashes for formats 3–12, and generates four authority stores with the pre-release runtime for formats 13–16. Their promoted copies retain conflicting receipt evidence. Generation assigns fresh store namespaces. Each run records its input hashes and checks the same format and replay outcomes. The preparer runs with `GOTOOLCHAIN=local`, so put Go 1.27.5 first on `PATH`. One pinned reader revision (`PRE_BINDING`) is reachable only from a pull-request ref that a plain clone does not fetch; the preparer fetches that commit from `origin` by its hash when it is missing, so the first run needs network access to GitHub.
 
 ```sh
 inputs=$(mktemp -d)/readers
