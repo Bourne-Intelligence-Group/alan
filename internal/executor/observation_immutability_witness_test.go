@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// Ported witness for JakeFAU/alan#36, from JakeFAU/alan-research@9b50c101
+// Ported witness for Bourne-Intelligence-Group/alan#36, from Bourne-Intelligence-Group/alan-research@9b50c101
 // (internal/executor/observation_immutability_witness_test.go,
-// JakeFAU/alan-research#66). Review finding T0-2 against Thm 6.6 Part I of the
+// Bourne-Intelligence-Group/alan-research#66). Review finding T0-2 against Thm 6.6 Part I of the
 // research monograph (paper/alan-dissertation.md:926).
 //
 // The manuscript's replay proof assumes Replay loads "the identical ...
