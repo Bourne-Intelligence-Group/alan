@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import zipfile
 
-MODULE = "github.com/JakeFAU/alan"
+MODULE = "github.com/Bourne-Intelligence-Group/alan"
 VERSION = "v0.1.0"
 DRIVER = "github.com/mattn/go-sqlite3"
 PUBLIC = "https://proxy.golang.org"

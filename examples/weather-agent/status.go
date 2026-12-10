@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func (s summary) writeReport(out io.Writer, cut *runtime.ExecutionSnapshot, path string, showStatus bool) error {

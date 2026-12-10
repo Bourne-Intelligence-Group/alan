@@ -13,9 +13,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/JakeFAU/alan/adapters/anthropic"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func request(t *testing.T) effects.Request {

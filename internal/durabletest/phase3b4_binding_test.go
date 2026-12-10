@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/author"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // This reuses the actual author.Compile K01 construction and changes only

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/internal/boundary"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // This sidecar records exact serialized representations against each separate

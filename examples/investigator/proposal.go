@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 const invalidInterpretation = "proposal_invalid_interpretation"

@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/internal/fixture"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 )
 
 func TestLedgerCLIHelper(t *testing.T) {

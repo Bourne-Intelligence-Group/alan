@@ -3,7 +3,7 @@ package executor
 import (
 	"maps"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
 )
 
 // Read the ordered facts once. A final source projection cannot say whether

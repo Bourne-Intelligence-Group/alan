@@ -3,7 +3,7 @@ package executor
 import (
 	"testing"
 
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 func TestContinuationScopeSeparatesIdentityFromApprovedAction(t *testing.T) {

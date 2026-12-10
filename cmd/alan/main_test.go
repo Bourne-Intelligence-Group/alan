@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/JakeFAU/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
 	"os"
 	"path/filepath"
 	"testing"

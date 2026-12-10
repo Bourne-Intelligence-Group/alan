@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	rq "github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/author"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/internal/boundary"
-	x "github.com/JakeFAU/alan/internal/executor"
-	rt "github.com/JakeFAU/alan/runtime"
+	rq "github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	x "github.com/Bourne-Intelligence-Group/alan/internal/executor"
+	rt "github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // The primary target follows the ordinary three-actor handoff. Only the

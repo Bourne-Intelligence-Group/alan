@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 // In format 9 the accepted local input and the adapter result each commit

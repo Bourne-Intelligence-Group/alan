@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/author"
-	"github.com/JakeFAU/alan/examples/delegation"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	"github.com/Bourne-Intelligence-Group/alan/examples/delegation"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func TestPhase3B4CampaignCompatibility(t *testing.T) {

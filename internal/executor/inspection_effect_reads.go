@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 type readGrantKey struct {

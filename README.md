@@ -8,7 +8,9 @@ The ticket router receives a priority, asks an application-owned adapter to choo
 
 The minimum Go version is 1.27.4, the version the release evidence was produced with. It carries security fixes to the cgo build path that ALAN depends on, and `go.mod` requires it. Enable CGO and use a C compiler and a local Unix filesystem with working locks, SQLite WAL and durable synchronization.
 
-**v0.1.0 is a release candidate and is not tagged yet.** The commands below are the ones the release will support, and `go get github.com/JakeFAU/alan/runtime@v0.1.0` fails until the tag is published. `@latest` resolves to an unqualified pseudo-version of `main`. Until publication, build the example from a checkout (`go build -o triage ./examples/ticket-routing`) and run the same four `./triage` commands, or build the exact candidate with the [packaged-module qualification](docs/releases/consumer.md).
+**The module path is `github.com/Bourne-Intelligence-Group/alan`.** The repository moved from `JakeFAU/alan` on 2026-12-10, so pre-release code that imports `github.com/JakeFAU/alan/...` must change its imports.
+
+**v0.1.0 is a release candidate and is not tagged yet.** The commands below are the ones the release will support, and `go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.1.0` fails until the tag is published. `@latest` resolves to an unqualified pseudo-version of `main`. Until publication, build the example from a checkout (`go build -o triage ./examples/ticket-routing`) and run the same four `./triage` commands, or build the exact candidate with the [packaged-module qualification](docs/releases/consumer.md).
 
 <!-- consumer-commands -->
 ```sh
@@ -16,8 +18,8 @@ mkdir ticket-routing
 cd ticket-routing
 export GOWORK=off
 go mod init example.org/ticket-routing
-go get github.com/JakeFAU/alan/runtime@v0.1.0
-alan_dir=$(go list -m -f '{{.Dir}}' github.com/JakeFAU/alan)
+go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.1.0
+alan_dir=$(go list -m -f '{{.Dir}}' github.com/Bourne-Intelligence-Group/alan)
 cp "$alan_dir/examples/ticket-routing/main.go" main.go
 go build -mod=readonly -o triage .
 ./triage start tickets.sqlite
@@ -66,7 +68,7 @@ The [weekend outing planner](examples/outing-planner/README.md) uses two retaine
 
 ## Run a computation
 
-From an application module, install the version shown in the ticket-routing example once it is published. Import `github.com/JakeFAU/alan/author` to define a program and `github.com/JakeFAU/alan/runtime` to run it. From a checkout, run the [quickstart](examples/quickstart/main.go).
+From an application module, install the version shown in the ticket-routing example once it is published. Import `github.com/Bourne-Intelligence-Group/alan/author` to define a program and `github.com/Bourne-Intelligence-Group/alan/runtime` to run it. From a checkout, run the [quickstart](examples/quickstart/main.go).
 
 ```sh
 work=$(mktemp -d)
@@ -118,7 +120,7 @@ At execution time the host sets `Adapters: map[string]effects.Adapter{"corpus": 
 ## Guarantees and limits
 
 - One active executor owns a store on a single host. With working filesystem locks, SQLite WAL and durable synchronization, a replacement process can recover committed decisions after the owner exits or is killed. Qualification exercised process interruption at specific commit boundaries. Physical power loss, storage-device failure and network filesystems are outside that fault model. For a retained program and selected observation, local reduction is deterministic. Replay checks committed decisions offline.
-- Replay recomputes committed decisions from retained evidence, so a stored observation is integrity-protected only as far as some committed decision recomputes it. History retains the selected observation's ID, not a digest of its descriptor. Replay therefore does not detect an out-of-band, canonically encoded edit to a payload field that no instruction binds, or to an observation that no reduction has consumed, and an edited unconsumed observation can still feed a later decision. The store assumes a single trusted writer. A retained admission digest is the planned fix. [Undetected observation edits](https://github.com/JakeFAU/alan/issues/36)
+- Replay recomputes committed decisions from retained evidence, so a stored observation is integrity-protected only as far as some committed decision recomputes it. History retains the selected observation's ID, not a digest of its descriptor. Replay therefore does not detect an out-of-band, canonically encoded edit to a payload field that no instruction binds, or to an observation that no reduction has consumed, and an edited unconsumed observation can still feed a later decision. The store assumes a single trusted writer. A retained admission digest is the planned fix. [Undetected observation edits](https://github.com/Bourne-Intelligence-Group/alan/issues/36)
 - A lifecycle lookup records what existed at its decision boundary. A later invocation can legally create a worker that a controller previously found missing. Inspection, Replay and fresh-owner recovery preserve both events. [Worked example and retained witnesses](docs/lifecycle-recovery.md#worked-example)
 - Revocation closes admission for covered dispatches. An already admitted call can still reach the endpoint. `Store.AwaitDispatchQuiescence` waits for covered local work and its accounting after revocation. An earlier remote mutation can still be unresolved.
 - An attempt reservation records a local charge. The endpoint may already have acted even if its response was lost. A missing ordinary adapter result stays unknown across recovery. The built-in external protocol can retry its idempotent profile with the original key when the endpoint honors it. An unknown non-idempotent request stays unresolved. The controlled reconciliation profile separates permission to read an original receipt from permission to adopt it. A published historical outcome stays fixed.
@@ -132,7 +134,7 @@ At execution time the host sets `Adapters: map[string]effects.Adapter{"corpus": 
 
 Performance work deferred beyond v0.1.0 includes measuring the elapsed cost of fallback observation scans and guarded candidate-list copies, and measuring creation latency and peak memory for larger provisions. The existing scheduler evidence counts work on fixed workloads. [Performance evidence and measured limits](docs/performance.md)
 
-This runtime was extracted from [research commit `003dc9c4`](https://github.com/JakeFAU/alan-research/commit/003dc9c45ac9b0c1f48565632f5be80f0f05beed). The research repository keeps the monograph, historical campaigns and their source-bound qualifications. See the [extraction inventory and verification commands](docs/extraction.md).
+This runtime was extracted from [research commit `003dc9c4`](https://github.com/Bourne-Intelligence-Group/alan-research/commit/003dc9c45ac9b0c1f48565632f5be80f0f05beed). The research repository keeps the monograph, historical campaigns and their source-bound qualifications. See the [extraction inventory and verification commands](docs/extraction.md).
 
 For a fix that applies to both repositories, record its originating commit and regression case. Port it manually in a separate pull request against the other repository and rerun that repository's checks. A changed research claim needs qualification against its new source.
 

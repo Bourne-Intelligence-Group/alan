@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/JakeFAU/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
 	"math"
 	"reflect"
 )

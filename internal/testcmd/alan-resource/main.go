@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/internal/boundary"
-	"github.com/JakeFAU/alan/internal/fixture"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 )
 
 func main() {

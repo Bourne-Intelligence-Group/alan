@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 // ErrUnverifiableResponseEvidence marks a compatible negative with an incomplete

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	resourcefixture "github.com/JakeFAU/alan/internal/fixture"
+	resourcefixture "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 	"os"
 	"os/exec"
 	"path/filepath"

@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"context"
-	"github.com/JakeFAU/alan/internal/boundary"
-	resourcefixture "github.com/JakeFAU/alan/internal/fixture"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	resourcefixture "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 	"sync"
 )
 

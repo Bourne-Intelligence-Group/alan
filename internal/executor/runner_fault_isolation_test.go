@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	recordschema "github.com/JakeFAU/alan/schema"
+	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func TestRunnerIsolatesReductionFault(t *testing.T) {

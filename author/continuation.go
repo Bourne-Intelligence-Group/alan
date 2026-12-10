@@ -1,6 +1,6 @@
 package author
 
-import "github.com/JakeFAU/alan/schema"
+import "github.com/Bourne-Intelligence-Group/alan/schema"
 
 // ContinuationPort declares the ordinary local input selected by an opted-in
 // runtime continuation slot. Reasons are application policy. Receive(port, nil)

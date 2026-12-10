@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/adapters/anthropic"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func evidenceFixture(t *testing.T, disposition, envelope string) (effects.Prepared, effects.Candidate) {

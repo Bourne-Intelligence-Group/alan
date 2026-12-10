@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 type malformedAdapter struct {

@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
 )
 
 const (

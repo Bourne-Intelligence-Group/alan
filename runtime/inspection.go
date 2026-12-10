@@ -3,7 +3,7 @@ package runtime
 import (
 	"context"
 
-	"github.com/JakeFAU/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
 )
 
 // InspectExecution reads one coherent cut of the retained computation without

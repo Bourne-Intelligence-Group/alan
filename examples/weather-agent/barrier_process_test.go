@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
 )
 
 // The only instrumented process is the one being stopped at an internal

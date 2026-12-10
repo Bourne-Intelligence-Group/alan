@@ -15,10 +15,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/internal/boundary"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 type rawModelFixture struct {

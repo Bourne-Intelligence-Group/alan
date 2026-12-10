@@ -1,4 +1,4 @@
-module github.com/JakeFAU/alan
+module github.com/Bourne-Intelligence-Group/alan
 
 go 1.27.4
 

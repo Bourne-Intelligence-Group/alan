@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 const (

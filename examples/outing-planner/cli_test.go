@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func plannerOutput(t *testing.T, args ...string) string {

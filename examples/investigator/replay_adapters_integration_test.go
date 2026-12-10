@@ -31,7 +31,7 @@ func testReplayDoesNotExecuteAdapters(t *testing.T, server func(*testing.T, stri
 		profile := filepath.Join(t.TempDir(), "adapter.cover")
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "-run=^TestInvestigatorProcess$", "-coverpkg=github.com/JakeFAU/alan/adapters/lookup,github.com/JakeFAU/alan/adapters/openai,github.com/JakeFAU/alan/adapters/anthropic", "-coverprofile="+profile, ".")
+		cmd := exec.CommandContext(ctx, "go", "test", "-count=1", "-run=^TestInvestigatorProcess$", "-coverpkg=github.com/Bourne-Intelligence-Group/alan/adapters/lookup,github.com/Bourne-Intelligence-Group/alan/adapters/openai,github.com/Bourne-Intelligence-Group/alan/adapters/anthropic", "-coverprofile="+profile, ".")
 		args, err := json.Marshal([]string{action, db})
 		if err != nil {
 			t.Fatal(err)

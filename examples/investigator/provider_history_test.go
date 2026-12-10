@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
 )
 
 const caseQuestion = "Did the bridge open on schedule?"

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 func gateStore(t *testing.T, tracked bool) (*Store, string, string) {

@@ -6,13 +6,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/JakeFAU/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
 	"io"
 	"os"
 	"os/signal"
 	"syscall"
 
-	"github.com/JakeFAU/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
 )
 
 type usageError struct{ message string }

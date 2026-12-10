@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func (c *delegatedCut) checkRootsAndPending(info retainedDeploymentInfo, call *runtime.InvocationView) error {

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 const weatherProcessTimeout = 60 * time.Second
@@ -44,7 +44,7 @@ func publicWeatherBinary(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	module := "module example.org/independent-weather-agent\n\ngo 1.27.4\n\nrequire github.com/JakeFAU/alan v0.0.0\nreplace github.com/JakeFAU/alan => " + strconv.Quote(root) + "\n"
+	module := "module example.org/independent-weather-agent\n\ngo 1.27.4\n\nrequire github.com/Bourne-Intelligence-Group/alan v0.0.0\nreplace github.com/Bourne-Intelligence-Group/alan => " + strconv.Quote(root) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(module), 0600); err != nil {
 		t.Fatal(err)
 	}

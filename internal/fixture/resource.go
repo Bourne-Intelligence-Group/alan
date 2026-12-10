@@ -15,7 +15,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/JakeFAU/alan/internal/externalwire"
+	"github.com/Bourne-Intelligence-Group/alan/internal/externalwire"
 	_ "github.com/mattn/go-sqlite3"
 )
 

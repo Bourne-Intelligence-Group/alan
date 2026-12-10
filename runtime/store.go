@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/JakeFAU/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
 )
 
 // owned reports whether this Store came from Create or Open. A zero Store owns

@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	rt "github.com/JakeFAU/alan/runtime"
+	rt "github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 const (

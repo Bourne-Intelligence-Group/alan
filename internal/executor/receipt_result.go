@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/effects"
-	publicschema "github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	publicschema "github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // Interpret the controlled transport without interpreting an arbitrary adapter.

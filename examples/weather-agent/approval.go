@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func approvalID(n int) string { return fmt.Sprintf("weather-refresh-%d", n) }

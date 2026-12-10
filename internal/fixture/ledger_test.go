@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/JakeFAU/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
 	"path/filepath"
 	"reflect"
 	"strings"

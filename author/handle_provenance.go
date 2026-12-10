@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/JakeFAU/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
 )
 
 // handleValue is a may-analysis: unknown is ordinary/untrusted data, tags are

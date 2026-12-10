@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
-	"github.com/JakeFAU/alan/internal/boundary"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 const outingProcessTimeout = 90 * time.Second
@@ -51,7 +51,7 @@ func publicOutingBinary(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	module := "module example.org/independent-outing-planner\n\ngo 1.27.4\n\nrequire github.com/JakeFAU/alan v0.0.0\nreplace github.com/JakeFAU/alan => " + strconv.Quote(root) + "\n"
+	module := "module example.org/independent-outing-planner\n\ngo 1.27.4\n\nrequire github.com/Bourne-Intelligence-Group/alan v0.0.0\nreplace github.com/Bourne-Intelligence-Group/alan => " + strconv.Quote(root) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(module), 0600); err != nil {
 		t.Fatal(err)
 	}

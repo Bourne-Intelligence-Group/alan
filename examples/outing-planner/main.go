@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 const usage = `outing-planner start --db FILE --config FILE [--weather assess-first|confirm-first|delegated] [--helper-admission 0|1]

@@ -1,8 +1,8 @@
 package delegation_test
 
 import (
-	"github.com/JakeFAU/alan/examples/delegation"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/examples/delegation"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 	"path/filepath"
 	"reflect"
 	"testing"

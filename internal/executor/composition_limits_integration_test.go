@@ -4,9 +4,9 @@ package executor
 
 import (
 	"context"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/internal/boundary"
-	recordschema "github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 	"reflect"
 	"testing"
 	"time"

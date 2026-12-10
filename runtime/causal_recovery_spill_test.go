@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/author"
-	rt "github.com/JakeFAU/alan/runtime"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	rt "github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func TestCausalRecoveryFailedRenewalPreservesEntireWAL(t *testing.T) {

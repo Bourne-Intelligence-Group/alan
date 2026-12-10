@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	recordschema "github.com/JakeFAU/alan/schema"
+	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 const AuthorSemanticVersion = "alan/1e/v1"

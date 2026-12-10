@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/JakeFAU/alan/adapters/anthropic"
-	"github.com/JakeFAU/alan/adapters/openai"
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openai"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 // modelProvider describes one model adapter the investigator can deploy. The

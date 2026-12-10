@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 const hourlyFixture = `{"latitude":26.940,"longitude":-80.08,"utc_offset_seconds":0,"timezone":"GMT","timezone_abbreviation":"GMT","elevation":7,"hourly_units":{"time":"iso8601","temperature_2m":"°F","weather_code":"wmo code"},"hourly":{"time":["2026-11-07T23:00","2026-11-08T00:00"],"temperature_2m":[75.40,7.2e1],"weather_code":[0,61]}}`

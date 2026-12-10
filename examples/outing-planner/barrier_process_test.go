@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
 )
 
 // The stopped owner uses the real CLI and inherits the existing test barrier.

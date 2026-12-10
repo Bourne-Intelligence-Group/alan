@@ -3,8 +3,8 @@ package durabletest
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/JakeFAU/alan/internal/executor"
-	resource "github.com/JakeFAU/alan/internal/fixture"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 	"reflect"
 )
 

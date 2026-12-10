@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
 )
 
 func progressAdapterOptions(execute func(context.Context, effects.Prepared) effects.Candidate) RunOptions {

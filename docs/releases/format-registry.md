@@ -1,6 +1,6 @@
 # Store format number registry (runtime half)
 
-**Rule.** Across `JakeFAU/alan` and `JakeFAU/alan-research`, each store format number has one recorded meaning per repository, and no number gains a new meaning after it is assigned. This file is the runtime's half. The research half is [`docs/format-registry.md` in alan-research](https://github.com/JakeFAU/alan-research/blob/main/docs/format-registry.md). Assign a new number in both halves before code uses it.
+**Rule.** Across `Bourne-Intelligence-Group/alan` and `Bourne-Intelligence-Group/alan-research`, each store format number has one recorded meaning per repository, and no number gains a new meaning after it is assigned. This file is the runtime's half. The research half is [`docs/format-registry.md` in alan-research](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/format-registry.md). Assign a new number in both halves before code uses it.
 
 - **Not cross-recognition.** Neither implementation opens the other's stores, apart from the shared lineage 3–8 that both inherited from the research split. See [compatibility](compatibility.md#sqlite-and-history).
 - **Where the number lives.** A store carries its number in `metadata.schema_version` and in SQLite's `PRAGMA user_version`, and the two must agree.

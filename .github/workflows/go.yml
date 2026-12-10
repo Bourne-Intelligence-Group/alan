@@ -85,10 +85,10 @@ jobs:
     env:
       # One package per line. Whole-line matched, so no regex quoting.
       SLOW_EXAMPLES: |
-        github.com/JakeFAU/alan/examples/weather-agent
-        github.com/JakeFAU/alan/examples/investigator
+        github.com/Bourne-Intelligence-Group/alan/examples/weather-agent
+        github.com/Bourne-Intelligence-Group/alan/examples/investigator
       OUTING_PLANNER: |
-        github.com/JakeFAU/alan/examples/outing-planner
+        github.com/Bourne-Intelligence-Group/alan/examples/outing-planner
       SHARD: ${{ matrix.shard }}
       GO_TEST_TIMEOUT: ${{ matrix.timeout }}
       GO_TEST_TAGS: ${{ matrix.tags }}

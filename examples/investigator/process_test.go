@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
 )
 
 // A subprocess runs the same command handler as the installed executable. Only

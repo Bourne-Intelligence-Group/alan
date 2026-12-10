@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	resource "github.com/JakeFAU/alan/internal/fixture"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 	"io"
 	"os"
 	"os/exec"
@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
 )
 
 var buildOnce sync.Once

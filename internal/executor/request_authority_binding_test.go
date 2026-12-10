@@ -2,7 +2,7 @@ package executor
 
 import (
 	"encoding/json"
-	resource "github.com/JakeFAU/alan/internal/fixture"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 	"testing"
 )
 

@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	resource "github.com/JakeFAU/alan/internal/fixture"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 )
 
 func TestRequestBindingStickyRefusal(t *testing.T) {

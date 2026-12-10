@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	recordschema "github.com/JakeFAU/alan/schema"
+	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 	"github.com/mattn/go-sqlite3"
 )
 

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/examples/delegation"
-	"github.com/JakeFAU/alan/internal/boundary"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/examples/delegation"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func bindingDeliver(t *testing.T, s *runtime.Store, id string) string {

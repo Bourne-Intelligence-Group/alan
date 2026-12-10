@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	recordschema "github.com/JakeFAU/alan/schema"
+	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func bindingProgram(t *testing.T, peer, obligation string) (Program, Artifact) {

@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/JakeFAU/alan/examples/delegation"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/examples/delegation"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func TestBaseline(t *testing.T) {

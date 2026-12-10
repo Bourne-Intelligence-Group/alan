@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/internal/boundary"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 var delegatedProcessCuts = []string{"proposal", "invocation", "request", "result", "settled", "second_forecast", "helper_terminal", "published", "assessment", "decision", "decision_authorized", "decision_admitted"}

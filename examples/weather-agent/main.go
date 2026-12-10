@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 const usage = `weather-agent start --db FILE --lat LAT --lon LON --units UNITS --endpoint URL --allowance N

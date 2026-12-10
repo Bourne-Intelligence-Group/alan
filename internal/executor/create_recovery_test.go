@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/internal/boundary"
-	recordschema "github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func TestCreateRejectsProvisionBeforeTouchingDestination(t *testing.T) {

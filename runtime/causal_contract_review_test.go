@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	rt "github.com/JakeFAU/alan/runtime"
+	rt "github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func TestCausalRecoveryContradictoryRetainedOrder(t *testing.T) {

@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/effects"
-	resource "github.com/JakeFAU/alan/internal/externalwire"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/externalwire"
 )
 
 // These are the retained wire records of the built-in external counter protocol.
