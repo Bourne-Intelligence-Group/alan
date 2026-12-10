@@ -13,7 +13,7 @@ drives, inspects and compares bounded deployments.
 **Tech Stack:** Go 1.27.3+, existing SQLite driver, standard library, public ALAN
 packages, Python standard library for the standalone fixture server if useful.
 
-**Spec:** `docs/superpowers/specs/2026-11-16-weekend-outing-planner-design.md`
+**Spec:** `docs/history/agent-plans/specs/2026-11-16-weekend-outing-planner-design.md`
 
 ## Global Constraints
 

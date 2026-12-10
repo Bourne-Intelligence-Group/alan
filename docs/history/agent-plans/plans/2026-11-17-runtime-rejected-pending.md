@@ -8,7 +8,7 @@
 
 **Tech Stack:** Existing Go, SQLite, executor/runtime tests and Staticcheck.
 
-**Spec:** `docs/superpowers/specs/2026-11-17-runtime-rejected-pending-design.md`.
+**Spec:** `docs/history/agent-plans/specs/2026-11-17-runtime-rejected-pending-design.md`.
 
 ## Global Constraints
 

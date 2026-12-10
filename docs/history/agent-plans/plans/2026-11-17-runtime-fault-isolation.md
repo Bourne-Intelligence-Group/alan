@@ -8,7 +8,7 @@
 
 **Tech Stack:** Existing Go module, SQLite and test-only loopback fixtures; Staticcheck.
 
-**Spec:** `docs/superpowers/specs/2026-11-17-runtime-fault-isolation-design.md`.
+**Spec:** `docs/history/agent-plans/specs/2026-11-17-runtime-fault-isolation-design.md`.
 
 ## Global Constraints
 
