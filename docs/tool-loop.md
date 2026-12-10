@@ -20,6 +20,8 @@ d, err := author.ToolLoop(author.ToolLoopOptions{
 artifact, err := author.Compile(d)
 ```
 
+The [research agent example](../examples/research-agent/README.md) is a complete application built this way.
+
 Provision the artifact with an input `task` and register adapters for the model
 capability and each tool capability. The [Claude Messages adapter](../adapters/anthropic/anthropic.go)
 sends the task and the transcript as JSON in the user turn and the tool names as
@@ -50,7 +52,9 @@ request and at most one tool request.
   it nor asks the model again, and the program cannot tell the model about it.
   The existing [continuation slot](continuations.md) admits only a one-effect
   successor, so it cannot continue a tool loop. Continuing past an unknown tool
-  outcome is open research.
+  outcome is open research. The same holds for the model call itself: a model
+  request that was sent and has no result, including one whose connection was
+  refused, stays unresolved and stops the loop.
 - The model is untrusted and the adapters are trusted deployment code. A tool
   adapter that ignores its declared input is outside these guarantees.
 - Tool arguments and results are scalar. The transcript is bounded by `2 × Turns`

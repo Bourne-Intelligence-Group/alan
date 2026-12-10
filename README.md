@@ -103,7 +103,7 @@ go build -o "$work/investigator" ./examples/investigator
 
 ## Let a model choose tools
 
-`author.ToolLoop` builds a bounded loop in which a model proposes the next tool call and the retained program checks the proposal and requests only a declared, granted tool. Refusals and denied grants come back to the model as values. An unknown tool outcome stops the loop rather than being resent or guessed. [Tool loop](docs/tool-loop.md)
+`author.ToolLoop` builds a bounded loop in which a model proposes the next tool call and the retained program checks the proposal and requests only a declared, granted tool. Refusals and denied grants come back to the model as values. An unknown tool outcome stops the loop rather than being resent or guessed. [Tool loop](docs/tool-loop.md) · [Research agent example](examples/research-agent/README.md)
 
 ## Inspect an execution
 

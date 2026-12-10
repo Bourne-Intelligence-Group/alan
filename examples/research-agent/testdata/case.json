@@ -1,0 +1,7 @@
+{
+  "task": "When does the reading room reopen, and is the entrance accessible? Save a note for the front desk.",
+  "documents": {
+    "hours": "Reading room hours\nThe reading room reopens on Monday 4 January 2027 at 9:00.\nWeekday hours are 9:00 to 18:00.\n",
+    "access": "Access update\nThe wheelchair ramp at the main entrance reopened on 15 December 2026.\nThe side door remains staff only.\n"
+  }
+}
