@@ -9,8 +9,22 @@ import (
 	"github.com/JakeFAU/alan/schema"
 )
 
+// Asset is a retained UTF-8 document that a Provision supplies to adapters. It is
+// effects.Asset; build one with effects.NewAsset or effects.Snapshot. AssetScopes
+// in Provision decides which capabilities can receive it. See docs/asset-scopes.md.
 type Asset = effects.Asset
+
+// AdapterAttempt is the retained record of one authorized or refused adapter
+// request: the committed Intent, the authorization that admitted or refused it,
+// the request the adapter prepared, and EffectAuthority when request-bound
+// authority applies. It is read from ExecutionEffect.AdapterAttempt and is never
+// constructed by callers. See docs/inspection.md.
 type AdapterAttempt = executor.AdapterAttempt
+
+// AdapterResult is the original result recorded for an adapter attempt: the
+// adapter's candidate, its normalized Values and Disposition, and its digest.
+// It is read from
+// ExecutionEffect.AdapterResult and is never constructed by callers.
 type AdapterResult = executor.AdapterResult
 
 // Store is the exclusive execution owner of a single local SQLite database.
@@ -27,6 +41,11 @@ type Store struct{ owner *executor.Store }
 // Replay call and are never retained, so reopening with different bounds is
 // supported and a store is never permanently narrowed by them.
 type Limits struct{ MaxProgramBytes, MaxDataBytes, MaxObservationBytes, MaxOutputBytes int }
+
+// Artifact is a compiled program retained in a store: its ID, the semantics
+// version that interprets it, and its bytes. author.Compile produces artifacts
+// for Provision.Programs. Raw artifacts for lower-level semantics are supported
+// only for their documented profiles (technical-guide.md section 3.2).
 type Artifact = executor.Artifact
 
 // Provision holds the original programs, subjects, runs, permissions and retained
@@ -47,13 +66,44 @@ type Provision struct {
 	Permissions []Permission
 }
 
+// Subject is a retained agent identity. Generation, Owner and Revision identify
+// the current logical generation and its lifecycle authority. Retired and
+// RetryCancelled record lifecycle decisions. author.Application.Provision fills
+// Provision.Subjects; Snapshot and InspectExecution report the current state.
 type Subject = executor.Subject
+
+// InitialRun provisions one logical run: its RunID, the ID of a program in
+// Provision.Programs, and its initial Projection.
 type InitialRun = executor.InitialRun
+
+// Permission is one retained authority row: its Kind, Source and
+// Target, the Operation name, the Revision it applies to and its Obligation. An
+// omitted permission grants nothing. Review a Provision's permissions before
+// Create.
 type Permission = executor.Permission
+
+// RunID names one logical generation of a subject. Generation starts at one and
+// a retry creates the next generation.
 type RunID = executor.RunID
+
+// Projection is the serializable state of a run: program counter PC, typed Data,
+// Status and, for iteration, the retained cursors. Read it through RunState or
+// ExecutionRun; do not construct one except as an InitialRun's initial state.
 type Projection = executor.Projection
+
+// RunState is the current state and activation authority of one logical
+// generation, as returned by Store.Snapshot. Its Authority method returns the
+// Authority that Store.Commit requires.
 type RunState = executor.RunState
+
+// Authority is the activation authority for one reduction: the run, its owner
+// activation Epoch, its Sequence and the subject Revision. Obtain it from
+// RunState.Authority. A stale value makes Commit return ErrStale.
 type Authority = executor.Authority
+
+// DispatchAuthority identifies one retained source generation in a Store, for
+// Store.AwaitDispatchQuiescence. With OwningScope set it selects the source's
+// immediate scope and its descendants. See docs/dispatch-admissions.md.
 type DispatchAuthority = executor.DispatchAuthority
 
 // Input is a local application event. Its zero value is invalid. Supply
@@ -121,7 +171,15 @@ type Inspection = executor.Inspection
 // ReplayReport gives reconstructed Runs, Roots, HistoryCount, and IntentCount
 // together with the store namespace, SQLite identity, and any conflicting receipts.
 type ReplayReport = executor.ReplayReport
+
+// ReceiptEvidence summarizes an original effect that has at least one additional
+// retained receipt, as listed in ReplayReport. State "known" names its one
+// validated receipt; "conflict" means two or more. The first result remains the
+// source of any settlement and observation.
 type ReceiptEvidence = executor.ReceiptEvidence
+
+// Value is a typed scalar or bounded record list; it is schema.Value. Use the
+// schema package to build values and Equal to compare them.
 type Value = schema.Value
 
 // ErrAdapterOutput identifies an invalid response from an application adapter.
@@ -228,6 +286,10 @@ func Replay(ctx context.Context, path string, l Limits) (ReplayReport, error) {
 // in Provision selects the ordinary store profile. For a composition, supply
 // its resource root, member bindings and limits as required by that deployment.
 type CompositionProvision = executor.CompositionProvision
+
+// ResourceRoot is a retained composition root: its ID and protocol version, the
+// root run and members, the template and capability catalogues, and the
+// ResourceLimits it was provisioned with. It is part of CompositionProvision.
 type ResourceRoot = executor.ResourceRoot
 
 // ResourceLimits bounds a finite composition root. MaxInFlight must be positive.
@@ -235,20 +297,56 @@ type ResourceRoot = executor.ResourceRoot
 // in that dimension. Negative limits are invalid.
 type ResourceLimits = executor.ResourceLimits
 
+// InvocationAdmission is the retained admission decision for a template
+// invocation: the invocation descriptor, whether creation was Accepted and why,
+// and the member runs it created. Store.AdmitInvocation returns it and
+// InvocationView.Admission reports it. A refused admission can still publish an
+// outcome to its caller.
 type InvocationAdmission = executor.InvocationAdmission
+
+// InvocationDescriptor identifies one template invocation: its admission and
+// operation IDs, template, root, parent invocation, caller, source position,
+// depth and inputs. It is checked against ordered source evidence and carries no
+// caller-supplied authority.
 type InvocationDescriptor = executor.InvocationDescriptor
+
+// InvocationOutcome is the published outcome of an invocation or root: Status,
+// Reason and the response payload when ResponsePresent. A non-success outcome
+// does not erase the evidence behind it.
 type InvocationOutcome = executor.InvocationOutcome
+
+// InvocationFreeze records the terminal boundary of an invocation member: the
+// run and position at which it froze, its status, and the reply, invocation and
+// external intents it had emitted by then.
 type InvocationFreeze = executor.InvocationFreeze
+
+// InvocationPreparation reports whether an invocation or root outcome can be
+// published. It is not a committed outcome. Ready means the known outcome can be
+// published; otherwise Pending names the unfinished join. Returned by
+// Store.PrepareInvocation, Store.PrepareRoot and Store.SettleRoot.
 type InvocationPreparation = executor.InvocationPreparation
 
+// RootCompletion reports a composition root's logical completion separately
+// from local run status and retained external uncertainty: its limits, charges,
+// outcome, and the invocations and external operations still pending or unknown.
+// RunReport.Roots and ExecutionSnapshot.Root return it.
 type RootCompletion = executor.RootCompletion
 
 // InvocationHandoff fixes the two endpoints of a target identity exchange.
 type InvocationHandoff = executor.InvocationHandoff
 
+// HandoffPeer is the reserved peer name of the invoked entry in an
+// InvocationHandoff exchange.
 const HandoffPeer = executor.HandoffPeer
 
+// ReconciliationProfile enables the controlled receipt-query protocol for a
+// composition store. Each ReceiptGrant authorizes one resolver to query one
+// original operation. A nil profile in Provision selects no reconciliation.
 type ReconciliationProfile = executor.ReconciliationProfile
+
+// ReceiptGrant authorizes one resolver to query one original operation on one
+// ledger endpoint, and states whether a found receipt may be adopted. Invocation
+// and Member identify a dynamic origin; Original a static one.
 type ReceiptGrant = executor.ReceiptGrant
 
 // RequestAuthorityVersion selects the bounded request-bound authority protocol.
@@ -257,11 +355,37 @@ const RequestAuthorityVersion = executor.RequestAuthorityVersion
 // RequestAuthorityBindingVersion opts into exact historical request selection.
 const RequestAuthorityBindingVersion = executor.RequestAuthorityBindingVersion
 
+// AuthorityRoot names one original holder, its scope and the complete permission
+// row for request-bound authority (RequestAuthorityVersion).
 type AuthorityRoot = executor.AuthorityRoot
+
+// DelegationClaim is the payload of a DelegateAuthority lifecycle request under
+// request-bound authority: the delegated AuthorityRoot, the recipient and its
+// root and revision, and the original request and service operation it binds to.
+// Programs emit it; callers read it from retained evidence.
 type DelegationClaim = executor.DelegationClaim
+
+// RevocationClaim is the payload of a RevokeAuthority lifecycle request under
+// request-bound authority. It names the AuthorityRoot being revoked.
 type RevocationClaim = executor.RevocationClaim
+
+// AuthorityUse records which authority an intent relied on under request-bound
+// authority: Path "own" or "delegated", the AuthorityRoot, and the grant for a
+// delegated use. It appears on Intent.Authority.
 type AuthorityUse = executor.AuthorityUse
+
+// AuthorityDecision records the authority context of an accepted lifecycle
+// decision under request-bound authority. It appears on
+// LifecycleResult.Authority.
 type AuthorityDecision = executor.AuthorityDecision
+
+// EffectAuthority records the request-bound authority decision for an effect:
+// the AuthorityUse it relied on, the serving root, whether it was Allowed and
+// why, and the original request and grant positions it was checked against. It
+// appears on AdapterAttempt and ExternalAttempt.
 type EffectAuthority = executor.EffectAuthority
 
+// AuthorityAdmission records one local opportunity to dispatch under
+// request-bound authority, with its decision. It is not proof that the endpoint
+// was contacted.
 type AuthorityAdmission = executor.AuthorityAdmission

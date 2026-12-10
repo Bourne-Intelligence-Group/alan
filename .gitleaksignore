@@ -1,0 +1,4 @@
+# gitleaks findings verified as not secrets (ALN-40, 2026-12-09).
+# See docs/releases/supply-chain.md for the triage of each.
+c9854eaedde68057a66891c51e67568f4ad773b3:docs/superpowers/plans/2026-11-16-weekend-outing-planner.md:generic-api-key:87
+fd3a3fde1f1ddc4c397beaa84abedc63b03e1833:docs/evidence/report-scaling/qualification-data/recovery.jsonl:generic-api-key:34

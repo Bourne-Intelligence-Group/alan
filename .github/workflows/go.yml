@@ -134,3 +134,117 @@ jobs:
             set --
           fi
           xargs go test -race -count=1 -timeout "$GO_TEST_TIMEOUT" "$@" < packages.txt
+  govulncheck:
+    # A separate job so it adds no time to the others. Source mode, with the
+    # scanner pinned and built by the go.mod toolchain. A finding fails the job;
+    # triage it into a ticket rather than suppressing it.
+    name: Vulnerability check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+      - name: Scanner reports a known-vulnerable fixture
+        # govulncheck exits 3 when it finds a vulnerability. Any other status
+        # means the scanner, database or build is broken, and a green scan
+        # below would prove nothing.
+        working-directory: tools/govulncheck-fixture
+        run: |
+          set +e
+          govulncheck ./...
+          status=$?
+          set -e
+          if [ "$status" -ne 3 ]; then
+            echo "expected exit status 3 (vulnerability found) on the fixture, got $status"; exit 1
+          fi
+      - run: govulncheck ./...
+      - run: govulncheck -tags integration ./...
+  licenses:
+    # A separate job so it adds no time to the others. go-licenses classifies
+    # each dependency's license and fails on anything outside the allow-list.
+    # go-sqlite3 also bundles SQLite's C source, which is public domain and
+    # which go-licenses reports it cannot inspect; that is expected.
+    name: License check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # MPL-2.0 passes go-licenses but tools/license_review.py flags it for
+      # maintainer review. Every other license, or an unknown one, fails.
+      ALLOWED_LICENSES: Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - run: go install github.com/google/go-licenses/v2@v2.0.1
+      - name: Checker rejects a license outside its allow-list
+        # Today's only dependency is MIT, so an allow-list without MIT must
+        # fail. Otherwise a green check below would prove nothing.
+        run: |
+          if go-licenses check ./... --allowed_licenses=Apache-2.0; then
+            echo "go-licenses accepted MIT with an allow-list that excludes it"; exit 1
+          fi
+      - name: Review script flags MPL-2.0 and rejects other licenses
+        run: |
+          printf 'example.com/m,u,MPL-2.0\n' | env -u GITHUB_STEP_SUMMARY python3 tools/license_review.py | grep -q '::warning title=MPL-2.0'
+          if printf 'example.com/g,u,GPL-3.0\n' | env -u GITHUB_STEP_SUMMARY python3 tools/license_review.py; then
+            echo "license_review.py accepted GPL-3.0"; exit 1
+          fi
+      - name: License report and review flags
+        run: |
+          go-licenses report ./... > "$RUNNER_TEMP/licenses.csv"
+          GOFLAGS=-tags=integration go-licenses report ./... >> "$RUNNER_TEMP/licenses.csv"
+          python3 tools/license_review.py "$RUNNER_TEMP/licenses.csv"
+      - run: go-licenses check ./... --allowed_licenses="$ALLOWED_LICENSES"
+      - run: go-licenses check ./... --allowed_licenses="$ALLOWED_LICENSES"
+        env:
+          GOFLAGS: -tags=integration
+      - name: Python uses only the standard library
+        # No Python dependency is declared, so pip-licenses has nothing to
+        # inspect. This fails on the first third-party import outside archived
+        # evidence; declare it then and add a pip-licenses step.
+        run: python3 tools/check_python_imports.py docs/evidence/ docs/qualification/
+
+  secrets:
+    # gitleaks over the commits a pull request or push adds. The full history
+    # was triaged when this job was added; see docs/releases/supply-chain.md.
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
+      - name: Scanner catches a planted token
+        # The token is generated here, so nothing secret-shaped is committed.
+        run: |
+          dir="$(mktemp -d)"
+          token="ghp_$(head -c 512 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 36)"
+          printf 'token = "%s"\n' "$token" > "$dir/planted.txt"
+          if gitleaks dir --no-banner --redact --config .gitleaks.toml "$dir"; then
+            echo "gitleaks missed a planted GitHub token"; exit 1
+          fi
+      - name: Scan new commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # Without a usable base (first push, manual run) scan all history.
+          range="$HEAD"
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            range="$BASE..$HEAD"
+          fi
+          echo "Scanning $range"
+          gitleaks git --no-banner --redact --config .gitleaks.toml --log-opts="$range" .

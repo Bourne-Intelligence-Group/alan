@@ -1,0 +1,18 @@
+# gitleaks configuration. The default rules apply in full; the allowlists
+# below only remove value shapes that this repository's evidence produces
+# in bulk and that are not credentials. Each was checked by hand when the
+# check was added (ALN-40, 2026-12-09; triage in docs/releases/supply-chain.md).
+title = "ALAN secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "SHA-256 digests (source manifests, evidence indexes, go.sum-style hashes)"
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']
+
+[[allowlists]]
+description = "Named barrier tokens in qualification evidence: a test or fault name, or a phaseN- prefix"
+regexTarget = "secret"
+regexes = ['''^(Test[A-Za-z0-9_/=.-]+|fault-[A-Za-z0-9-]+|phase[0-9][0-9a-z]*-[A-Za-z0-9-]+)$''']

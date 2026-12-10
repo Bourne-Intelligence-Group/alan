@@ -1,0 +1,48 @@
+name: Release SBOM
+# Attaches a software bill of materials to a published release (ALN-38).
+# It never creates or moves a tag: publishing the release is a maintainer
+# action, and this only adds files to it.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach an SBOM to, for example v0.1.0
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  sbom:
+    name: SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - run: go install github.com/anchore/syft/cmd/syft@v1.57.2
+      - name: Generate SPDX and CycloneDX SBOMs
+        # Archived evidence and the deliberately vulnerable govulncheck
+        # fixture are not part of the released module.
+        run: |
+          syft scan dir:. \
+            --exclude './docs/**' \
+            --exclude './tools/govulncheck-fixture/**' \
+            --source-name alan --source-version "$TAG" \
+            -o "spdx-json=alan-$TAG.spdx.json" \
+            -o "cyclonedx-json=alan-$TAG.cdx.json"
+          python3 -c "import json,sys; [json.load(open(p)) for p in sys.argv[1:]]" alan-"$TAG".*.json
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" alan-"$TAG".spdx.json alan-"$TAG".cdx.json --clobber --repo "$GITHUB_REPOSITORY"
