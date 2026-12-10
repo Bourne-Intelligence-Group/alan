@@ -8,7 +8,7 @@
 
 **Tech Stack:** Existing Go/SQLite runtime and hourly fixture adapter; Python standard library for independent qualification; Staticcheck.
 
-**Spec:** `docs/superpowers/specs/2026-11-17-delegated-weather-design.md`.
+**Spec:** `docs/history/agent-plans/specs/2026-11-17-delegated-weather-design.md`.
 
 ## Global Constraints
 

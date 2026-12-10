@@ -1,6 +1,6 @@
 # Independent finite Outing protocol
 
-This source-only model is authored from the [delegated Weather protocol](../../../docs/superpowers/specs/2026-11-17-delegated-weather-design.md), independently of the Go programs, compiler, reducer and evidence verifier. It establishes bounded graph results. The companion evidence reader reconstructs the declared protocol from a complete schema9 Store and checks a compatible model path. Process-kill recovery and independent endpoint-contact qualification remain separate work.
+This source-only model is authored from the [delegated Weather protocol](../../../docs/history/agent-plans/specs/2026-11-17-delegated-weather-design.md), independently of the Go programs, compiler, reducer and evidence verifier. It establishes bounded graph results. The companion evidence reader reconstructs the declared protocol from a complete schema9 Store and checks a compatible model path. Process-kill recovery and independent endpoint-contact qualification remain separate work.
 
 Run with the Python standard library:
 

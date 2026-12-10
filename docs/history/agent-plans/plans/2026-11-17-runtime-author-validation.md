@@ -8,7 +8,7 @@
 
 **Tech Stack:** Existing Go module, author/schema/runtime packages, SQLite tests and Staticcheck.
 
-**Spec:** `docs/superpowers/specs/2026-11-17-runtime-author-validation-design.md`.
+**Spec:** `docs/history/agent-plans/specs/2026-11-17-runtime-author-validation-design.md`.
 
 ## Global Constraints
 

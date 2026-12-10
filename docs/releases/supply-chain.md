@@ -40,7 +40,7 @@ hand. The full-history scan on 2026-12-09 (176 commits) found 8, all rule
 | --- | --- | --- |
 | 6 | SHA-256 file digests in three source manifests under `docs/qualification/phase3b3/` (two commits each) | `.gitleaks.toml`: values that are exactly 64 lowercase hex digits |
 | 1 | A barrier token in crash-recovery evidence (`docs/evidence/report-scaling/qualification-data/recovery.jsonl`) | `.gitleaksignore` fingerprint |
-| 1 | Prose ("wrong/missing/duplicate keys") in a plan under `docs/superpowers/plans/` | `.gitleaksignore` fingerprint |
+| 1 | Prose ("wrong/missing/duplicate keys") in a plan now under `docs/history/agent-plans/plans/` | `.gitleaksignore` fingerprint |
 
 The `.gitleaks.toml` token-name allowlist (`Test...`, `fault-...`,
 `phaseN-...`) matches no finding here. It is shared with alan-research, whose
