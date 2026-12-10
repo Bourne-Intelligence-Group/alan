@@ -1,6 +1,23 @@
 # ALAN
 
-ALAN (Agentic Lambda Abstraction Network) is a Go library for computations that can outlive the process running them. It retains the program, its next instruction, typed data, observations and effect requests in SQLite. It is intended for bounded, single-host agents such as a ticket router that waits for a tool or a document investigator that must retain its evidence. An application can inspect the state, resume execution in a new process, or replay the recorded decisions.
+ALAN (Agentic Lambda Abstraction Network) is a Go library for agents that can outlive the process running them. It retains the program, its next instruction, typed data, model proposals and tool requests in SQLite. A model can choose the next tool, but only the retained program decides what is requested, and a tool call whose outcome was lost is reported rather than sent again. An application can inspect the state, continue in a new process, or replay the recorded decisions offline. ALAN is for bounded agents on a single host.
+
+## Run an agent that chooses its own tools
+
+In the [research agent](examples/research-agent/README.md), Claude answers a question from a small document collection. Each turn it proposes `search`, `read`, `note` or `finish`. The program, built with [`author.ToolLoop`](docs/tool-loop.md), checks each proposal against the declared tools and their arguments before requesting anything. Refusals and denied grants go back to the model as values. Kill the process at any point and the next `run` continues from SQLite.
+
+Run it offline against the bundled loopback fixture. Start the fixture in one terminal with `python3 examples/research-agent/testdata/messages.py`, then use a second terminal:
+
+```sh
+work=$(mktemp -d)
+go build -o "$work/research-agent" ./examples/research-agent
+"$work/research-agent" init   "$work/agent.sqlite" examples/research-agent/testdata/case.json
+"$work/research-agent" run    "$work/agent.sqlite"
+"$work/research-agent" status "$work/agent.sqlite"
+"$work/research-agent" replay "$work/agent.sqlite"
+```
+
+`status` prints the transcript of proposals and tool results, and the answer. To use Claude, pass `--live --model MODEL` to `run` with `ANTHROPIC_API_KEY` set. `go test -tags integration ./examples/research-agent` kills the agent while Claude is answering, and again after a note was written but before its result was retained. In both cases the next run sends nothing twice.
 
 ## Build your own durable agent
 
@@ -99,6 +116,10 @@ counts and a quiescence flag. Call `Store.Run` for the full report, or
 `runtime.InspectExecution` for a typed view of retained state and outstanding
 work. [Execution progress and reporting](docs/execution-progress.md)
 
+## Agents that live a long time
+
+An ALAN agent is a store and a series of bounded runs, not a process that stays up. A run can serve a bounded number of requests that arrive while no process is running, wait for an operator to approve each paid step, or hand off to a new store. Each pattern has fixed limits. [Agents that live a long time](docs/long-lived-agents.md)
+
 ## Run a document investigation
 
 The [investigator example](examples/investigator/README.md) starts two retained workers, verifies their model-proposed quotations against local documents, and preserves agreement, disagreement or an unresolved call across process restarts. Run the bundled loopback provider in one terminal with `python3 examples/investigator/testdata/messages.py`, then use a second terminal.
@@ -110,10 +131,6 @@ go build -o "$work/investigator" ./examples/investigator
 "$work/investigator" run "$work/case.sqlite"
 "$work/investigator" answer "$work/case.sqlite"
 ```
-
-## Let a model choose tools
-
-`author.ToolLoop` builds a bounded loop in which a model proposes the next tool call and the retained program checks the proposal and requests only a declared, granted tool. Refusals and denied grants come back to the model as values. An unknown tool outcome stops the loop rather than being resent or guessed. [Tool loop](docs/tool-loop.md) · [Research agent example](examples/research-agent/README.md)
 
 ## Inspect an execution
 

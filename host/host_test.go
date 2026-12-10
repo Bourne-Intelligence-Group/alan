@@ -136,7 +136,7 @@ func TestUnknownOutcomeIsReportedAndNotResent(t *testing.T) {
 	if d.calls.Load() != 1 {
 		t.Fatalf("unknown outcome was resent: %d calls", d.calls.Load())
 	}
-	if out := execute(t, a, "status", store); !strings.Contains(out, "worker work: unresolved; may have been sent, has no result, will not be sent again") {
+	if out := execute(t, a, "status", store); !strings.Contains(out, "worker work: sent with no result retained; in flight if a run is active, otherwise unresolved and never sent again") {
 		t.Fatalf("status: %q", out)
 	}
 }

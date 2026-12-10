@@ -145,7 +145,7 @@ func TestSIGTERMDuringCallLeavesItUnresolved(t *testing.T) {
 		t.Fatalf("second run: %s", out)
 	}
 	status := app(t, "status", store)
-	if calls(t, store) != 1 || !strings.Contains(status, "worker work: unresolved; may have been sent") {
+	if calls(t, store) != 1 || !strings.Contains(status, "worker work: sent with no result retained") {
 		t.Fatalf("calls=%d status:\n%s", calls(t, store), status)
 	}
 	checkReplay(t, store)
@@ -183,7 +183,7 @@ func TestKillDuringCallLeavesItUnresolved(t *testing.T) {
 	app(t, "run", store)
 	status := app(t, "status", store)
 	if calls(t, store) != 1 || !strings.Contains(status, "worker/1 open") ||
-		!strings.Contains(status, "worker work: unresolved; may have been sent") {
+		!strings.Contains(status, "worker work: sent with no result retained") {
 		t.Fatalf("calls=%d status:\n%s", calls(t, store), status)
 	}
 	checkReplay(t, store)

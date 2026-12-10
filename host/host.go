@@ -318,7 +318,7 @@ func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 			if e.Consequence == runtime.ConsequenceNoDispatch {
 				fmt.Fprintf(out, "  %s %s: reserved, not sent\n", e.Capability, e.Name)
 			} else {
-				fmt.Fprintf(out, "  %s %s: unresolved; may have been sent, has no result, will not be sent again\n", e.Capability, e.Name)
+				fmt.Fprintf(out, "  %s %s: sent with no result retained; in flight if a run is active, otherwise unresolved and never sent again\n", e.Capability, e.Name)
 			}
 		case runtime.EffectResultUnsettled:
 			fmt.Fprintf(out, "  %s %s: result retained, not yet delivered\n", e.Capability, e.Name)

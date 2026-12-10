@@ -78,7 +78,27 @@ Because no local store can tell whether a post-admission crash happened right be
 
 ## 3. Can I Run Something That Demonstrates the Difference?
 
-You can see retained state, allowances, original operation IDs, offline replay, and `SIGKILL` recovery using the [Durable Weather Agent](examples/weather-agent/README.md) (`./examples/weather-agent`).
+Start with the [Research Agent](examples/research-agent/README.md) (`./examples/research-agent`). Claude chooses its own tools there, and the retained program decides what is actually requested. Run it offline against the bundled loopback fixture (`python3 examples/research-agent/testdata/messages.py` in another terminal):
+
+```sh
+work=$(mktemp -d)
+go build -o "$work/research-agent" ./examples/research-agent
+"$work/research-agent" init   "$work/agent.sqlite" examples/research-agent/testdata/case.json
+"$work/research-agent" run    "$work/agent.sqlite"
+"$work/research-agent" status "$work/agent.sqlite"
+```
+
+Then kill it while Claude is answering a turn:
+
+```sh
+go test -count=1 -tags integration -run '^TestResearchAgentKilledDuringModelCall$' -v ./examples/research-agent
+```
+
+The next process does not ask Claude again: the turn's call was sent and has no retained result, so `status` reports it as unresolved and the loop stops there. Its commands (`init`, `run`, `status`, `replay`) come from the [`host`](docs/host.md) package, which every application can use. For agents that serve requests over days, see [Agents that live a long time](docs/long-lived-agents.md).
+
+The weather agent shows the rest of the recovery story: retained state, allowances, original operation IDs, offline replay and an operator-approved continuation after a lost response.
+
+Use the [Durable Weather Agent](examples/weather-agent/README.md) (`./examples/weather-agent`).
 
 Build the binary and unpack the archived SQLite store from a live Open-Meteo reading—no network required:
 
@@ -128,5 +148,5 @@ go test -count=1 -tags integration \
 ## Going Deeper
 
 - **[Technical Guide (`technical-guide.md`)](technical-guide.md)** — `Projection` internals, identity tiers, admission gates, SQLite storage formats (3–30), and exact theorem and counterexample mappings.
-- **Examples & Contracts:** **[Weather Agent](examples/weather-agent/README.md)** · **[Quickstart](examples/quickstart/main.go)** · **[Document Investigator](examples/investigator/README.md)** · **[Reciprocal Delegation](examples/delegation/README.md)** · **[Inspection](docs/inspection.md)** · **[Continuations](docs/continuations.md)**
+- **Examples & Contracts:** **[Research Agent](examples/research-agent/README.md)** · **[Tool Loop](docs/tool-loop.md)** · **[Host Commands](docs/host.md)** · **[Long-Lived Agents](docs/long-lived-agents.md)** · **[Weather Agent](examples/weather-agent/README.md)** · **[Quickstart](examples/quickstart/main.go)** · **[Document Investigator](examples/investigator/README.md)** · **[Reciprocal Delegation](examples/delegation/README.md)** · **[Inspection](docs/inspection.md)** · **[Continuations](docs/continuations.md)**
 - **[ALAN Research Monograph (`paper/alan-dissertation.md`)](https://github.com/Bourne-Intelligence-Group/alan-research/blob/488fc3b7a97a73907338938099c6ce2dadc827a6/paper/alan-dissertation.md)** and **[Foundational Notes (`docs/foundational/`)](https://github.com/Bourne-Intelligence-Group/alan-research/blob/488fc3b7a97a73907338938099c6ce2dadc827a6/docs/foundational/01-foundations.md)**

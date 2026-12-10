@@ -1,0 +1,76 @@
+# Agents that live a long time
+
+An ALAN agent is not a process that stays up. It is a store and a series of runs. Each run is a separate process that opens the store, does the work that is ready, and exits. Nothing has to stay running between requests, and every run is bounded. This page shows how to build an agent that serves many requests over days, and what limits that.
+
+## What survives between runs
+
+Everything the agent needs to continue is in the SQLite store:
+
+- the programs and each run's next instruction, variables and collections;
+- every admitted input, including inputs that arrived while no process was running;
+- every effect request, its authorization, its attempt and its result, if one was retained;
+- operator approvals and the resource charges they spent.
+
+Nothing else survives: Go variables, adapter state, open connections, timers. A call that was in flight when a process died has no retained result. It stays unresolved and is never sent again automatically. [Interrupts and crashes](host.md#interrupts-and-crashes)
+
+## Pattern 1: one run serves a bounded number of requests
+
+Put the request handling in a `Repeat`. The run waits at `Receive` between requests, so it uses no process while idle. Inputs admitted while the agent is stopped or busy wait in the store, and the next run serves them in order.
+
+```go
+author.Definition{
+	Name: "serve", Outputs: schema.Record{"served": served}, Collections: map[string]schema.Field{"served": served},
+	Ports:   map[string]author.Port{"jobs": {Peer: "local", Local: true, Obligation: "job", Receive: job}},
+	Effects: map[string]author.Effect{"work": {Capability: "worker", Input: job, Output: answer}},
+	Steps: []author.Step{
+		author.Repeat(1000,
+			author.Receive("jobs", map[string]string{"n": "n"}),
+			author.Request("call", "work", map[string]author.Expr{"n": author.Var("n")}, nil),
+			author.Await("work", "call", map[string]string{"text": "text"}),
+			author.Append("served", map[string]author.Expr{"n": author.Var("n"), "text": author.Var("text")}),
+		),
+		author.Success(),
+	},
+}
+```
+
+With `host`, operate it as `admit` for each request and `run` whenever there is work (from a cron job or a queue consumer, for example). [Executable version](../host/serve_test.go)
+
+Bounds:
+
+- **The count is fixed.** `Repeat` takes a compile-time count, and `author` has no backward jump. After the last iteration the program ends and the store refuses further input with `target_closed`. To keep serving, create a new store (Pattern 3).
+- **The record is bounded.** A retained collection has a `MaxItems` and a `MaxBytes`, and a run's data must also fit `runtime.Limits.MaxDataBytes` (1 MiB by default). Keep only what later steps need, and keep the rest in your own system through an adapter.
+- **An unresolved call stops the loop.** If an adapter call ends with no known result, `Await` cannot proceed and the later requests wait behind it. Decide in the adapter what is known: a validated result or a known rejection lets the program continue. The runtime will not guess.
+
+## Pattern 2: each step needs an operator's approval
+
+When every new spend should be approved, for example a paid observation each morning, use `author.BoundedSeries`. It declares N observations up front. The first is approved when the store is created. Each later one becomes eligible only after the previous one spent its opportunity, and runs only after an operator calls `Store.ApproveContinuation` with the evidence they reviewed. Each position has its own resource root and exactly one paid opportunity. [Bounded observation series](bounded-series.md) · [Continuations](continuations.md)
+
+Bounds:
+
+- **N is fixed when the store is created.** Position N+1 never exists.
+- **Each successor is one effect.** A continuation slot admits one successor with the same prepared action as its predecessor. It cannot continue a multi-effect program such as a tool loop.
+- **Approval is local.** The holder of the owner API approves. Authenticating the operator is the application's job.
+
+## Pattern 3: a new store per period or per job
+
+The simplest long-lived agent creates a store per job, per conversation or per day, runs it to completion and keeps it as a record. Stores are independent files. Use a naming scheme the application controls, and read old stores with `status` or `replay` whenever you need them. This is also the answer to the fixed bounds above. There is no compaction, so a single store only grows.
+
+## Budgets
+
+| Budget | Where it is set | What it limits |
+| --- | --- | --- |
+| `Repeat` count, `ToolLoopOptions.Turns` | The program | Iterations of one run over its whole life |
+| Collection `MaxItems`, `MaxBytes` | The program's schema | Retained history inside one run |
+| `RunOptions.MaxSteps`, `MaxDispatch` | Each `Store.Run` call (`host.App.Options`) | Work in one process invocation; the rest waits for the next run |
+| Root effect allowance | Composition provisioning (`BoundedSeries` sets one per position) | Paid opportunities a root can ever spend |
+| `runtime.Limits` | Each `Create`, `Open`, `InspectExecution` and `Replay` | Sizes the store accepts when reading and writing |
+
+A run that hits `MaxSteps` or `MaxDispatch` stops with its state committed, and the next run continues. A program that reaches its `Repeat` count or its turn budget ends.
+
+## Limits
+
+- One trusted writer owns a store at a time, on one host. While one process runs, a second `run` fails with `store already active`. `status` and `replay` still work.
+- A program cannot create new agents at run time, except by invoking templates declared when the store was created.
+- An outcome that may have happened and was not retained stays unknown. ALAN does not resend it, and a loop waiting on it does not continue. [Dispatch and uncertainty](dispatch-admissions.md)
+- The v0.1.0 limits on out-of-band edits to a store still apply. [Release notes](releases/v0.1.0.md)
