@@ -14,7 +14,7 @@ import (
 // stores can retain never-created targets. Only composition stores can later
 // create the target via an invocation.
 func TestLifecycleRecoveryAcrossFormats(t *testing.T) {
-	for version := 3; version <= 8; version++ {
+	for _, version := range []int{3, 4, 5, 6, 7, 8, compositionDrainSchema, reconciliationDrainSchema, compositionDrainConflictSchema, reconciliationDrainConflictSchema} {
 		for _, forged := range []bool{false, true} {
 			t.Run(fmt.Sprintf("v%d/forged=%t", version, forged), func(t *testing.T) {
 				ctx := t.Context()
@@ -27,9 +27,12 @@ func TestLifecycleRecoveryAcrossFormats(t *testing.T) {
 					p.Subjects = append(p.Subjects, inv.Subjects...)
 					p.Runs = append(p.Runs, inv.Runs...)
 					p.Permissions = append(p.Permissions, inv.Permissions...)
+					if !isDrainFormat(version) {
+						profile.Version = compositionProtocolVersion
+					}
 					p.Composition = &profile
 				}
-				if version == 5 || version == 8 {
+				if protocolSchemaNumber(version) == reconciliationSchemaVersion {
 					p.Reconciliation = &ReconciliationProfile{}
 				}
 				addRetirementController(t, &p, []string{"CancelRun"})
@@ -47,7 +50,7 @@ func TestLifecycleRecoveryAcrossFormats(t *testing.T) {
 				if err != nil || !attempt.Allowed {
 					t.Fatal(attempt, err)
 				}
-				if version >= 6 {
+				if hasReceiptConflictSchema(version) {
 					receipt := receiptFor(attempt.Request)
 					if err := s.recordExternalReceipt(ctx, attempt, receipt); err != nil {
 						t.Fatal(err)
@@ -89,7 +92,7 @@ func TestLifecycleRecoveryAcrossFormats(t *testing.T) {
 					t.Fatal(cut, err)
 				}
 				conflicts := 0
-				if version >= 6 {
+				if hasReceiptConflictSchema(version) {
 					conflicts = 1
 				}
 				if effect, ok := cut.Effect(op); !ok || effect.ExternalAttempt == nil || effect.Settlement != nil || (effect.ExternalReceipt != nil) != (conflicts > 0) || len(effect.AdditionalReceipts) != conflicts {

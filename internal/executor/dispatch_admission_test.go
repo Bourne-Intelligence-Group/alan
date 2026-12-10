@@ -16,7 +16,8 @@ func gateStore(t *testing.T, tracked bool) (*Store, string, string) {
 	p := Provision{}
 	addAdapterProgram(t, &p, "worker", true)
 	id := RunID{"worker", 1}
-	p.Composition = &compositionProvision{RecordDispatchAdmissions: tracked, Roots: []compositionRoot{{
+	// Untracked names v1 so the legacy store is format 4; v2 has its own tests.
+	p.Composition = &compositionProvision{Version: compositionProtocolVersion, RecordDispatchAdmissions: tracked, Roots: []compositionRoot{{
 		Run: id, Members: []RunID{id}, Capabilities: []string{"model"}, Limits: compositionLimits{MaxEffects: 1, MaxInFlight: 1},
 	}}}
 	path := filepath.Join(t.TempDir(), "gate.sqlite")

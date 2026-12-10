@@ -101,6 +101,7 @@ func TestScopedAssetHistoryFormats(t *testing.T) {
 					p.Runs = append(p.Runs, inv.Runs...)
 					p.Permissions = append(p.Permissions, inv.Permissions...)
 					profile.RecordDispatchAdmissions = base == 9
+					profile.Version = compositionProtocolVersion
 					p.Composition = &profile
 				}
 				if base == 5 {
