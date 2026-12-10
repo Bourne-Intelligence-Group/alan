@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
-	"github.com/JakeFAU/alan/runtime"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // verifyPlannerEvidence uses the retained candidate order to bind each forecast

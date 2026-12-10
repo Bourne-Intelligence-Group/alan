@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	resourcefixture "github.com/JakeFAU/alan/internal/fixture"
+	resourcefixture "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 )
 
 func TestRequestAuthorityFormatsConflictPromotionAndOldReader(t *testing.T) {

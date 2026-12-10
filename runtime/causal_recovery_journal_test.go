@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"testing"
 
-	rt "github.com/JakeFAU/alan/runtime"
+	rt "github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // An unsupported journal mode must be rejected before a writable SQLite

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
 )
 
 func TestInvestigationSpecification(t *testing.T) {

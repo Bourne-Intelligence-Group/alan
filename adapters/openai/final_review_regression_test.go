@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/JakeFAU/alan/adapters/openai"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openai"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // These exact bodies are the original FR1 counterexamples, not reconstructed JSON.

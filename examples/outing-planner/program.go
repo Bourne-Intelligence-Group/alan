@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/JakeFAU/alan/adapters/openmeteo"
-	"github.com/JakeFAU/alan/author"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 const (

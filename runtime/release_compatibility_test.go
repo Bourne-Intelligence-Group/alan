@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // ALAN_RELEASE_STORES points at historical database images v03.sqlite through

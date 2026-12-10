@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/JakeFAU/alan/runtime"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func TestPhase3B4CampaignNegative(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/JakeFAU/alan/effects"
-	recordschema "github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 	"github.com/mattn/go-sqlite3"
 )
 

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
 )
 
 const reconciliationSchemaVersion = 5

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/effects"
-	recordschema "github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func requestAuthorityAdapterFixture(t *testing.T, capability, operation string) Provision {

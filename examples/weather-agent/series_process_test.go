@@ -9,8 +9,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/JakeFAU/alan/author"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func seriesDeclaration(t *testing.T, p *weatherProvider) author.Series {

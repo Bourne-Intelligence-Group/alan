@@ -13,7 +13,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 const (

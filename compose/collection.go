@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/JakeFAU/alan/author"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // Options bounds each accepted list and its retained results. MaxBytes is the

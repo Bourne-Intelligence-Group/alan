@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/adapters/lookup"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/lookup"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 type repeatedSpan struct {

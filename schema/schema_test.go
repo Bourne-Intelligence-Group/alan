@@ -1,7 +1,7 @@
 package schema_test
 
 import (
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 	"testing"
 )
 

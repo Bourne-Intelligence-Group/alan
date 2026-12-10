@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	resource "github.com/JakeFAU/alan/internal/fixture"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 )
 
 // Removing store isolation must produce one mutation for two independent programs.

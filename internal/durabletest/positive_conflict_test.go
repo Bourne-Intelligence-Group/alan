@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // A second positive snapshot may be well-formed yet disagree with the first

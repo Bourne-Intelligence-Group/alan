@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // Read the CLI response as an independent client. The runtime inspector below

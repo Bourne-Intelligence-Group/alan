@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 const fixture = `{"latitude":26.94,"longitude":-80.08,"utc_offset_seconds":0,"timezone":"GMT","timezone_abbreviation":"GMT","elevation":7,"current_units":{"time":"iso8601","interval":"seconds","temperature_2m":"°F","relative_humidity_2m":"%"},"current":{"time":"2026-11-03T09:45","interval":900,"temperature_2m":75.40,"relative_humidity_2m":80}}`

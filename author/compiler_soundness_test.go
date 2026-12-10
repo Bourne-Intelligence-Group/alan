@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/internal/executor"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func assertCompileStringFlow(t *testing.T, err error, accept bool, refusal string) {

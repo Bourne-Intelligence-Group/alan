@@ -14,10 +14,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/runtime"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 func appCommand(t *testing.T, args ...string) summary {

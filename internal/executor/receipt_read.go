@@ -9,8 +9,8 @@ import (
 	"errors"
 	"reflect"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 // The ordinal is spent before entry, even if the owning worker never transmits.

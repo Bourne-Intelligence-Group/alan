@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/JakeFAU/alan/internal/executor"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // Rebinding a serialized operation from a different declaration must not consume

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	rt "github.com/JakeFAU/alan/runtime"
+	rt "github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // ALAN_RECOVERY_BENCH_STORE selects an additional valid, checkpointed SQLite

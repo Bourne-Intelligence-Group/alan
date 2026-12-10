@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/runtime"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // A public caller can register an adapter with the authentic Prepare method

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"reflect"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 func validateOrdinalBinding(ctx context.Context, q queryer, namespace string, a AdapterAttempt, o receiptReadOrdinal) error {

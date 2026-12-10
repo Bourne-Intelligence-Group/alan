@@ -82,7 +82,7 @@ fixtures and supported Weather programs. They leave arbitrary schedules,
 distributed ownership, live provider behavior and general substitution
 outside the experiment. The manuscript's reciprocal control-order work is in
 §6.9. Its §§6.18–6.20 concern finite continuation monitors over an unchanged
-plant. [Pinned manuscript at `3dc2754a95d08cf2a688d6a6a970dfed2b2408b5`](https://github.com/JakeFAU/alan-research/blob/3dc2754a95d08cf2a688d6a6a970dfed2b2408b5/paper/alan-dissertation.md#69-reciprocal-obligations-the-phase-3b1-service-boundary)
+plant. [Pinned manuscript at `3dc2754a95d08cf2a688d6a6a970dfed2b2408b5`](https://github.com/Bourne-Intelligence-Group/alan-research/blob/3dc2754a95d08cf2a688d6a6a970dfed2b2408b5/paper/alan-dissertation.md#69-reciprocal-obligations-the-phase-3b1-service-boundary)
 
 ## Final provider-code review
 
@@ -162,10 +162,10 @@ checkout head `4af37867c030cb353df3b85686ff8bdc20fe6ec6`, plus the Task5 worktre
 changes. Its sorted name/hash-map SHA-256 is
 `d10d834d86837c1ea2b31c6e3f2e8d5e51e04eac9a041bca1ee99aa5f4d2aa9a`.
 This identifies frozen source bytes, independently of the qualification archive
-commit. The [controlled archive](https://github.com/JakeFAU/alan/blob/64a692b6f82ae10353f50c8741377166bc6cf854/docs/qualification/delegated-weather/README.md)
+commit. The [controlled archive](https://github.com/Bourne-Intelligence-Group/alan/blob/64a692b6f82ae10353f50c8741377166bc6cf854/docs/qualification/delegated-weather/README.md)
 contains the source map, raw inputs, complete captures, original command/exits,
 negative controls, review history and a portable independent-check reproducer.
-The [decision record](https://github.com/JakeFAU/alan/blob/64a692b6f82ae10353f50c8741377166bc6cf854/docs/qualification/delegated-weather/DECISIONS.md)
+The [decision record](https://github.com/Bourne-Intelligence-Group/alan/blob/64a692b6f82ae10353f50c8741377166bc6cf854/docs/qualification/delegated-weather/DECISIONS.md)
 preserves the controller's scope/rework rulings and is not an evidence verdict.
 
 ```sh

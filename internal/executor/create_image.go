@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 
-	"github.com/JakeFAU/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
 	"github.com/mattn/go-sqlite3"
 )
 

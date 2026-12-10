@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
 )
 
 // The opt-in format commits its identity and all tables atomically at creation.

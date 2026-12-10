@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 func fixtureAssetScopes(t *testing.T, p *Provision, capability string) {

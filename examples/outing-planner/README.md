@@ -157,7 +157,7 @@ service obligations and includes a separate bounded same-Store witness.
 continuation monitors with an unchanged plant. The checks here cover the two
 declared Weather programs, frozen inputs, bounded runner and tested
 single-host cuts. General whole-agent replacement, distributed recovery
-and universal progress remain open. [Pinned manuscript](https://github.com/JakeFAU/alan-research/blob/3dc2754a95d08cf2a688d6a6a970dfed2b2408b5/paper/alan-dissertation.md#69-reciprocal-obligations-the-phase-3b1-service-boundary)
+and universal progress remain open. [Pinned manuscript](https://github.com/Bourne-Intelligence-Group/alan-research/blob/3dc2754a95d08cf2a688d6a6a970dfed2b2408b5/paper/alan-dissertation.md#69-reciprocal-obligations-the-phase-3b1-service-boundary)
 
 Follow the [authoring walkthrough](../../docs/outing-planner.md) from provisioning
 to the final decision. The [qualification notes](QUALIFICATION.md) record the

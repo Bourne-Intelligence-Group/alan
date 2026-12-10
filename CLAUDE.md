@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-ALAN is a Go library for single-host agent computations that survive process restarts. Programs, state, observations and effect requests are retained in SQLite. The research behind it, including the monograph, experiments and qualification records, lives in [`JakeFAU/alan-research`](https://github.com/JakeFAU/alan-research). That repository's `AGENTS.md` governs research claims. This file covers work on the runtime.
+ALAN is a Go library for single-host agent computations that survive process restarts. Programs, state, observations and effect requests are retained in SQLite. The research behind it, including the monograph, experiments and qualification records, lives in [`Bourne-Intelligence-Group/alan-research`](https://github.com/Bourne-Intelligence-Group/alan-research). That repository's `AGENTS.md` governs research claims. This file covers work on the runtime.
 
 ## Build and test
 

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/examples/delegation"
-	"github.com/JakeFAU/alan/runtime"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/examples/delegation"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // Task 1 only constructs new public inputs. No retained record is repaired and

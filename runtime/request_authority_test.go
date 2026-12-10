@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	runtime "github.com/JakeFAU/alan/runtime"
+	runtime "github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // The low-level public Artifact route uses namespace-free literals. It needs no

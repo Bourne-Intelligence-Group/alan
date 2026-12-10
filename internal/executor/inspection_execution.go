@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 // ReductionRef identifies one committed reduction within a logical run.

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // This historical authoring baseline is independent of build_revision.

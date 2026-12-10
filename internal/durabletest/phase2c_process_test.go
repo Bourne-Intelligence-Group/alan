@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/receiptquery"
-	"github.com/JakeFAU/alan/internal/executor"
-	"github.com/JakeFAU/alan/internal/fixture"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/internal/fixture"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func (h *history2c) originalCut(cut *barrier, endpoint *child, raw bool) {

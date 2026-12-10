@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/JakeFAU/alan/internal/storetest"
+	"github.com/Bourne-Intelligence-Group/alan/internal/storetest"
 )
 
 // Compare all durable bytes. SQLite's read transaction may create an empty WAL

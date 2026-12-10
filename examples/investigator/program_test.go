@@ -10,10 +10,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/JakeFAU/alan/adapters/lookup"
-	"github.com/JakeFAU/alan/adapters/openai"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/lookup"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openai"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // The endpoint sees only HTTP. Its proposed citation, opinion and failures go

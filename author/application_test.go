@@ -1,8 +1,8 @@
 package author_test
 
 import (
-	"github.com/JakeFAU/alan/author"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 	"strings"
 	"testing"
 )

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // The trace is derived from the same detached snapshots and independent

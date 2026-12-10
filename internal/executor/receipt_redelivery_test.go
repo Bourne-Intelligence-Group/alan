@@ -8,8 +8,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/internal/storetest"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/storetest"
 )
 
 func openReceiptCut(t *testing.T, name string) (*Store, string) {

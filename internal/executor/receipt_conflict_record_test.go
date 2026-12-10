@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	resource "github.com/JakeFAU/alan/internal/fixture"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 	"github.com/mattn/go-sqlite3"
 )
 

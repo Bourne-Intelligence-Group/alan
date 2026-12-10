@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/openmeteo"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openmeteo"
 )
 
 const (

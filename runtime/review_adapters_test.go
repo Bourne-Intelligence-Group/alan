@@ -6,9 +6,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/internal/boundary"
-	runtime "github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	runtime "github.com/Bourne-Intelligence-Group/alan/runtime"
 	"path/filepath"
 	"testing"
 )

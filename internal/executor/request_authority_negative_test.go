@@ -3,7 +3,7 @@ package executor
 import (
 	"encoding/json"
 	"errors"
-	resourcefixture "github.com/JakeFAU/alan/internal/fixture"
+	resourcefixture "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 	"path/filepath"
 	"reflect"
 	"testing"

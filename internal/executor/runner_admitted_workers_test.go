@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
 // admittedWorkerStore commits one awaiting adapter request and leaves `peers`

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JakeFAU/alan/internal/boundary"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 
-	"github.com/JakeFAU/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
 )
 
 type caseLedger struct {

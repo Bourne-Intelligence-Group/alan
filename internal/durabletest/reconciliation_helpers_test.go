@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	x "github.com/JakeFAU/alan/internal/executor"
-	resource "github.com/JakeFAU/alan/internal/fixture"
-	rt "github.com/JakeFAU/alan/runtime"
+	x "github.com/Bourne-Intelligence-Group/alan/internal/executor"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
+	rt "github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func phaseStopEndpoint(t *testing.T, c *child) {

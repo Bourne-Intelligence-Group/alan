@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/JakeFAU/alan/internal/storetest"
-	rt "github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/internal/storetest"
+	rt "github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func TestPhase2BExactPriorStores(t *testing.T) {

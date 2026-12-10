@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
 )
 
 func TestPhase2BTwoDirectOpportunities(t *testing.T) {

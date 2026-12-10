@@ -19,8 +19,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 const (
@@ -159,7 +159,7 @@ func executeWeather(ctx context.Context, p effects.Prepared, matches bool, obser
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Accept-Encoding", "identity")
-	req.Header.Set("User-Agent", "ALAN-weather-agent/1 (+https://github.com/JakeFAU/alan)")
+	req.Header.Set("User-Agent", "ALAN-weather-agent/1 (+https://github.com/Bourne-Intelligence-Group/alan)")
 	req.Header.Set(ClientRequestHeader, ClientRequestID(p.Request.Key))
 	if p.Endpoint != DefaultEndpoint {
 		req.Header.Set(OperationHeader, base64.RawURLEncoding.EncodeToString([]byte(p.Request.ID)))

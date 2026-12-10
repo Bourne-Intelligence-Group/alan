@@ -127,7 +127,7 @@ func TestPublicTypeSurface(t *testing.T) {
 			case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Chan:
 				typ = typ.Elem()
 			case reflect.Map:
-				if key := typ.Key(); strings.Contains(key.PkgPath(), "JakeFAU/alan") && !seen[key] {
+				if key := typ.Key(); strings.Contains(key.PkgPath(), "Bourne-Intelligence-Group/alan") && !seen[key] {
 					seen[key] = true
 					queue = append(queue, key)
 				}
@@ -136,7 +136,7 @@ func TestPublicTypeSurface(t *testing.T) {
 				return
 			}
 		}
-		if strings.Contains(typ.PkgPath(), "JakeFAU/alan") && !seen[typ] {
+		if strings.Contains(typ.PkgPath(), "Bourne-Intelligence-Group/alan") && !seen[typ] {
 			seen[typ] = true
 			queue = append(queue, typ)
 		}

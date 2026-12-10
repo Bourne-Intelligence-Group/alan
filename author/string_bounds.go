@@ -3,8 +3,8 @@ package author
 import (
 	"slices"
 
-	"github.com/JakeFAU/alan/internal/executor"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 type guardKey struct {

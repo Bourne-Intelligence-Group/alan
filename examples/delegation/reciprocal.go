@@ -8,8 +8,8 @@ import (
 	"net"
 	"net/url"
 
-	"github.com/JakeFAU/alan/runtime"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // Scenario fixes an ordinary retained reciprocal-service program.

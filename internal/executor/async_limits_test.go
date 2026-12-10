@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JakeFAU/alan/internal/boundary"
-	resource "github.com/JakeFAU/alan/internal/fixture"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
 )
 
 func addExternalClient(t *testing.T, p *Provision, name, target, profile string, delta int64) {

@@ -8,8 +8,8 @@ import (
 	"reflect"
 	"unicode/utf8"
 
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
 )
 
 // ContinuationSlot reserves one local approval route for one distinct adapter

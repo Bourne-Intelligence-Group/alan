@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/JakeFAU/alan/adapters/lookup"
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/lookup"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 const usage = "usage: investigator init STORE SPEC.json | {run|resume} STORE [--live] | {inspect|replay|answer} STORE"

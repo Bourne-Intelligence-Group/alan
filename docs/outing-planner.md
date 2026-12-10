@@ -90,7 +90,7 @@ at `3dc2754a95d08cf2a688d6a6a970dfed2b2408b5` §6.9 contains the
 reciprocal control-order analysis and a separate same-Store fixture.
 §§6.18–6.20 address finite continuation monitors over an unchanged plant.
 The planner experiment leaves distributed ownership and general substitution
-open. [Pinned manuscript](https://github.com/JakeFAU/alan-research/blob/3dc2754a95d08cf2a688d6a6a970dfed2b2408b5/paper/alan-dissertation.md#69-reciprocal-obligations-the-phase-3b1-service-boundary) · [Process evidence](../examples/outing-planner/QUALIFICATION.md)
+open. [Pinned manuscript](https://github.com/Bourne-Intelligence-Group/alan-research/blob/3dc2754a95d08cf2a688d6a6a970dfed2b2408b5/paper/alan-dissertation.md#69-reciprocal-obligations-the-phase-3b1-service-boundary) · [Process evidence](../examples/outing-planner/QUALIFICATION.md)
 
 ## Delegated Weather
 

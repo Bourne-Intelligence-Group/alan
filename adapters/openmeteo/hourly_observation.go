@@ -5,8 +5,8 @@ import (
 	"encoding/json/v2"
 	"strings"
 
-	"github.com/JakeFAU/alan/effects"
-	"github.com/JakeFAU/alan/schema"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // ValidWeatherCode reports whether code is in Open-Meteo's documented WMO subset.

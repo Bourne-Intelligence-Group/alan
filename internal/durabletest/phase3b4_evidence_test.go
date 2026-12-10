@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/JakeFAU/alan/examples/delegation"
-	resource "github.com/JakeFAU/alan/internal/fixture"
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/examples/delegation"
+	resource "github.com/Bourne-Intelligence-Group/alan/internal/fixture"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 func bindingCapture(t *testing.T, path, dir string) *runtime.ExecutionSnapshot {

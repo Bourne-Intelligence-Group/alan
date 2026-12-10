@@ -1,6 +1,6 @@
 # Runtime extraction
 
-The source is research commit `003dc9c45ac9b0c1f48565632f5be80f0f05beed`, including the change that retains conflicting receipt evidence across recovery. The original module at that commit was already named `github.com/JakeFAU/alan`. An application using those package paths can keep its imports. The research checkout developed after the split uses `github.com/JakeFAU/alan-research`. The library builds from this module and the pinned SQLite driver. [Frozen research source](https://github.com/JakeFAU/alan-research/tree/003dc9c45ac9b0c1f48565632f5be80f0f05beed)
+The source is research commit `003dc9c45ac9b0c1f48565632f5be80f0f05beed`, including the change that retains conflicting receipt evidence across recovery. The original module at that commit was named `github.com/JakeFAU/alan`. On 2026-12-10 the repositories moved to the `Bourne-Intelligence-Group` organization, before v0.1.0 was tagged, and the module path became `github.com/Bourne-Intelligence-Group/alan`. An application written against the old package paths must change its imports from `github.com/JakeFAU/alan/...` to `github.com/Bourne-Intelligence-Group/alan/...`. The research checkout developed after the split uses `github.com/JakeFAU/alan-research`. The library builds from this module and the pinned SQLite driver. [Frozen research source](https://github.com/Bourne-Intelligence-Group/alan-research/tree/003dc9c45ac9b0c1f48565632f5be80f0f05beed)
 
 ## Package inventory
 
@@ -39,7 +39,7 @@ The durable tests acknowledge the targeted execution boundary before killing a c
 
 ### Compare two CLI binaries
 
-This byte-for-byte comparison requires identical embedded SQLite versions and source IDs in both binaries. The research extraction uses go-sqlite3 v1.14.52, while the v0.1.0 public runtime uses v1.14.53. The [cross-binding procedure](https://github.com/JakeFAU/alan/blob/6e7b765b92070ddc48462dbae003a7ff7caceac3/docs/qualification/sqlite-1.14.53/README.md#reproduction) builds the pre-release public runtime and the candidate from separate checkouts. It checks both engine identities explicitly before comparing all remaining retained fields. Use its recorded baseline revision to reproduce the public-runtime comparison.
+This byte-for-byte comparison requires identical embedded SQLite versions and source IDs in both binaries. The research extraction uses go-sqlite3 v1.14.52, while the v0.1.0 public runtime uses v1.14.53. The [cross-binding procedure](https://github.com/Bourne-Intelligence-Group/alan/blob/6e7b765b92070ddc48462dbae003a7ff7caceac3/docs/qualification/sqlite-1.14.53/README.md#reproduction) builds the pre-release public runtime and the candidate from separate checkouts. It checks both engine identities explicitly before comparing all remaining retained fields. Use its recorded baseline revision to reproduce the public-runtime comparison.
 
 For a same-engine comparison, set `frozen_checkout` to a checkout with the same binding and engine as the candidate. Build both commands using the same Go toolchain. The optional comparison uses Python 3 with its standard SQLite module and a Unix shell.
 

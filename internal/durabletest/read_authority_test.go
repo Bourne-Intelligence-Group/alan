@@ -5,7 +5,7 @@ package durabletest
 import (
 	"testing"
 
-	"github.com/JakeFAU/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 // A positive lookup after a lost response can inform the resolver even when
