@@ -1,5 +1,7 @@
-// Package openmeteo reads two current, model-based weather measurements from
-// Open-Meteo's non-commercial forecast API, or from an explicit loopback fixture.
+// Package openmeteo reads model-based weather data from Open-Meteo's
+// non-commercial forecast API, or from an explicit loopback fixture. New reads
+// two current measurements. NewHourly reads two hourly forecast samples for one
+// location (protocol open-meteo/hourly/v1), as used by examples/outing-planner.
 package openmeteo
 
 import (
