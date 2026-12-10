@@ -47,12 +47,14 @@ func TestContinuationMaskedBeforeFirstApproval(t *testing.T) {
 func TestContinuationConflictPromotion(t *testing.T)       { continuationConflictPromotion(t, false) }
 func TestScopedContinuationConflictPromotion(t *testing.T) { continuationConflictPromotion(t, true) }
 
-func continuationConflictPromotion(t *testing.T, scoped bool) {
+// continuationProvision builds two adapter runs, "first" and "second", where
+// "second" waits for a local approval before its own call and the slot
+// continues "first"'s paid call into "second". Roots are left to the caller.
+func continuationProvision(t *testing.T, scoped bool) (Provision, ContinuationSlot) {
+	t.Helper()
 	p := Provision{}
-	promoted := continuationConflictSchema
 	if scoped {
 		fixtureAssetScopes(t, &p, "model")
-		promoted += assetScopeFormatOffset
 	}
 	addAdapterProgram(t, &p, "first", true)
 	addAdapterProgram(t, &p, "second", true)
@@ -79,6 +81,15 @@ func continuationConflictPromotion(t *testing.T, scoped bool) {
 	p.Permissions = append(p.Permissions, Permission{Kind: "input", Source: "local", Target: "second", Operation: "input", Obligation: "approve"})
 	slot := ContinuationSlot{Predecessor: p.Runs[0].ID, Target: p.Runs[1].ID, Effect: "call", Obligation: "approve", ApprovalID: "second-approval"}
 	p.Composition = &CompositionProvision{RecordDispatchAdmissions: true, Continuations: []ContinuationSlot{slot}}
+	return p, slot
+}
+
+func continuationConflictPromotion(t *testing.T, scoped bool) {
+	p, slot := continuationProvision(t, scoped)
+	promoted := continuationConflictSchema
+	if scoped {
+		promoted += assetScopeFormatOffset
+	}
 	for _, r := range p.Runs {
 		p.Composition.Roots = append(p.Composition.Roots, ResourceRoot{Run: r.ID, Members: []RunID{r.ID}, Capabilities: []string{"model"}, Limits: ResourceLimits{MaxEffects: 1, MaxInFlight: 1}})
 	}

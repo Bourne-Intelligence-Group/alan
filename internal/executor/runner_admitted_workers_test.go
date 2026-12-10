@@ -96,16 +96,26 @@ func TestAdapterPanicIsUnknownForThatOperationOnly(t *testing.T) {
 	s, path := admittedWorkerStore(t, []string{"agent-a", "agent-b"})
 	var contacts atomic.Int64
 	peerStarted := make(chan struct{})
+	panicking := make(chan struct{})
+	// The peer's call stays in flight until the first call is unwinding its
+	// panic, so the two always overlap. A deferred close runs during unwinding,
+	// before the runner's recover returns.
 	adapter := callbackAdapter{execute: func(ctx context.Context, p effects.Prepared) effects.Candidate {
 		if contacts.Add(1) == 1 {
 			select {
 			case <-peerStarted:
 			case <-time.After(5 * time.Second):
+				t.Error("peer call never started; the panic would not overlap it")
 			}
+			defer close(panicking)
 			panic("adapter bug")
 		}
 		close(peerStarted)
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-panicking:
+		case <-time.After(5 * time.Second):
+			t.Error("panic never began while the peer call was in flight")
+		}
 		return callbackAdapter{}.Execute(ctx, p)
 	}}
 	options := RunOptions{MaxSteps: 20, MaxDispatch: 20, MaxInFlight: 2, ExternalTimeout: 10 * time.Second, Adapters: map[string]effects.Adapter{"model": adapter}}
