@@ -293,10 +293,12 @@ func Create(ctx context.Context, path string, p Provision, limits Limits) (*Stor
 	}
 	if p.Composition != nil {
 		c := *p.Composition
-		if c.Version != "" && c.Version != compositionProtocolVersion {
+		if c.Version != "" && !invocationProtocolVersion(c.Version) {
 			return nil, ErrVersion
 		}
-		c.Version = compositionProtocolVersion
+		if c.Version == "" {
+			c.Version = defaultCompositionVersion(c)
+		}
 		return createStore(ctx, path, p, limits, &c)
 	}
 	return createStore(ctx, path, p, limits, nil)
@@ -479,6 +481,9 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			}
 			ddl = compositionSchemaBeforeRead + ",'authority_admission'" + compositionSchemaAfterRead
 		}
+		if composition.Version == compositionDrainProtocolVersion && (composition.RecordDispatchAdmissions || len(composition.Continuations) != 0) {
+			return ErrVersion
+		}
 		if len(composition.Continuations) > 0 {
 			if !composition.RecordDispatchAdmissions || composition.Version != compositionProtocolVersion {
 				return ErrVersion
@@ -492,7 +497,7 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return err
 		}
 	}
-	if composition != nil && composition.Version == compositionProtocolVersion {
+	if composition != nil && invocationProtocolVersion(composition.Version) {
 		if _, err = tx.ExecContext(ctx, invocationSchema); err != nil {
 			return err
 		}
@@ -514,7 +519,10 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return err
 		}
 	}
-	if len(p.Assets) > 0 || p.AssetScopes != nil {
+	scoped := len(p.Assets) > 0 || p.AssetScopes != nil
+	if composition != nil && composition.Version == compositionDrainProtocolVersion {
+		version = drainCreationFormat(p.Reconciliation != nil, scoped)
+	} else if scoped {
 		version += assetScopeFormatOffset
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO metadata VALUES(1,?,?,?,?)", version, SemanticVersion, ExternalKeyVersion, s.namespace); err != nil {
@@ -619,7 +627,7 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return err
 		}
 	}
-	if composition != nil && composition.Version == compositionProtocolVersion {
+	if composition != nil && invocationProtocolVersion(composition.Version) {
 		deployment, e := json.Marshal(compositionDeployment{Subjects: p.Subjects, Runs: p.Runs})
 		if e != nil {
 			return e

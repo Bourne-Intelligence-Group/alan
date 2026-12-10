@@ -74,7 +74,7 @@ func (b *inspectionBuilder) buildDeployment() error {
 	if profile.RequestAuthority != requestAuthorityVersionForSchema(b.snap.StorageVersion) || profile.RequestAuthority != "" && (!supportedRequestAuthority(profile.RequestAuthority) || len(profile.Templates) != 0 || len(profile.Continuations) != 0 || profile.RecordDispatchAdmissions) {
 		return ErrVersion
 	}
-	if profile.Version != compositionProtocolVersion || profiles[0]["version"] != compositionProtocolVersion || profile.RecordDispatchAdmissions != b.snap.Features.DispatchAdmissions ||
+	if !invocationProtocolVersion(profile.Version) || profiles[0]["version"] != profile.Version || (profile.Version == compositionDrainProtocolVersion) != isDrainFormat(b.snap.StorageVersion) || profile.RecordDispatchAdmissions != b.snap.Features.DispatchAdmissions ||
 		(len(profile.Continuations) != 0) != hasContinuationSchema(b.snap.StorageVersion) {
 		return ErrVersion
 	}

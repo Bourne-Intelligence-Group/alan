@@ -29,7 +29,15 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 16 | 15 with conflicting receipt evidence retained | `requestAuthorityBindingConflictSchema` | unscoped | Not used |
 | 17–20 | Asset-scoped 3, 4, 5, 6 | unscoped `+ assetScopeFormatOffset` (`asset_scopes.go`) | scoped | **Collision.** Composition drain v2 (`alan/composition/v2`) and its promotions. See "Collision". |
 | 21–30 | Asset-scoped 7–16, in order | unscoped `+ assetScopeFormatOffset` | scoped | Not used |
-| 31–40 | **Reserved** for the runtime port of `alan/composition/v2` | explicit constants, to be assigned by the port | — | Not used |
+| 31 | Composition drain (`alan/composition/v2`) on the tables of 4 | `compositionDrainSchema` (`composition_drain_formats.go`) | unscoped | Not used |
+| 32 | Reconciliation drain (`alan/composition/v2`) on the tables of 5 | `reconciliationDrainSchema` | unscoped | Not used |
+| 33 | 31 with conflicting receipt evidence retained | `compositionDrainConflictSchema` | unscoped | Not used |
+| 34 | 32 with conflicting receipt evidence retained | `reconciliationDrainConflictSchema` | unscoped | Not used |
+| 35 | Asset-scoped 31 | `scopedCompositionDrainSchema` | scoped | Not used |
+| 36 | Asset-scoped 32 | `scopedReconciliationDrainSchema` | scoped | Not used |
+| 37 | Asset-scoped 33 | `scopedCompositionDrainConflictSchema` | scoped | Not used |
+| 38 | Asset-scoped 34 | `scopedReconciliationDrainConflictSchema` | scoped | Not used |
+| 39–40 | **Reserved** for further `alan/composition/v2` lines | explicit constants | — | Not used |
 | 100–109 | Research's Phase 2E admission-log formats | — | — | Research only. Never used here. |
 | 110–119 | **Reserved** for the runtime port of the Phase 2E admission log | explicit constants, to be assigned by the port | — | Not used |
 
@@ -78,9 +86,20 @@ Research assigned 17–20 to composition drain v2 on 2026-11-16 (research `3d1d6
 - **Research names these numbers too.** Its manuscript and its Phase 2E line table name 17–18 for composition v2.
 - **The benefit is small.** The implementations do not open each other's stores, and every later number is explicit.
 
-**Composition v2 in this runtime** takes numbers from 31–40, not 17–20.
+**Composition v2 in this runtime** takes numbers from 31–40, not 17–20. (Assigned 31–38 on 2026-12-10, ALN-11; see "Composition drain (31–38)".)
 - **Count.** The expected need is eight: composition and reconciliation v2, each with its conflict variant, each unscoped and scoped.
 - **Form.** Each number is a named constant in a lookup table, not an offset from 3–16 or 17–20. Each carries a lineage marker of the form `alan/<line>` that its reader checks, as research's Phase 2E formats do.
 - **No shared lineage.** These stores do not share lineage with research 17–20, unlike 3–8, so the same protocol has different numbers in the two repositories.
 
 The lookup-table refactor of 3–30 that PR #40 proposed is not part of this decision. It is a decoder change that needs its own qualification after the tag.
+
+## Composition drain (31–38), assigned 2026-12-10 (ALN-11)
+
+The port of research `3d1d63fa` takes eight numbers, as the decision above expected. They live in the table `drainFormats` in `internal/executor/composition_drain_formats.go`.
+
+- **Lineage marker.** The composition profile's version string is the marker. `readCompositionProfile` and execution inspection require `alan/composition/v2` exactly on 31–38 and `alan/composition/v1` everywhere else, so changing the number or the profile alone is refused.
+- **Shared tables.** `protocolSchemaNumber` maps 31, 33, 35 and 37 to 4 and 32, 34, 36 and 38 to 5. The rest of the decoder reads their tables as it reads 4 and 5. Only scope closure differs.
+- **Scope and promotion.** `hasAssetScopeFormat`, `unscopedFormat` and conflict promotion consult the table before the frozen 17–30 arithmetic. Promotion keeps the scope: 31→33, 32→34, 35→37, 36→38. The compile-time assertions of 3–30 are unchanged, and new ones keep 31–38 inside the reserved block.
+- **No v2 for 9–16.** Dispatch admission, continuation and request-authority stores have no drain line. `Create` keeps v1 for them when no version is named and refuses an explicit v2. A drain line for them would need new numbers (39–40, then 41 up).
+- **Research half.** Research's registry records these numbers as runtime-only in the same change set.
+

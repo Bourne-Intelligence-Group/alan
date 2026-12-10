@@ -115,7 +115,8 @@ func invocationFixture(t *testing.T, outcome string, replies int) (Provision, co
 			ProgramID: rid,
 			Projection: Projection{Status: "open",
 				Data: map[string]Value{}}}}}
-	c := compositionProvision{Version: compositionProtocolVersion,
+	// Version is empty: Create and createInvocationStore choose the default (drain).
+	c := compositionProvision{
 		Roots: []compositionRoot{{Run: RunID{"root",
 			1},
 			Members: []RunID{{"root",
