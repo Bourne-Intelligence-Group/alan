@@ -28,6 +28,9 @@ func hasDispatchAdmissionSchema(version int) bool {
 }
 
 func hasReceiptConflictSchema(version int) bool {
+	if f, ok := drainFormats[version]; ok {
+		return f.Conflict
+	}
 	version = unscopedFormat(version)
 	switch version {
 	case SchemaVersion + receiptConflictSchemaOffset,
@@ -40,6 +43,9 @@ func hasReceiptConflictSchema(version int) bool {
 }
 
 func protocolSchemaNumber(version int) int {
+	if f, ok := drainFormats[version]; ok {
+		return f.Base
+	}
 	version = unscopedFormat(version)
 	if hasRequestAuthoritySchema(version) {
 		return compositionSchemaVersion
@@ -80,8 +86,13 @@ func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	offset := version - unscopedFormat(version)
-	version = unscopedFormat(version)
+	if f, drain := drainFormats[version]; drain {
+		version, offset = f.Promoted, 0
+	} else {
+		version = unscopedFormat(version)
+	}
 	switch version {
+	case compositionDrainConflictSchema, reconciliationDrainConflictSchema, scopedCompositionDrainConflictSchema, scopedReconciliationDrainConflictSchema:
 	case requestAuthorityBindingSchema:
 		version = requestAuthorityBindingConflictSchema
 	case requestAuthoritySchema:

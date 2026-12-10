@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"encoding/json"
 	"maps"
 
 	"github.com/Bourne-Intelligence-Group/alan/adapters/receiptquery"
@@ -244,6 +245,11 @@ func (p *effectPrefix) scopeClosed(id RunID, order int64) bool {
 // deeply nested tree does not require a full ancestry walk for every effect.
 func (p *effectPrefix) indexScopeEnds() error {
 	ends := map[string]int64{}
+	// Under composition drain (v2) a root's own success closes only the
+	// static members of its scope. Accepted descendants stay open until a
+	// freeze, closure or publication ends their path.
+	drain := isDrainFormat(p.snap.StorageVersion)
+	staticEnds := map[string]int64{}
 	set := func(scope string, n int64) {
 		if n > 0 && (ends[scope] == 0 || n < ends[scope]) {
 			ends[scope] = n
@@ -256,8 +262,13 @@ func (p *effectPrefix) indexScopeEnds() error {
 			continue
 		}
 		order := p.facts[compositionIdentity("alan/fact/execution/v1", []any{r.Run, inspectInt(t, "sequence")})].Order
-		if op := inspectText(t, "operation_id"); op != "" {
+		op := inspectText(t, "operation_id")
+		if op != "" {
 			order = p.order(compositionLifecycleFact, op)
+		}
+		if drain && op == "" && inspectTerminalStatus(t) == "succeeded" {
+			staticEnds["root:"+r.RootID] = order
+			continue
 		}
 		set("root:"+r.RootID, order)
 	}
@@ -281,9 +292,12 @@ func (p *effectPrefix) indexScopeEnds() error {
 	for _, row := range p.tables["composition_root_publications"] {
 		set(inspectText(row, "scope_id"), inspectInt(row, "decision_order"))
 	}
+	// resolve returns the end a run passes to the descendants it invokes;
+	// p.scopeEnd additionally applies a static member's own root success.
+	chain := map[RunID]int64{}
 	var resolve func(*ExecutionRun) int64
 	resolve = func(r *ExecutionRun) int64 {
-		if end, ok := p.scopeEnd[r.ID]; ok {
+		if end, ok := chain[r.ID]; ok {
 			return end
 		}
 		scope := "root:" + r.RootID
@@ -292,13 +306,29 @@ func (p *effectPrefix) indexScopeEnds() error {
 			scope = r.OwningInvocationID
 			set(scope, resolve(p.runs[v.Caller]))
 		}
-		p.scopeEnd[r.ID] = ends[scope]
+		chain[r.ID] = ends[scope]
+		end := ends[scope]
+		if s := staticEnds[scope]; r.OwningInvocationID == "" && s > 0 && (end == 0 || s < end) {
+			end = s
+		}
+		p.scopeEnd[r.ID] = end
 		return ends[scope]
 	}
 	for _, r := range p.snap.Runs {
 		resolve(r)
 	}
 	return nil
+}
+
+// inspectTerminalStatus reads the projection status retained with a terminal
+// obligation. The projection itself is validated with the run's history.
+func inspectTerminalStatus(row map[string]any) string {
+	raw, _ := row["outcome"].(string)
+	var o struct{ Status string }
+	if json.Unmarshal([]byte(raw), &o) != nil {
+		return ""
+	}
+	return o.Status
 }
 
 // Match a refusal against what was present when the query finished. A read

@@ -54,7 +54,7 @@ func retainCompositionProfile(ctx context.Context, q queryer, namespace string, 
 	if c.RequestAuthority != "" && (!supportedRequestAuthority(c.RequestAuthority) || c.Version != compositionProtocolVersion || len(c.Templates) != 0 || len(c.Continuations) != 0 || c.RecordDispatchAdmissions) {
 		return nil, ErrVersion
 	}
-	if c.Version != "" && c.Version != compositionProtocolVersion {
+	if c.Version != "" && !invocationProtocolVersion(c.Version) {
 		return nil, ErrVersion
 	}
 	// JSON is both the retained boundary and the defensive copy; no caller-owned
@@ -187,7 +187,7 @@ func retainCompositionProfile(ctx context.Context, q queryer, namespace string, 
 	if err = validateHandoff(ctx, q, out, l); err != nil {
 		return nil, err
 	}
-	if out.Version == compositionProtocolVersion {
+	if invocationProtocolVersion(out.Version) {
 		if err = validateInvocationCatalogue(ctx, q, out, l); err != nil {
 			return nil, err
 		}
@@ -217,7 +217,7 @@ func retainCompositionProfile(ctx context.Context, q queryer, namespace string, 
 	if len(raw) > l.MaxProgramBytes {
 		return nil, ErrLimit
 	}
-	profile := &compositionProfile{raw: string(raw), invocationProtocol: out.Version == compositionProtocolVersion}
+	profile := &compositionProfile{raw: string(raw), invocationProtocol: invocationProtocolVersion(out.Version)}
 	if len(out.Continuations) != 0 {
 		if err = loadContinuationSlots(ctx, q, out, l); err != nil {
 			return nil, err
@@ -280,7 +280,11 @@ func readCompositionProfile(ctx context.Context, q queryer, l Limits) (*composit
 	if err = q.QueryRowContext(ctx, "SELECT version,descriptor FROM composition_profile WHERE singleton=1").Scan(&version, &raw); err != nil {
 		return nil, err
 	}
-	if version != compositionProfileVersion && version != compositionProtocolVersion {
+	if version != compositionProfileVersion && !invocationProtocolVersion(version) {
+		return nil, ErrVersion
+	}
+	// The profile version is the drain lineage marker: v2 exactly on 31-38.
+	if (version == compositionDrainProtocolVersion) != isDrainFormat(stored) {
 		return nil, ErrVersion
 	}
 	var c compositionProvision
@@ -392,7 +396,7 @@ func validateCompositionStore(ctx context.Context, q queryer, l Limits) (ReplayR
 	if len(seen) != len(expectedMembers) {
 		return report, corrupt("missing static membership")
 	}
-	if c0.Version == compositionProtocolVersion {
+	if invocationProtocolVersion(c0.Version) {
 		if err = validateCompositionProtocol(ctx, q, l, c0); err != nil {
 			return report, err
 		}
@@ -421,7 +425,9 @@ func compositionVersion(c compositionProvision) string {
 	return compositionProfileVersion
 }
 func createInvocationStore(ctx context.Context, path string, p Provision, c compositionProvision, l Limits) (*Store, error) {
-	c.Version = compositionProtocolVersion
+	if c.Version == "" {
+		c.Version = defaultCompositionVersion(c)
+	}
 	return createStore(ctx, path, p, l, &c)
 }
 func (s *Store) invocationEnabled() bool {
