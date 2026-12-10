@@ -85,13 +85,16 @@ func New(c Config) (*Adapter, error) {
 
 // Prepare builds the exact Messages request body. The request's payload must
 // hold an "instructions" string, sent as the system prompt, and at least one
-// other scalar field. A lone "input" string is sent as the user turn; any other
-// fields are sent as one JSON object. The output record becomes a closed JSON
-// schema in output_config.format.
+// other field. A lone "input" string is sent as the user turn; any other fields
+// are sent as one JSON object. A list field, such as a retained transcript, is
+// sent as a JSON array of objects in that object. The output record must be
+// scalar. It becomes a closed JSON schema in output_config.format, and an enum
+// field, such as the name of the next tool, restricts the model to its values.
+// The adapter only returns the model's proposal; it never runs a tool.
 func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 	p := effects.Prepared{Request: effects.Copy(r), Protocol: Protocol, Endpoint: a.config.Endpoint, Model: a.config.Model, MaxOutputTokens: a.config.MaxOutputTokens, MaxResponseBytes: a.config.MaxResponseBytes}
-	if r.Input.Record.HasCollections() || r.Output.Record.HasCollections() {
-		return p, errors.New("messages adapter supports scalar records only")
+	if r.Output.Record.HasCollections() {
+		return p, errors.New("messages adapter output must be a scalar record")
 	}
 	if e := r.Input.Check(); e != nil {
 		return p, e
@@ -112,14 +115,11 @@ func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 			if name == "instructions" {
 				continue
 			}
-			switch value.Kind {
-			case "string":
-				record[name] = value.Text
-			case "int":
-				record[name] = value.Number
-			case "bool":
-				record[name] = value.Flag
+			encoded, err := jsonValue(value)
+			if err != nil {
+				return p, err
 			}
+			record[name] = encoded
 		}
 		encoded, err := json.Marshal(record)
 		if err != nil {
@@ -361,6 +361,38 @@ func parsePayload(text string, record schema.Record) (map[string]schema.Value, e
 		values[k] = v
 	}
 	return values, record.Validate(values)
+}
+
+// jsonValue maps a validated payload value to its JSON form. Lists become arrays
+// of objects in their retained row order; an empty list is an empty array.
+func jsonValue(v schema.Value) (any, error) {
+	switch v.Kind {
+	case "string":
+		return v.Text, nil
+	case "int":
+		return v.Number, nil
+	case "bool":
+		return v.Flag, nil
+	case "list":
+		rows, err := v.Records()
+		if err != nil {
+			return nil, errors.New("record input encoding failed")
+		}
+		out := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			obj := make(map[string]any, len(row))
+			for name, field := range row {
+				encoded, err := jsonValue(field)
+				if err != nil {
+					return nil, err
+				}
+				obj[name] = encoded
+			}
+			out = append(out, obj)
+		}
+		return out, nil
+	}
+	return nil, errors.New("record input encoding failed")
 }
 
 func bounded(s string, max int) string {
