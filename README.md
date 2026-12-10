@@ -120,6 +120,10 @@ work. [Execution progress and reporting](docs/execution-progress.md)
 
 An ALAN agent is a store and a series of bounded runs, not a process that stays up. A run can serve a bounded number of requests that arrive while no process is running, wait for an operator to approve each paid step, or hand off to a new store. Each pattern has fixed limits. [Agents that live a long time](docs/long-lived-agents.md)
 
+## Supervise a worker
+
+A supervisor is an ordinary program that waits for a worker's terminal outcome and may retry, cancel or retire it, within grants derived from its declaration. A process restart is not a retry, so it never spends the retry budget. [Supervising a worker with `author`](docs/supervision.md)
+
 ## Run a document investigation
 
 The [investigator example](examples/investigator/README.md) starts two retained workers, verifies their model-proposed quotations against local documents, and preserves agreement, disagreement or an unresolved call across process restarts. Run the bundled loopback provider in one terminal with `python3 examples/investigator/testdata/messages.py`, then use a second terminal.

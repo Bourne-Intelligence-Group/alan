@@ -85,6 +85,26 @@ func Compile(d Definition) (Artifact, error) {
 		c.program.Semantics = executor.CollectionSemanticVersion
 		m.Compiler = executor.CollectionCompilerVersion
 	}
+	if len(d.Supervises) > 0 {
+		m.Supervises = map[string]executor.SupervisionDeclaration{}
+		for _, name := range keys(d.Supervises) {
+			v := d.Supervises[name]
+			if err := schema.CheckIdentifier(name); err != nil {
+				return Artifact{}, fmt.Errorf("supervision: %w", err)
+			}
+			if v.Worker == "" || v.Obligation == "" {
+				return Artifact{}, fmt.Errorf("supervision %q: missing worker or obligation", name)
+			}
+			ops := slices.Clone(v.Operations)
+			slices.Sort(ops)
+			if len(ops) == 0 {
+				ops = nil
+			}
+			m.Supervises[name] = executor.SupervisionDeclaration{Worker: v.Worker, Obligation: v.Obligation, Operations: ops}
+		}
+		c.program.Semantics = executor.SupervisionSemanticVersion
+		m.Compiler = executor.SupervisionCompilerVersion
+	}
 	if len(d.Collections) > 0 {
 		m.Collections = map[string]schema.Field{}
 	}
@@ -294,8 +314,15 @@ func (c *compiler) step(s Step, name string) error {
 			if p.Local {
 				return fmt.Errorf("%s: cannot send on local input port", name)
 			}
+			generation := executor.Lit(executor.Int(1))
+			if s.generation {
+				if !c.supervises(p.Peer) {
+					return fmt.Errorf("%s: SendTo needs a supervised peer, not %q", name, p.Peer)
+				}
+				generation = s.a.operand
+			}
 			in.Op = "emit"
-			in.Effect = &executor.Effect{Kind: "message", Target: executor.Lit(executor.Text(p.Peer)), Generation: executor.Lit(executor.Int(1)), Obligation: executor.Lit(executor.Text(p.Obligation)), Payload: operands(s.values)}
+			in.Effect = &executor.Effect{Kind: "message", Target: executor.Lit(executor.Text(p.Peer)), Generation: generation, Obligation: executor.Lit(executor.Text(p.Obligation)), Payload: operands(s.values)}
 			c.records[pc] = p.Send.Record
 		} else {
 			p.ReceiveUsed = true
@@ -309,6 +336,48 @@ func (c *compiler) step(s Step, name string) error {
 			in.Bind = maps.Clone(s.bindings)
 			c.records[pc] = p.Receive.Record
 			c.program.Author.Receives[pc] = p.Receive
+		}
+	case "await-terminal", "request-lifecycle", "await-lifecycle":
+		d, ok := c.program.Author.Supervises[s.declaration]
+		if !ok {
+			return fmt.Errorf("%s: unknown supervision %q", name, s.declaration)
+		}
+		worker, obligation := executor.Lit(executor.Text(d.Worker)), executor.Lit(executor.Text(d.Obligation))
+		switch s.kind {
+		case "await-terminal":
+			retained, err := TerminalRecord.Retain()
+			if err != nil {
+				return err
+			}
+			in.Op = "receive"
+			in.Match = &executor.Match{Kind: "terminal", Provenance: "runtime-terminal", Source: worker, Generation: s.a.operand, Obligation: obligation, Operation: executor.Lit(executor.Text(""))}
+			in.Bind = maps.Clone(s.bindings)
+			c.records[pc] = TerminalRecord
+			c.program.Author.Receives[pc] = retained
+		case "request-lifecycle":
+			if s.destination == "" {
+				return fmt.Errorf("%s: lifecycle request requires name", name)
+			}
+			if !slices.Contains(d.Operations, s.name) {
+				return fmt.Errorf("%s: supervision %q does not declare %q", name, s.declaration, s.name)
+			}
+			in.Op = "emit"
+			in.Effect = &executor.Effect{Kind: "lifecycle", Target: worker, Generation: s.a.operand, Obligation: obligation,
+				Payload: map[string]executor.Operand{"operation": executor.Lit(executor.Text(s.name)), "revision": executor.Lit(executor.Int(1))}}
+			in.Updates = operands(s.updates)
+			c.records[pc] = schema.Record{"operation": {Kind: "string", MaxBytes: 16}, "revision": {Kind: "int"}}
+			c.requests[pc] = "lifecycle:" + s.declaration
+		default:
+			retained, err := LifecycleRecord.Retain()
+			if err != nil {
+				return err
+			}
+			in.Op = "receive"
+			in.Match = &executor.Match{Kind: "lifecycle", Provenance: "runtime-lifecycle", Source: worker, Generation: s.a.operand, Obligation: obligation, Operation: executor.Ref(s.request)}
+			in.Bind = maps.Clone(s.bindings)
+			c.records[pc] = LifecycleRecord
+			c.program.Author.Receives[pc] = retained
+			c.await[pc] = "lifecycle:" + s.declaration
 		}
 	case "invoke", "await-invocation":
 		e, ok := c.program.Author.Invocations[s.declaration]
@@ -529,6 +598,17 @@ func (c *compiler) validate() error {
 			}
 			return kind, err
 		}
+		// A generation operand must be a defined integer variable or literal.
+		checkGeneration := func(o executor.Operand) error {
+			kind, err := read(o)
+			if err != nil {
+				return err
+			}
+			if kind != "int" {
+				return c.err(pc, "generation must be an integer, not %s", kind)
+			}
+			return nil
+		}
 		write := func(name, kind string) error {
 			if name == "" {
 				return c.err(pc, "empty value name")
@@ -719,6 +799,9 @@ func (c *compiler) validate() error {
 				return c.err(pc, "branch type mismatch: %s and %s", a, b)
 			}
 		case "emit":
+			if err := checkGeneration(in.Effect.Generation); err != nil {
+				return err
+			}
 			record := c.records[pc]
 			if len(record) != len(in.Effect.Payload) {
 				return c.err(pc, "payload fields differ from schema")
@@ -769,6 +852,9 @@ func (c *compiler) validate() error {
 				}
 			}
 		case "receive":
+			if err := checkGeneration(in.Match.Generation); err != nil {
+				return err
+			}
 			if effect := c.await[pc]; effect != "" {
 				kind, err := read(in.Match.Operation)
 				if err != nil {
@@ -1031,4 +1117,13 @@ func definitionHasCollections(d Definition) (bool, error) {
 		return false, nil
 	}
 	return walk(d.Steps, 0)
+}
+
+func (c *compiler) supervises(worker string) bool {
+	for _, d := range c.program.Author.Supervises {
+		if d.Worker == worker {
+			return true
+		}
+	}
+	return false
 }
