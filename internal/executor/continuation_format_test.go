@@ -44,8 +44,21 @@ func TestContinuationMaskedBeforeFirstApproval(t *testing.T) {
 
 // Upgrade an actual protected Store by submitting a conflicting result to an
 // existing paid operation. Both reads and their original decision must survive.
-func TestContinuationConflictPromotion(t *testing.T)       { continuationConflictPromotion(t, false) }
-func TestScopedContinuationConflictPromotion(t *testing.T) { continuationConflictPromotion(t, true) }
+func TestContinuationConflictPromotion(t *testing.T) {
+	continuationConflictPromotion(t, false, compositionProtocolVersion)
+}
+func TestScopedContinuationConflictPromotion(t *testing.T) {
+	continuationConflictPromotion(t, true, compositionProtocolVersion)
+}
+
+// ALN-52: the same promotion on the v2 continuation lines (41 to 42 and
+// 45 to 46), which a composition that names no version now gets.
+func TestDrainContinuationConflictPromotion(t *testing.T) {
+	continuationConflictPromotion(t, false, "")
+}
+func TestScopedDrainContinuationConflictPromotion(t *testing.T) {
+	continuationConflictPromotion(t, true, "")
+}
 
 // continuationProvision builds two adapter runs, "first" and "second", where
 // "second" waits for a local approval before its own call and the slot
@@ -84,11 +97,18 @@ func continuationProvision(t *testing.T, scoped bool) (Provision, ContinuationSl
 	return p, slot
 }
 
-func continuationConflictPromotion(t *testing.T, scoped bool) {
+func continuationConflictPromotion(t *testing.T, scoped bool, version string) {
 	p, slot := continuationProvision(t, scoped)
-	promoted := continuationConflictSchema
+	p.Composition.Version = version
+	created, promoted := continuationSchema, continuationConflictSchema
 	if scoped {
-		promoted += assetScopeFormatOffset
+		created, promoted = created+assetScopeFormatOffset, promoted+assetScopeFormatOffset
+	}
+	if version == "" {
+		created, promoted = continuationDrainSchema, continuationDrainConflictSchema
+		if scoped {
+			created, promoted = scopedContinuationDrainSchema, scopedContinuationDrainConflictSchema
+		}
 	}
 	for _, r := range p.Runs {
 		p.Composition.Roots = append(p.Composition.Roots, ResourceRoot{Run: r.ID, Members: []RunID{r.ID}, Capabilities: []string{"model"}, Limits: ResourceLimits{MaxEffects: 1, MaxInFlight: 1}})
@@ -114,7 +134,7 @@ func continuationConflictPromotion(t *testing.T, scoped bool) {
 		t.Fatal(err)
 	}
 	if scoped {
-		checkScopedHistory(t, path, continuationSchema+assetScopeFormatOffset)
+		checkScopedHistory(t, path, created)
 	}
 	attempt, err := loadAdapterAttempt(ctx, s.conn, basis.PredecessorID)
 	if err != nil {

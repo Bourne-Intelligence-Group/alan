@@ -93,6 +93,10 @@ func (c configuration) provisionDeployment(options deploymentOptions) (runtime.P
 		p.Composition = &runtime.CompositionProvision{}
 	}
 	p.Composition.RecordDispatchAdmissions = true
+	// Pin composition v1 (format 9). The independent Python oracle in
+	// model/evidence.py models exactly that format and profile, and the
+	// weather run awaits its helper, so v2 draining changes nothing here.
+	p.Composition.Version = "alan/composition/v1"
 	root := runtime.ResourceRoot{
 		Run: weatherRun, Members: []runtime.RunID{weatherRun}, Capabilities: []string{capability},
 		Limits: runtime.ResourceLimits{MaxInFlight: 1, MaxEffects: opportunities},

@@ -37,13 +37,20 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 36 | Asset-scoped 32 | `scopedReconciliationDrainSchema` | scoped | Not used |
 | 37 | Asset-scoped 33 | `scopedCompositionDrainConflictSchema` | scoped | Not used |
 | 38 | Asset-scoped 34 | `scopedReconciliationDrainConflictSchema` | scoped | Not used |
-| 39–40 | **Reserved** for further `alan/composition/v2` lines | explicit constants | — | Not used |
+| 39 | Dispatch admission with descendant draining (`alan/composition/v2`) on the tables of 9 | `dispatchDrainSchema` (`composition_drain_formats.go`) | unscoped | Not used |
+| 40 | 39 with conflicting receipt evidence retained | `dispatchDrainConflictSchema` | unscoped | Not used |
+| 41 | Protected continuation with descendant draining on the tables of 11 | `continuationDrainSchema` | unscoped | Not used |
+| 42 | 41 with conflicting receipt evidence retained | `continuationDrainConflictSchema` | unscoped | Not used |
+| 43 | Asset-scoped 39 | `scopedDispatchDrainSchema` | scoped | Not used |
+| 44 | Asset-scoped 40 | `scopedDispatchDrainConflictSchema` | scoped | Not used |
+| 45 | Asset-scoped 41 | `scopedContinuationDrainSchema` | scoped | Not used |
+| 46 | Asset-scoped 42 | `scopedContinuationDrainConflictSchema` | scoped | Not used |
 | 100–109 | Research's Phase 2E admission-log formats | — | — | Research only. Never used here. |
 | 110–119 | **Reserved** for the runtime port of the Phase 2E admission log | explicit constants, to be assigned by the port | — | Not used |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**41 is the first unreserved number.** Numbers 41–99 and from 120 up are free. Take a new number from them only by adding a row here and in the research half first.
+**47 is the first unreserved number.** Numbers 47–99 and from 120 up are free. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Invariants of 3–30
 
@@ -86,7 +93,7 @@ Research assigned 17–20 to composition drain v2 on 2026-11-16 (research `3d1d6
 - **Research names these numbers too.** Its manuscript and its Phase 2E line table name 17–18 for composition v2.
 - **The benefit is small.** The implementations do not open each other's stores, and every later number is explicit.
 
-**Composition v2 in this runtime** takes numbers from 31–40, not 17–20. (Assigned 31–38 on 2026-12-10, ALN-11; see "Composition drain (31–38)".)
+**Composition v2 in this runtime** takes numbers from 31–46, not 17–20. (Assigned 31–38 on 2026-12-10, ALN-11, and 39–46 on 2026-12-11, ALN-52; see the sections below.)
 - **Count.** The expected need is eight: composition and reconciliation v2, each with its conflict variant, each unscoped and scoped.
 - **Form.** Each number is a named constant in a lookup table, not an offset from 3–16 or 17–20. Each carries a lineage marker of the form `alan/<line>` that its reader checks, as research's Phase 2E formats do.
 - **No shared lineage.** These stores do not share lineage with research 17–20, unlike 3–8, so the same protocol has different numbers in the two repositories.
@@ -100,6 +107,16 @@ The port of research `3d1d63fa` takes eight numbers, as the decision above expec
 - **Lineage marker.** The composition profile's version string is the marker. `readCompositionProfile` and execution inspection require `alan/composition/v2` exactly on 31–38 and `alan/composition/v1` everywhere else, so changing the number or the profile alone is refused.
 - **Shared tables.** `protocolSchemaNumber` maps 31, 33, 35 and 37 to 4 and 32, 34, 36 and 38 to 5. The rest of the decoder reads their tables as it reads 4 and 5. Only scope closure differs.
 - **Scope and promotion.** `hasAssetScopeFormat`, `unscopedFormat` and conflict promotion consult the table before the frozen 17–30 arithmetic. Promotion keeps the scope: 31→33, 32→34, 35→37, 36→38. The compile-time assertions of 3–30 are unchanged, and new ones keep 31–38 inside the reserved block.
-- **No v2 for 9–16.** Dispatch admission, continuation and request-authority stores have no drain line. `Create` keeps v1 for them when no version is named and refuses an explicit v2. A drain line for them would need new numbers (39–40, then 41 up).
+- **No v2 for 9–16 at first.** Dispatch admission, continuation and request-authority stores had no drain line in ALN-11. See the next section.
 - **Research half.** Research's registry records these numbers as runtime-only in the same change set.
+
+## Drain for dispatch admission and continuation (39–46), assigned 2026-12-11 (ALN-52)
+
+Eight more rows in the same table. Each row now also names `Line`, the unscoped v1 number whose features the store has (9, 10, 11 or 12), so `hasDispatchAdmissionSchema` and `hasContinuationSchema` read a v2 store as they read its v1 line.
+
+- **Shared tables.** `protocolSchemaNumber` maps all eight to 4, as it maps 9–12. The admission journal and continuation facts are those of 9 and 11. Only scope closure differs, exactly as for 31–38.
+- **Promotion** keeps scope and line: 39→40, 41→42, 43→44, 45→46.
+- **Defaults.** `Create` gives these compositions v2 when no version is named. Naming `alan/composition/v1` still creates 9, 11, 23 or 25.
+- **Request authority has no v2 line**, by design rather than omission. A request-authority composition admits no templates (`Create` and the reader both require it), so no invocation can be accepted and there is no descendant for v2 to drain. v1 and v2 would be observably identical. `Create` keeps refusing an explicit v2 for it.
+- **Research half.** Research's registry records 39–46 as runtime-only. The research executor has no dispatch-admission or continuation protocol, so the qualification is this repository's tests; research holds the contract (Phase 4C).
 

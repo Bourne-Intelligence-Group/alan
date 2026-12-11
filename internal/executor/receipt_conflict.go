@@ -18,12 +18,12 @@ const continuationSchema = 11
 const continuationConflictSchema = 12
 
 func hasContinuationSchema(version int) bool {
-	version = unscopedFormat(version)
+	version = featureLine(version)
 	return version == continuationSchema || version == continuationConflictSchema
 }
 
 func hasDispatchAdmissionSchema(version int) bool {
-	version = unscopedFormat(version)
+	version = featureLine(version)
 	return hasContinuationSchema(version) || version == dispatchAdmissionSchema || version == dispatchAdmissionConflictSchema
 }
 
@@ -92,7 +92,8 @@ func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
 		version = unscopedFormat(version)
 	}
 	switch version {
-	case compositionDrainConflictSchema, reconciliationDrainConflictSchema, scopedCompositionDrainConflictSchema, scopedReconciliationDrainConflictSchema:
+	case compositionDrainConflictSchema, reconciliationDrainConflictSchema, scopedCompositionDrainConflictSchema, scopedReconciliationDrainConflictSchema,
+		dispatchDrainConflictSchema, continuationDrainConflictSchema, scopedDispatchDrainConflictSchema, scopedContinuationDrainConflictSchema:
 	case requestAuthorityBindingSchema:
 		version = requestAuthorityBindingConflictSchema
 	case requestAuthoritySchema:

@@ -30,7 +30,7 @@ Research's numbers mean asset scopes here, so the port takes the block 31–40 t
 
 ## Differences from research
 
-- **Create default.** Research's `Create` gives every composition v2. This runtime gives v2 only when the composition does not record dispatch admissions, declare continuations or use request authority. Those lines (9–16) have no v2 format, and an explicit v2 for them returns `ErrVersion`. The `author.BoundedSeries` profile names v1 and is unchanged.
+- **Create default.** Research's `Create` gives every composition v2. This runtime first gave v2 only when the composition did not record dispatch admissions, declare continuations or use request authority. Since ALN-52 (2026-12-11), dispatch admissions and continuations have v2 lines (39–46, [format registry](../releases/format-registry.md#drain-for-dispatch-admission-and-continuation-3946-assigned-2026-12-11-aln-52)) and get v2 by default. Request authority keeps v1: it admits no templates, so there is nothing to drain, and an explicit v2 for it returns `ErrVersion`. The `author.BoundedSeries` profile names v1 and is unchanged.
 - **Inspection oracle.** Described above.
 - **Test fixtures.** The executor's invocation fixture no longer names v1, so the existing invocation tests now run under the default (v2). They all pass. The v1 fence keeps its own regression test.
 

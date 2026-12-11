@@ -481,11 +481,8 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			}
 			ddl = compositionSchemaBeforeRead + ",'authority_admission'" + compositionSchemaAfterRead
 		}
-		if composition.Version == compositionDrainProtocolVersion && (composition.RecordDispatchAdmissions || len(composition.Continuations) != 0) {
-			return ErrVersion
-		}
 		if len(composition.Continuations) > 0 {
-			if !composition.RecordDispatchAdmissions || composition.Version != compositionProtocolVersion {
+			if !composition.RecordDispatchAdmissions || !invocationProtocolVersion(composition.Version) {
 				return ErrVersion
 			}
 			ddl = compositionContinuationSchema
@@ -521,7 +518,7 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 	}
 	scoped := len(p.Assets) > 0 || p.AssetScopes != nil
 	if composition != nil && composition.Version == compositionDrainProtocolVersion {
-		version = drainCreationFormat(p.Reconciliation != nil, scoped)
+		version = drainCreationFormat(p.Reconciliation != nil, scoped, composition.RecordDispatchAdmissions, len(composition.Continuations) != 0)
 	} else if scoped {
 		version += assetScopeFormatOffset
 	}
