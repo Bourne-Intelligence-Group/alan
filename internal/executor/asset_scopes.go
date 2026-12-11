@@ -45,7 +45,7 @@ const _ = uint(scopedFormatBandLast - maxUnscopedProtocolSchema - assetScopeForm
 const _ = uint(SchemaVersion + assetScopeFormatOffset - maxUnscopedProtocolSchema - 1)
 
 func hasAssetScopeFormat(v int) bool {
-	if f, ok := drainFormats[v]; ok {
+	if f, ok := tableFormat(v); ok {
 		return f.Scoped
 	}
 	return v >= SchemaVersion+assetScopeFormatOffset && v <= maxUnscopedProtocolSchema+assetScopeFormatOffset
@@ -54,7 +54,7 @@ func hasAssetScopeFormat(v int) bool {
 // unscopedFormat removes asset scopes. A drain number maps through its table
 // row, never by offset.
 func unscopedFormat(v int) int {
-	if f, ok := drainFormats[v]; ok {
+	if f, ok := tableFormat(v); ok {
 		return f.Unscoped
 	}
 	if hasAssetScopeFormat(v) {

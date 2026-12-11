@@ -57,6 +57,11 @@ type Provision struct {
 	Subjects    []Subject
 	Runs        []InitialRun
 	Permissions []Permission
+	// UnknownRelease creates a release store (formats 47 and 49): the
+	// ordinary line plus operator release of settled unknown adapter awaits
+	// (Store.ReleaseUnknown). It cannot be combined with composition or
+	// reconciliation.
+	UnknownRelease bool `json:",omitempty"`
 }
 type Authority struct {
 	Run                       RunID
@@ -100,6 +105,7 @@ type Store struct {
 	execution          *staticExecution
 	executionFallbacks uint64
 	dispatchAdmissions bool // scoped ordinary adapter admissions are journaled in this format
+	release            bool // formats 47-50 (Phase 4E release)
 }
 
 // Every protocol ledger is retained. Later protocol slices supply their operations;
@@ -517,7 +523,16 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		}
 	}
 	scoped := len(p.Assets) > 0 || p.AssetScopes != nil
-	if composition != nil && composition.Version == compositionDrainProtocolVersion {
+	if p.UnknownRelease {
+		if composition != nil || p.Reconciliation != nil {
+			return ErrVersion
+		}
+		if _, err = tx.ExecContext(ctx, releaseSchemaDDL); err != nil {
+			return err
+		}
+		s.release = true
+		version = releaseCreationFormat(scoped)
+	} else if composition != nil && composition.Version == compositionDrainProtocolVersion {
 		version = drainCreationFormat(p.Reconciliation != nil, scoped, composition.RecordDispatchAdmissions, len(composition.Continuations) != 0)
 	} else if scoped {
 		version += assetScopeFormatOffset
@@ -808,6 +823,7 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 	}
 	s.reconciliation = protocolSchemaNumber(stored) == reconciliationSchemaVersion
 	s.dispatchAdmissions = hasDispatchAdmissionSchema(stored)
+	s.release = isReleaseFormat(stored)
 	s.namespace = report.Namespace
 	for _, r := range report.Runs {
 		if r.Projection.Status != "open" {
@@ -1001,6 +1017,13 @@ func (s *Store) Commit(ctx context.Context, a Authority, selected string) (RunSt
 		}
 		if observation.ID != selected || observation.Run != a.Run {
 			return RunState{}, ErrCorrupt
+		}
+		released, err := releasedOperations(ctx, tx)
+		if err != nil {
+			return RunState{}, err
+		}
+		if supersededByRelease(released, *observation) {
+			return RunState{}, ErrIneligible
 		}
 	}
 	reduction, err := Reduce(p, r.Projection, observation, r.ID, r.Sequence+1, s.limits)

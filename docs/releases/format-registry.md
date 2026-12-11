@@ -45,14 +45,18 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 44 | Asset-scoped 40 | `scopedDispatchDrainConflictSchema` | scoped | Not used |
 | 45 | Asset-scoped 41 | `scopedContinuationDrainSchema` | scoped | Not used |
 | 46 | Asset-scoped 42 | `scopedContinuationDrainConflictSchema` | scoped | Not used |
-| 47–56 | **Reserved** for the runtime port of the Phase 4E release (ALN-56) | explicit constants, to be assigned by the port | — | Not used |
+| 47 | Release line: the ordinary computation of 3 plus operator release of unknown adapter awaits (`Provision.UnknownRelease`) | `releaseSchema` (`release_formats.go`) | unscoped | Not used |
+| 48 | 47 with conflicting receipt evidence retained | `releaseConflictSchema` | unscoped | Not used |
+| 49 | Asset-scoped 47 | `scopedReleaseSchema` | scoped | Not used |
+| 50 | Asset-scoped 48 | `scopedReleaseConflictSchema` | scoped | Not used |
+| 51–56 | **Reserved** for further release lines (Phase 4E) | explicit constants | — | Not used |
 | 100–109 | Research's Phase 2E admission-log formats | — | — | Research only. Never used here. |
 | 110–119 | **Reserved** for the runtime port of the Phase 2E admission log | explicit constants, to be assigned by the port | — | Not used |
 | 120, 121 | Research's Phase 4E release line: ordinary computation with the admission log and operator release of unknown adapter awaits, and its receipt-conflict promotion | — | — | Research only. Never used here. |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**57 is the first unreserved number.** Numbers 57–99 and from 122 up are free. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**57 is the first unreserved number.** Numbers 57–99 and from 122 up are free. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Invariants of 3–30
 
@@ -126,3 +130,6 @@ Eight more rows in the same table. Each row now also names `Line`, the unscoped 
 
 - **Research 120 and 121.** alan-research assigned 120 (`alan-research/ordinary/log-v1/release-v1`) and its receipt-conflict promotion 121 for the research implementation of the [Phase 4E contract](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase4e/00-contract.md): an operator release of one settled unknown adapter await, a run fence that refuses byte-identical actions, and the tables `dispatch_gates`, `unknown_releases` and `late_results`. They are research only and are never used here.
 - **Reserved 47–56.** The runtime port (ALN-56) takes its numbers from this block. Which of the runtime's lines gain a release form (ordinary 3, dispatch admission 9, the asset-scoped band) is the port's decision, so the block is reserved rather than assigned. Each number it takes will be an explicit constant with a row above and a row in the research half, added before code uses it.
+- **Assigned 47–50 (ALN-56).** Only the ordinary line 3 gains a release form, with its asset-scoped form 17 and the receipt-conflict promotion of each: 47 (release on the tables of 3), 48 (47 promoted), 49 (asset-scoped 47), 50 (49 promoted). They are rows of `releaseFormats` in `release_formats.go`, looked up like the drain rows and never computed by offset. `Provision.UnknownRelease` creates 47, or 49 when the provision has assets or an asset scope.
+- **Not combined with composition or reconciliation.** `Create` refuses `UnknownRelease` together with `Composition` or `Reconciliation` with `ErrVersion`. Research's 120 has the same exclusion. A release form of the dispatch-admission, continuation or reconciliation lines would need its own contract for how a release interacts with drains, reserved roots and receipt reads, so 51–56 stay reserved for that.
+- **Not research's numbers.** 47–50 implement the protocol of research 120/121 on this repository's ordinary line, which has no admission log. Research's registry records 47–50 as runtime-only.

@@ -21,6 +21,9 @@ type Inspection struct {
 	Tables          map[string][]map[string]any
 	Roots           []RootCompletion
 	ReceiptEvidence []ReceiptEvidence `json:",omitempty"`
+	// Releases lists operator releases of unknown adapter awaits (formats
+	// 47-50), each checked against its gate.
+	Releases []ReleaseStatus `json:",omitempty"`
 }
 
 var inspectionTables = []string{"metadata", "programs", "subjects", "permissions", "runs", "history", "observations", "intents", "attempts", "admissions", "lifecycle_results", "settlements", "terminal_obligations", "message_acknowledgments", "run_origins", "external_attempts", "external_receipts", "corpus_assets", "adapter_attempts", "adapter_results"}
@@ -110,6 +113,14 @@ func Inspect(ctx context.Context, path string, limits Limits) (snapshot Inspecti
 	}
 	if err = validateAdapters(ctx, tx, limits); err != nil {
 		return snapshot, err
+	}
+	if isReleaseFormat(stored) {
+		if _, err = validateReleases(ctx, tx, limits); err != nil {
+			return snapshot, err
+		}
+		if snapshot.Releases, err = releaseStatuses(ctx, tx); err != nil {
+			return snapshot, err
+		}
 	}
 	snapshot.Tables = map[string][]map[string]any{}
 	for _, table := range tables {

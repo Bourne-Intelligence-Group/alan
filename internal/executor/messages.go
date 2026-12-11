@@ -906,6 +906,13 @@ func validateMessaging(ctx context.Context, q queryer, limits Limits) error {
 		}
 		descriptors[id] = d
 	}
+	released, err := releasedOperations(ctx, q)
+	if err != nil {
+		return err
+	}
+	for _, id := range released {
+		explained[id] = true
+	}
 	for id, o := range observations {
 		switch o.Provenance {
 		case "local-input", "ordinary-message", "runtime-terminal", "runtime-lifecycle", "resource-receipt", "runtime-adapter":

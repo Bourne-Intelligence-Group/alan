@@ -296,6 +296,13 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 		}
 		b.authorityValidated = true
 	}
+	if isReleaseFormat(s.StorageVersion) {
+		// Each release is checked against its gate and its run here; the
+		// causality builder then explains the release observation by its row.
+		if _, err = validateReleases(ctx, tx, limits); err != nil {
+			return nil, err
+		}
+	}
 	// Everything used below came from this transaction. Release the read mark
 	// before constructing the in-memory indexes so a writer can checkpoint.
 	if err = tx.Commit(); err != nil {
@@ -483,6 +490,9 @@ func protocolTables(stored int) []string {
 	if hasAssetScopeFormat(stored) {
 		tables = append(tables, "capability_asset_scopes")
 	}
+	if isReleaseFormat(stored) {
+		tables = append(tables, releaseTables...)
+	}
 	return tables
 }
 
@@ -539,7 +549,7 @@ func checkProtocolTables(ctx context.Context, q queryer, version int) error {
 			return ErrVersion
 		}
 	}
-	for _, group := range [][]string{compositionInspectionTables, {"reconciliation_profile", "receipt_read_ordinals", "receipt_conflicts", "adapter_dispatch_admissions", "capability_asset_scopes"}} {
+	for _, group := range [][]string{compositionInspectionTables, {"reconciliation_profile", "receipt_read_ordinals", "receipt_conflicts", "adapter_dispatch_admissions", "capability_asset_scopes"}, releaseTables} {
 		for _, name := range group {
 			if _, exists := have[name]; exists && !required[name] {
 				return ErrVersion

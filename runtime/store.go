@@ -94,6 +94,40 @@ func (s *Store) ApproveContinuation(ctx context.Context, basis ContinuationBasis
 	return s.owner.ApproveContinuation(ctx, basis, reason)
 }
 
+// UnknownBasis reads the release basis of one gated adapter operation. It does
+// not check that a release would be accepted. Stores created without
+// Provision.UnknownRelease return ErrVersion.
+func (s *Store) UnknownBasis(ctx context.Context, operation string) (ReleaseBasis, error) {
+	if err := s.owned(); err != nil {
+		return ReleaseBasis{}, err
+	}
+	return s.owner.UnknownBasis(ctx, operation)
+}
+
+// UnknownBases lists the release basis of every gated adapter operation that
+// has no retained result and no release.
+func (s *Store) UnknownBases(ctx context.Context) ([]ReleaseBasis, error) {
+	if err := s.owned(); err != nil {
+		return nil, err
+	}
+	return s.owner.UnknownBases(ctx)
+}
+
+// ReleaseUnknown lets a run continue past one adapter call whose outcome is
+// unknown. The program's Await receives valid=false with disposition
+// released_unknown; nothing is resent and no receipt is invented. Only an owner
+// with a later epoch than the one that gated the call can release it, so a
+// crash and reopen must separate the send from the release. After the release,
+// the run refuses a byte-identical call with unresolved_duplicate. reason is
+// retained verbatim. Repeating a committed release with the same basis and
+// reason returns the original release.
+func (s *Store) ReleaseUnknown(ctx context.Context, basis ReleaseBasis, reason string) (UnknownRelease, error) {
+	if err := s.owned(); err != nil {
+		return UnknownRelease{}, err
+	}
+	return s.owner.ReleaseUnknown(ctx, basis, reason)
+}
+
 // AwaitDispatchQuiescence waits for covered local dispatches and their
 // accounting after revocation. Previously transmitted effects can remain unknown.
 func (s *Store) AwaitDispatchQuiescence(ctx context.Context, target DispatchAuthority) error {

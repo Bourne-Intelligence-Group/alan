@@ -439,8 +439,22 @@ func (c *causalCut) readAdmissions() error {
 			return corrupt("unexplained lifecycle settlement")
 		}
 	}
+	for _, row := range c.tables["unknown_releases"] {
+		// An operator release has no transport admission. Its observation is
+		// explained by its release row, which validateReleases has checked.
+		id, _ := row["observation_id"].(string)
+		operation, _ := row["intent_id"].(string)
+		o := c.observations[id]
+		if o == nil || o.Kind != "adapter" || o.Operation != operation || id != releaseObservationID(operation) || len(o.Admissions) != 0 {
+			return corrupt("release observation %s", id)
+		}
+		o.Origin, o.SourceOperationID = "release", operation
+	}
 	for _, o := range c.observations {
 		slices.Sort(o.Admissions)
+		if o.Origin == "release" {
+			continue
+		}
 		switch o.Provenance {
 		case "local-input", "ordinary-message", "runtime-terminal", "runtime-lifecycle", "resource-receipt", "runtime-adapter":
 			if len(o.Admissions) == 0 {

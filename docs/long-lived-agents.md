@@ -72,5 +72,5 @@ A run that hits `MaxSteps` or `MaxDispatch` stops with its state committed, and 
 
 - One trusted writer owns a store at a time, on one host. While one process runs, a second `run` fails with `store already active`. `status` and `replay` still work.
 - A program cannot create new agents at run time, except by invoking templates declared when the store was created.
-- An outcome that may have happened and was not retained stays unknown. ALAN does not resend it, and a loop waiting on it does not continue. [Dispatch and uncertainty](dispatch-admissions.md)
+- An outcome that may have happened and was not retained stays unknown. ALAN does not resend it, and a loop waiting on it does not continue on its own. In a store created with `Provision.UnknownRelease`, a later owner can release the wait, and the program then sees `released_unknown`. [Dispatch and uncertainty](dispatch-admissions.md) · [Releasing an unknown call](tool-loop.md#releasing-an-unknown-call)
 - The v0.1.0 limits on out-of-band edits to a store still apply. [Release notes](releases/v0.1.0.md)
