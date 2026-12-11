@@ -64,6 +64,11 @@ type Provision struct {
 	Subjects    []Subject
 	Runs        []InitialRun
 	Permissions []Permission
+	// UnknownRelease creates a release store (formats 47 and 49): the ordinary
+	// line plus operator release of a settled unknown adapter await with
+	// Store.ReleaseUnknown. It cannot be combined with Composition or
+	// Reconciliation, which return ErrVersion.
+	UnknownRelease bool `json:",omitempty"`
 }
 
 // Subject is a retained agent identity. Generation, Owner and Revision identify
@@ -178,6 +183,21 @@ type ReplayReport = executor.ReplayReport
 // source of any settlement and observation.
 type ReceiptEvidence = executor.ReceiptEvidence
 
+// ReleaseBasis identifies one gated adapter operation whose outcome is unknown:
+// its run, operation, prepared request digest and the epoch of the owner that
+// gated it. Read it with Store.UnknownBasis or Store.UnknownBases and submit it
+// unchanged to Store.ReleaseUnknown, which rechecks every field.
+type ReleaseBasis = executor.ReleaseBasis
+
+// UnknownRelease is a retained operator release of one unknown adapter await.
+// The program's Await receives a result with valid=false and disposition
+// released_unknown. The release says nothing about whether the call happened.
+type UnknownRelease = executor.UnknownRelease
+
+// ReleaseStatus reports one retained release in Inspection.Releases, including
+// whether a result arrived after it.
+type ReleaseStatus = executor.ReleaseStatus
+
 // Value is a typed scalar or bounded record list; it is schema.Value. Use the
 // schema package to build values and Equal to compare them.
 type Value = schema.Value
@@ -236,6 +256,11 @@ var ErrDispatchMode = executor.ErrDispatchMode
 
 // ErrDispatchAuthorityOpen means a dispatch drain was requested for authority that remains open.
 var ErrDispatchAuthorityOpen = executor.ErrDispatchAuthorityOpen
+
+// ErrReleaseRefused means a release's preconditions do not hold. The message
+// names the reason, such as gate_owner_current or not_awaiting. A basis that no
+// longer matches retained evidence is ErrStale instead.
+var ErrReleaseRefused = executor.ErrReleaseRefused
 
 // DefaultLimits allows one MiB each for encoded program, data, observation, and output.
 func DefaultLimits() Limits { return Limits(executor.DefaultLimits()) }

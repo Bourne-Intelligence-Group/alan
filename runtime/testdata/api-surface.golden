@@ -63,6 +63,8 @@ runtime.ReceiptGrant = executor.ReceiptGrant
 runtime.ReceiveWait = executor.ReceiveWait
 runtime.ReconciliationProfile = executor.ReconciliationProfile
 runtime.ReductionRef = executor.ReductionRef
+runtime.ReleaseBasis = executor.ReleaseBasis
+runtime.ReleaseStatus = executor.ReleaseStatus
 runtime.ReplayReport = executor.ReplayReport
 runtime.ResourceLimits = executor.compositionLimits
 runtime.ResourceRoot = executor.compositionRoot
@@ -78,6 +80,7 @@ runtime.Store = runtime.Store
 runtime.Subject = executor.Subject
 runtime.TargetState = executor.TargetState
 runtime.TerminalDestination = executor.TerminalDestination
+runtime.UnknownRelease = executor.UnknownRelease
 runtime.Value = schema.Value
 
 effects.Adapter: interface
@@ -398,6 +401,7 @@ executor.Inspection: struct
 	field Tables map[string][]map[string]interface {}
 	field Roots []executor.RootCompletion
 	field ReceiptEvidence []executor.ReceiptEvidence `json:",omitempty"`
+	field Releases []executor.ReleaseStatus `json:",omitempty"`
 
 executor.InspectionFeatures: struct
 	field RequestAuthority bool `json:",omitempty"`
@@ -548,6 +552,17 @@ executor.ReductionRef: struct
 	field Run executor.RunID
 	field Sequence int64
 
+executor.ReleaseBasis: struct
+	field Run executor.RunID
+	field Operation string
+	field PreparedDigest string
+	field GateEpoch int64
+
+executor.ReleaseStatus: struct
+	field Release executor.UnknownRelease
+	field Consumed bool
+	field LateResult bool
+
 executor.ReplayReport: struct
 	field Namespace string
 	field SQLiteVersion string
@@ -611,6 +626,13 @@ executor.TargetState: struct
 executor.TerminalDestination: struct
 	field Target string
 	field Obligation string
+
+executor.UnknownRelease: struct
+	field Basis executor.ReleaseBasis
+	field Epoch int64
+	field RunSequence int64
+	field Reason string
+	field ObservationID string
 
 executor.compositionAdmission: struct
 	field Invocation executor.compositionInvocation
@@ -826,6 +848,7 @@ runtime.Provision: struct
 	field Subjects []executor.Subject
 	field Runs []executor.InitialRun
 	field Permissions []executor.Permission
+	field UnknownRelease bool `json:",omitempty"`
 
 runtime.RunOptions: struct
 	field Adapters map[string]effects.Adapter
@@ -870,12 +893,15 @@ runtime.Store: struct
 	method (*) Namespace func() (string)
 	method (*) PrepareInvocation func(context.Context, string) (executor.InvocationPreparation, error)
 	method (*) PrepareRoot func(context.Context, string) (executor.InvocationPreparation, error)
+	method (*) ReleaseUnknown func(context.Context, executor.ReleaseBasis, string) (executor.UnknownRelease, error)
 	method (*) Run func(context.Context, runtime.RunOptions) (runtime.RunReport, error)
 	method (*) RunProgress func(context.Context, runtime.RunOptions) (runtime.RunProgress, error)
 	method (*) SettleInvocation func(context.Context, string) (executor.AdmissionResult, error)
 	method (*) SettleLifecycle func(context.Context, string, string) (executor.AdmissionResult, error)
 	method (*) SettleRoot func(context.Context, string) (executor.InvocationPreparation, error)
 	method (*) Snapshot func(context.Context, executor.RunID) (executor.RunState, error)
+	method (*) UnknownBases func(context.Context) ([]executor.ReleaseBasis, error)
+	method (*) UnknownBasis func(context.Context, string) (executor.ReleaseBasis, error)
 
 schema.Field: struct
 	field Kind string

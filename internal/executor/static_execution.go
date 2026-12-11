@@ -153,7 +153,7 @@ func (x *staticExecution) dirtyRoot(id string) { x.dirtyRoots[id] = true }
 // Initialization is opportunistic after activation. Errors here only select the
 // original path; Create/Open have already established their public result.
 func (s *Store) initializeExecution(ctx context.Context) {
-	if s.composition == nil || !s.invocationEnabled() || s.reconciliation {
+	if s.composition == nil || !s.invocationEnabled() || s.reconciliation || s.release {
 		return
 	}
 	c, err := s.composition.descriptor()

@@ -47,20 +47,23 @@ request and at most one tool request.
 
 ## Limits
 
-- **An unknown tool outcome stops the loop.** If a tool's result is missing after
-  dispatch, the run stays open at that tool's result. A new owner neither resends
-  it nor asks the model again, and the program cannot tell the model about it.
-  The existing [continuation slot](continuations.md) admits only a one-effect
-  successor, so it cannot continue a tool loop. Continuing past an unknown tool
-  outcome is open research. The same holds for the model call itself: a model
-  request that may have been sent and has no result stays unresolved and stops
-  the loop.
+- **An unknown tool outcome stops the loop until an operator releases it.** If
+  a tool's result is missing after dispatch, the run stays open at that tool's
+  result. A new owner neither resends it nor asks the model again. In a store
+  created with `Provision.UnknownRelease`, an operator can release the wait (see
+  [Releasing an unknown call](#releasing-an-unknown-call)). Otherwise the run
+  stays open. The same holds for the model call itself: a model request that
+  may have been sent and has no result stays unresolved until it is released.
 - **A refused connection is known, not unknown.** Since v0.2.0 the Claude and
   OpenAI adapters report `connect_failed` when the dial to the endpoint (or to
   the proxy) never connected, because then no request byte left the host. The
   loop fails that turn with a retained result instead of stranding, and the
   application can start a new run. A TLS failure, a failed proxy `CONNECT`, a
   reset after connecting or any timeout after connecting stays unknown.
+- **The release fence is exact.** After a release, the run refuses a call that
+  repeats the released one byte for byte. A rephrased call with the same effect
+  is sent. The fence is not business-level deduplication, and an adapter whose
+  endpoint cannot tolerate a second similar call needs its own idempotency key.
 - The model is untrusted and the adapters are trusted deployment code. A tool
   adapter that ignores its declared input is outside these guarantees.
 - Tool arguments and results are scalar. The transcript is bounded by `2 × Turns`
@@ -68,3 +71,42 @@ request and at most one tool request.
 - Tests stop the owner between commits at every step boundary of a three-turn
   run and resume it in a new owner. Process kills during dispatch are covered by
   the runtime's general crash tests, not by tool-loop-specific ones.
+
+## Releasing an unknown call
+
+A store created with `Provision.UnknownRelease` (format 47, or 49 with assets)
+lets an operator continue a run past one adapter call whose outcome is
+unknown. The call is never resent, and no result is invented: the Await
+receives `valid=false` with the disposition `released_unknown`, and the tool
+loop appends that text, so the model sees on its next turn that the call's
+outcome is unknown.
+
+```go
+owner, err := runtime.Open(ctx, path, runtime.DefaultLimits())
+// ...
+bases, err := owner.UnknownBases(ctx) // gated calls with no result
+// Decide, outside ALAN, that the run may go on without knowing the outcome.
+release, err := owner.ReleaseUnknown(ctx, bases[0], "search timed out; the query has no side effects")
+```
+
+- **Only a later owner can release.** The owner that gated the call may still
+  be sending it, even after its transport ended. `ReleaseUnknown` returns
+  `ErrReleaseRefused` with `gate_owner_current` until the store has been closed
+  and opened again. The epoch that counts is the one of the owner that gated
+  the call, not the one that authorized it.
+- **The basis is rechecked.** If a result arrived after `UnknownBases` read the
+  basis, the release returns `ErrStale` and the run consumes the real result.
+  The run must be waiting at that call's Await (`not_awaiting` otherwise), and
+  its subject must still be current and open.
+- **A late result is kept, not used.** A result recorded after the release is
+  retained and marked late in `Inspection.Releases`, and the run never consumes
+  it.
+- **The fence.** Later in the same run, a call identical to the released one
+  (same capability, obligation and arguments) is refused before any send with
+  the disposition `unresolved_duplicate`, which the model also sees.
+- Replay and Inspect check every release against its gate. Repeating a
+  committed release with the same basis and reason returns the original
+  release.
+
+The contract is research's [Phase 4E](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase4e/00-contract.md).
+The port is described in [docs/research-ports/unknown-release.md](research-ports/unknown-release.md).

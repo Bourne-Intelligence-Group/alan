@@ -28,7 +28,7 @@ func hasDispatchAdmissionSchema(version int) bool {
 }
 
 func hasReceiptConflictSchema(version int) bool {
-	if f, ok := drainFormats[version]; ok {
+	if f, ok := tableFormat(version); ok {
 		return f.Conflict
 	}
 	version = unscopedFormat(version)
@@ -43,7 +43,7 @@ func hasReceiptConflictSchema(version int) bool {
 }
 
 func protocolSchemaNumber(version int) int {
-	if f, ok := drainFormats[version]; ok {
+	if f, ok := tableFormat(version); ok {
 		return f.Base
 	}
 	version = unscopedFormat(version)
@@ -74,7 +74,7 @@ func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
 	if hasReceiptConflictSchema(version) {
 		return nil
 	}
-	if unscopedFormat(version) != SchemaVersion && !isCompositionSchema(protocolSchemaNumber(version)) {
+	if protocolSchemaNumber(version) != SchemaVersion && !isCompositionSchema(protocolSchemaNumber(version)) {
 		return ErrVersion
 	}
 	if _, err = tx.ExecContext(ctx, `CREATE TABLE receipt_conflicts(
@@ -86,14 +86,15 @@ func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	offset := version - unscopedFormat(version)
-	if f, drain := drainFormats[version]; drain {
+	if f, table := tableFormat(version); table {
 		version, offset = f.Promoted, 0
 	} else {
 		version = unscopedFormat(version)
 	}
 	switch version {
 	case compositionDrainConflictSchema, reconciliationDrainConflictSchema, scopedCompositionDrainConflictSchema, scopedReconciliationDrainConflictSchema,
-		dispatchDrainConflictSchema, continuationDrainConflictSchema, scopedDispatchDrainConflictSchema, scopedContinuationDrainConflictSchema:
+		dispatchDrainConflictSchema, continuationDrainConflictSchema, scopedDispatchDrainConflictSchema, scopedContinuationDrainConflictSchema,
+		releaseConflictSchema, scopedReleaseConflictSchema:
 	case requestAuthorityBindingSchema:
 		version = requestAuthorityBindingConflictSchema
 	case requestAuthoritySchema:

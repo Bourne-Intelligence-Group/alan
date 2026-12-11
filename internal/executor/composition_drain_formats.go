@@ -123,7 +123,7 @@ func defaultCompositionVersion(c compositionProvision) string {
 // featureLine is the unscoped v1 number whose features a store has: a drain
 // number maps through its table row, any other number by removing scopes.
 func featureLine(v int) int {
-	if f, ok := drainFormats[v]; ok {
+	if f, ok := tableFormat(v); ok {
 		return f.Line
 	}
 	return unscopedFormat(v)

@@ -392,7 +392,15 @@ func (s *Store) selectReadyBaselineLocked(ctx context.Context, last *RunID) (*re
 		return nil, err
 	}
 	observationIDs := make([]string, 0, len(observations))
-	for id := range observations {
+	released, err := releasedOperations(ctx, s.conn)
+	if err != nil {
+		return nil, err
+	}
+	for id, observation := range observations {
+		// A released operation's Await accepts only the release (R5).
+		if supersededByRelease(released, observation.Observation) {
+			continue
+		}
 		observationIDs = append(observationIDs, id)
 	}
 	sort.Strings(observationIDs)
