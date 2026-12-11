@@ -52,6 +52,11 @@ func TestCLIInitRunInputInspectReplay(t *testing.T) {
 	if !report.Quiescent || len(report.OpenRuns) != 1 || report.Steps != 0 {
 		t.Fatalf("waiting mislabeled %+v", report)
 	}
+	// A run waiting for local input is open but not blocked: input may come.
+	var blocked executor.BlockedReport
+	if err := json.Unmarshal(execute("blocked", "--db", db), &blocked); err != nil || len(blocked.Blocked) != 0 {
+		t.Fatalf("blocked %+v %v", blocked, err)
+	}
 	writeJSON(t, request, executor.Input{TransportID: "input1", LogicalID: "logical1", Target: "worker", Obligation: "work", Payload: map[string]executor.Value{"value": executor.Int(73)}})
 	execute("input", "--db", db, "--request", request)
 	result := execute("run", "--db", db)

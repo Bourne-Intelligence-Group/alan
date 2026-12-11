@@ -175,6 +175,9 @@ func validateProgram(p Program) error {
 				if field == "" || dst == "" || seen[dst] {
 					return fmt.Errorf("instruction %d: ambiguous or empty receive binding", i)
 				}
+				if field == SourceGenerationBinding && (p.Semantics != GenerationSemanticVersion || in.Match.Kind != "message") {
+					return ErrVersion
+				}
 				seen[dst] = true
 			}
 		case "emit":
@@ -398,9 +401,14 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 		if err != nil {
 			return Reduction{}, err
 		}
-		gen, err := intOperand(m.Generation, s.Data)
-		if err != nil {
-			return Reduction{}, err
+		// Under alan/1j/v1 a message receive with no generation operand
+		// matches any generation of its source (A1).
+		anyGeneration := anyGenerationMatch(p, *m)
+		var gen int64
+		if !anyGeneration {
+			if gen, err = intOperand(m.Generation, s.Data); err != nil {
+				return Reduction{}, err
+			}
 		}
 		ob, err := stringOperand(m.Obligation, s.Data)
 		if err != nil {
@@ -410,7 +418,7 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 		if err != nil {
 			return Reduction{}, err
 		}
-		if o.Kind != m.Kind || o.Provenance != m.Provenance || o.Source != source || o.SourceGeneration != gen || o.Obligation != ob || o.Operation != op {
+		if o.Kind != m.Kind || o.Provenance != m.Provenance || o.Source != source || !anyGeneration && o.SourceGeneration != gen || o.Obligation != ob || o.Operation != op {
 			return Reduction{}, ErrIneligible
 		}
 		if p.Author != nil {
@@ -437,6 +445,11 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 			}
 		}
 		for field, dst := range in.Bind {
+			if field == SourceGenerationBinding {
+				// validateProgram admits this key only for alan/1j/v1 messages.
+				next.Data[dst] = Int(o.SourceGeneration)
+				continue
+			}
 			if in.Match.Kind == "invocation" && strings.HasPrefix(field, "response.") && !o.Payload["response_present"].Flag {
 				delete(next.Data, dst)
 				continue
@@ -599,4 +612,12 @@ func rawStringsFit(remaining int, values ...string) bool {
 		remaining -= len(value)
 	}
 	return true
+}
+
+func generationOmitted(o Operand) bool { return o.Literal == nil && o.Ref == "" && o.Offset == nil }
+
+// anyGenerationMatch reports an alan/1j/v1 message receive that omits its
+// generation and so matches every generation of its source (A1).
+func anyGenerationMatch(p Program, m Match) bool {
+	return p.Semantics == GenerationSemanticVersion && m.Kind == "message" && generationOmitted(m.Generation)
 }

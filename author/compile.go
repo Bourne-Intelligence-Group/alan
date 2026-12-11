@@ -19,6 +19,7 @@ type compiler struct {
 	await    map[int]string
 	visits   int
 	fields   map[string]schema.Field
+	follow   bool // FollowGenerations: peer receives match any generation
 
 	// loopEmptiness records snapshots whose length was statically known.
 	loopEmptiness map[int]bool
@@ -104,6 +105,11 @@ func Compile(d Definition) (Artifact, error) {
 		}
 		c.program.Semantics = executor.SupervisionSemanticVersion
 		m.Compiler = executor.SupervisionCompilerVersion
+	}
+	if d.FollowGenerations {
+		c.follow = true
+		c.program.Semantics = executor.GenerationSemanticVersion
+		m.Compiler = executor.GenerationCompilerVersion
 	}
 	if len(d.Collections) > 0 {
 		m.Collections = map[string]schema.Field{}
@@ -316,8 +322,8 @@ func (c *compiler) step(s Step, name string) error {
 			}
 			generation := executor.Lit(executor.Int(1))
 			if s.generation {
-				if !c.supervises(p.Peer) {
-					return fmt.Errorf("%s: SendTo needs a supervised peer, not %q", name, p.Peer)
+				if !c.supervises(p.Peer) && !c.follow {
+					return fmt.Errorf("%s: SendTo needs a supervised peer or FollowGenerations, not %q", name, p.Peer)
 				}
 				generation = s.a.operand
 			}
@@ -332,7 +338,15 @@ func (c *compiler) step(s Step, name string) error {
 				kind, provenance = "input", "local-input"
 			}
 			in.Op = "receive"
-			in.Match = &executor.Match{Kind: kind, Provenance: provenance, Source: executor.Lit(executor.Text(p.Peer)), Generation: executor.Lit(executor.Int(1)), Obligation: executor.Lit(executor.Text(p.Obligation)), Operation: executor.Lit(executor.Text(""))}
+			generation := executor.Lit(executor.Int(1))
+			if c.follow && !p.Local {
+				// A1: an omitted generation matches any generation of the peer.
+				generation = executor.Operand{}
+			}
+			if _, ok := s.bindings[SourceGeneration]; ok && (!c.follow || p.Local) {
+				return fmt.Errorf("%s: binding %s needs FollowGenerations and a peer port", name, SourceGeneration)
+			}
+			in.Match = &executor.Match{Kind: kind, Provenance: provenance, Source: executor.Lit(executor.Text(p.Peer)), Generation: generation, Obligation: executor.Lit(executor.Text(p.Obligation)), Operation: executor.Lit(executor.Text(""))}
 			in.Bind = maps.Clone(s.bindings)
 			c.records[pc] = p.Receive.Record
 			c.program.Author.Receives[pc] = p.Receive
@@ -852,7 +866,9 @@ func (c *compiler) validate() error {
 				}
 			}
 		case "receive":
-			if err := checkGeneration(in.Match.Generation); err != nil {
+			if c.follow && in.Match.Kind == "message" && in.Match.Generation == (executor.Operand{}) {
+				// Any generation: nothing to read.
+			} else if err := checkGeneration(in.Match.Generation); err != nil {
 				return err
 			}
 			if effect := c.await[pc]; effect != "" {
@@ -868,6 +884,9 @@ func (c *compiler) validate() error {
 			for _, field := range keys(in.Bind) {
 				name := in.Bind[field]
 				f, ok := c.records[pc][field]
+				if field == SourceGeneration && in.Match.Kind == "message" && c.follow {
+					f, ok = schema.Field{Kind: "int"}, true
+				}
 				if !ok {
 					return c.err(pc, "unknown binding field %q", field)
 				}

@@ -22,6 +22,27 @@ const CollectionCompilerVersion = "alan/author/v2"
 const SupervisionSemanticVersion = "alan/1h/v1"
 const SupervisionCompilerVersion = "alan/author/v3"
 
+// GenerationSemanticVersion is SupervisionSemanticVersion plus
+// generation-following ports (Phase 4G, decisions A1 and A2): a message
+// receive with no generation operand admits and matches any generation of
+// its declared peer and can bind that generation, and a send may name its
+// target generation by a value, so a reply goes to the request's source
+// generation. Supervision declarations are optional under it. It is a
+// registry entry: never change what it accepts.
+const GenerationSemanticVersion = "alan/1j/v1"
+const GenerationCompilerVersion = "alan/author/v5"
+
+// SourceGenerationBinding is the receive binding key for the matched
+// message's source generation under GenerationSemanticVersion. It is not an
+// identifier, so it cannot collide with a payload field.
+const SourceGenerationBinding = "@generation"
+
+// supervisionProfile reports whether a semantics string includes the
+// declared supervision rules of SupervisionSemanticVersion.
+func supervisionProfile(s string) bool {
+	return s == SupervisionSemanticVersion || s == GenerationSemanticVersion
+}
+
 // SupervisionDeclaration names one worker that a program supervises: the
 // worker's subject, the obligation its terminal outcome is delivered on and
 // the lifecycle operations the program may request for it.
@@ -33,7 +54,7 @@ type SupervisionDeclaration struct {
 // collectionProfile reports whether a semantics string includes the
 // forward-only collection rules of CollectionSemanticVersion.
 func collectionProfile(s string) bool {
-	return s == CollectionSemanticVersion || s == SupervisionSemanticVersion
+	return s == CollectionSemanticVersion || s == SupervisionSemanticVersion || s == GenerationSemanticVersion
 }
 
 var supervisionOperations = map[string]bool{"Retry": true, "CancelRun": true, "RetireSubject": true}
@@ -69,7 +90,7 @@ type PortDeclaration struct {
 }
 
 func supportedSemantics(s string) bool {
-	return s == SemanticVersion || s == AuthorSemanticVersion || s == CollectionSemanticVersion || s == SupervisionSemanticVersion
+	return s == SemanticVersion || s == AuthorSemanticVersion || s == CollectionSemanticVersion || s == SupervisionSemanticVersion || s == GenerationSemanticVersion
 }
 func validateMetadata(p Program) error {
 	if p.Semantics == SemanticVersion {
@@ -80,10 +101,11 @@ func validateMetadata(p Program) error {
 	}
 	m := p.Author
 	if m == nil || p.Semantics == AuthorSemanticVersion && m.Compiler != AuthorCompilerVersion || p.Semantics == CollectionSemanticVersion && m.Compiler != CollectionCompilerVersion ||
-		p.Semantics == SupervisionSemanticVersion && m.Compiler != SupervisionCompilerVersion {
+		p.Semantics == SupervisionSemanticVersion && m.Compiler != SupervisionCompilerVersion ||
+		p.Semantics == GenerationSemanticVersion && m.Compiler != GenerationCompilerVersion {
 		return ErrVersion
 	}
-	if (p.Semantics == SupervisionSemanticVersion) != (len(m.Supervises) > 0) {
+	if p.Semantics == SupervisionSemanticVersion && len(m.Supervises) == 0 || len(m.Supervises) > 0 && !supervisionProfile(p.Semantics) {
 		return ErrVersion
 	}
 	if err := validateSupervision(p); err != nil {
@@ -259,7 +281,10 @@ func validateAuthorIntent(p Program, intent Intent) error {
 		}
 	case "message":
 		var matched *PortDeclaration
-		laterGeneration := intent.Generation != 1 && p.Semantics == SupervisionSemanticVersion && supervises(p, intent.Target)
+		// A supervisor may address a later generation of its worker, and a
+		// generation-following program any later generation of a declared
+		// peer, such as a request's source generation (A2).
+		laterGeneration := intent.Generation > 1 && (supervisionProfile(p.Semantics) && supervises(p, intent.Target) || p.Semantics == GenerationSemanticVersion)
 		for _, port := range p.Author.Ports {
 			if port.SendUsed && !port.Local && port.Peer == intent.Target && port.Obligation == intent.Obligation && (intent.Generation == 1 || laterGeneration) {
 				if matched != nil && matched.Send.ID != port.Send.ID {
@@ -291,7 +316,11 @@ func authorAdmissionValid(p Program, d AdmissionDescriptor) bool {
 	if p.Author == nil || d.Kind != "input" && d.Kind != "message" {
 		return true
 	}
-	if d.Operation != "" || d.Source.Generation != 1 {
+	// A1: a generation-following program admits a message from any
+	// generation of its declared peer. Only an open run can send, so this is
+	// the peer's current generation at admission.
+	follow := p.Semantics == GenerationSemanticVersion && d.Kind == "message"
+	if d.Operation != "" || d.Source.Generation != 1 && !(follow && d.Source.Generation > 1) {
 		return false
 	}
 	for _, port := range p.Author.Ports {
@@ -325,7 +354,7 @@ func metadataHasCollections(m *ProgramMetadata) bool {
 }
 
 func supervisionFor(p Program, worker, obligation string) (SupervisionDeclaration, bool) {
-	if p.Semantics != SupervisionSemanticVersion || p.Author == nil {
+	if !supervisionProfile(p.Semantics) || p.Author == nil {
 		return SupervisionDeclaration{}, false
 	}
 	for _, d := range p.Author.Supervises {
@@ -402,7 +431,7 @@ func validateSupervision(p Program) error {
 			if !ok || !lit || !slices.Contains(d.Operations, op) {
 				return fmt.Errorf("instruction %d: undeclared lifecycle request", pc)
 			}
-		case in.Op == "emit" && in.Effect != nil && in.Effect.Kind == "message" && !reflect.DeepEqual(in.Effect.Generation, Lit(Int(1))):
+		case in.Op == "emit" && in.Effect != nil && in.Effect.Kind == "message" && !reflect.DeepEqual(in.Effect.Generation, Lit(Int(1))) && p.Semantics != GenerationSemanticVersion:
 			worker, ok := literal(in.Effect.Target)
 			if !ok || !supervises(p, worker) {
 				return fmt.Errorf("instruction %d: later-generation send to an undeclared worker", pc)
