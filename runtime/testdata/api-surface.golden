@@ -10,6 +10,9 @@ runtime.AuthorityDecision = executor.AuthorityDecision
 runtime.AuthorityRoot = executor.AuthorityRoot
 runtime.AuthorityUse = executor.AuthorityUse
 runtime.Authorization = executor.Authorization
+runtime.BlockedReport = executor.BlockedReport
+runtime.BlockedRun = executor.BlockedRun
+runtime.ChainLink = executor.ChainLink
 runtime.CompositionProvision = executor.compositionProvision
 runtime.ContinuationApproval = executor.ContinuationApproval
 runtime.ContinuationBasis = executor.ContinuationBasis
@@ -213,6 +216,22 @@ executor.Authorization: struct
 	field Reason string
 	field Source executor.Authority
 	field ClosureOperation string
+
+executor.BlockedReport: struct
+	field Blocked []executor.BlockedRun
+
+executor.BlockedRun: struct
+	field Run executor.RunID
+	field PC int
+	field Wait string
+	field Source string
+	field Obligation string
+	field Chain []executor.ChainLink
+
+executor.ChainLink: struct
+	field Run executor.RunID
+	field Status string
+	field Blocked bool
 
 executor.ConnectionSettings: struct
 	field JournalMode string

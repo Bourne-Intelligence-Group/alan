@@ -307,6 +307,27 @@ func Replay(ctx context.Context, path string, l Limits) (ReplayReport, error) {
 	return executor.Replay(ctx, path, executor.Limits(l))
 }
 
+// BlockedRuns reports the open runs that cannot progress without operator or
+// host input, each with the chain of runs it waits on (Phase 4G). It is
+// read-only and sound: a reported run has no path on which it steps, so the
+// report is a diagnosis, not a remedy. It is complete for straight-line
+// programs only: a run whose loop could still serve it is not reported.
+// Composition stores return ErrVersion.
+func BlockedRuns(ctx context.Context, path string, l Limits) (BlockedReport, error) {
+	return executor.BlockedRuns(ctx, path, executor.Limits(l))
+}
+
+// BlockedReport lists the blocked runs at one consistent snapshot.
+type BlockedReport = executor.BlockedReport
+
+// BlockedRun is one blocked run: the receive it waits at and the chain of
+// runs it waits on.
+type BlockedRun = executor.BlockedRun
+
+// ChainLink is one run in a BlockedRun's chain, with its status and whether
+// it is itself blocked.
+type ChainLink = executor.ChainLink
+
 // CompositionProvision configures the bounded composition protocol. A nil pointer
 // in Provision selects the ordinary store profile. For a composition, supply
 // its resource root, member bindings and limits as required by that deployment.

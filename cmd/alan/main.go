@@ -33,11 +33,11 @@ func main() {
 }
 func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 	if len(args) == 0 {
-		return usageError{"usage: alan <init|run|input|inspect|replay> --db path"}
+		return usageError{"usage: alan <init|run|input|inspect|blocked|replay> --db path"}
 	}
 	command := args[0]
 	switch command {
-	case "init", "run", "input", "inspect", "replay":
+	case "init", "run", "input", "inspect", "blocked", "replay":
 	default:
 		return usageError{"unknown command: " + command}
 	}
@@ -90,6 +90,14 @@ func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 			return e
 		}
 		return encode(snapshot)
+	case "blocked":
+		// Read-only: open runs that cannot progress without operator or host
+		// input, with the chain of runs each one waits on.
+		report, e := executor.BlockedRuns(ctx, *db, limits)
+		if e != nil {
+			return e
+		}
+		return encode(report)
 	case "replay":
 		report, e := executor.Replay(ctx, *db, limits)
 		if e != nil {

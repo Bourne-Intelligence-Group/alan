@@ -122,7 +122,7 @@ An ALAN agent is a store and a series of bounded runs, not a process that stays 
 
 ## Supervise a worker
 
-A supervisor is an ordinary program that waits for a worker's terminal outcome and may retry, cancel or retire it, within grants derived from its declaration. A process restart is not a retry, so it never spends the retry budget. [Supervising a worker with `author`](docs/supervision.md)
+A supervisor is an ordinary program that waits for a worker's terminal outcome and may retry, cancel or retire it, within grants derived from its declaration. A process restart is not a retry, so it never spends the retry budget. A supervisor that is itself retried can still reach workers that set `FollowGenerations`, and `runtime.BlockedRuns` lists runs stuck waiting on each other. [Supervising a worker with `author`](docs/supervision.md)
 
 ## Run a document investigation
 

@@ -278,10 +278,11 @@ func TestTwoPeersExchangeMessages(t *testing.T) {
 	}
 }
 
-// The serial-wait limit: two peers that each ask and then wait for the reply,
-// without serving the other's question while they wait, both stay open. The
-// runtime reports them open; it does not detect the cycle.
-func TestReciprocalSerialWaitStaysOpen(t *testing.T) {
+// The reciprocal serial wait: two peers that each ask and then wait for the
+// reply, without serving the other's question while they wait, both stay
+// open. The runtime does not break the cycle (Phase 4G decision B4), but
+// BlockedRuns reports both runs and the chain each waits on (B1).
+func TestReciprocalSerialWaitIsReported(t *testing.T) {
 	both := []author.Step{
 		author.Send("ask", map[string]author.Expr{"text": author.String("you first")}),
 		author.Receive("reply", map[string]string{"text": "answer"}),
@@ -289,9 +290,31 @@ func TestReciprocalSerialWaitStaysOpen(t *testing.T) {
 		author.Send("reply", map[string]author.Expr{"text": author.String("after you")}),
 		author.Success(),
 	}
-	runs := exchangeRuns(t, exchangeStore(t, both, both))
+	path := exchangeStore(t, both, both)
+	runs := exchangeRuns(t, path)
 	if runs["a"].Status != "open" || runs["b"].Status != "open" {
 		t.Fatalf("runs %+v", runs)
+	}
+	report, err := runtime.BlockedRuns(t.Context(), path, runtime.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Blocked) != 2 {
+		t.Fatalf("blocked %+v", report.Blocked)
+	}
+	for _, b := range report.Blocked {
+		peer := map[string]string{"a": "b", "b": "a"}[b.Run.Subject]
+		if b.Wait != "message" || b.Source != peer || b.Obligation != "answer" || len(b.Chain) != 1 || b.Chain[0].Run.Subject != peer || !b.Chain[0].Blocked {
+			t.Fatalf("blocked run %+v", b)
+		}
+	}
+	// A served exchange reports nothing.
+	served := exchangeStore(t,
+		[]author.Step{author.Send("ask", map[string]author.Expr{"text": author.String("q")}), author.Receive("reply", map[string]string{"text": "answer"}), author.Success()},
+		[]author.Step{author.Receive("ask", map[string]string{"text": "question"}), author.Send("reply", map[string]author.Expr{"text": author.String("a")}), author.Success()})
+	exchangeRuns(t, served)
+	if report, err = runtime.BlockedRuns(t.Context(), served, runtime.DefaultLimits()); err != nil || len(report.Blocked) != 0 {
+		t.Fatalf("served exchange %+v %v", report, err)
 	}
 }
 

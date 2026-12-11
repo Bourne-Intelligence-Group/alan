@@ -17,6 +17,15 @@ const CollectionCompilerVersion = executor.CollectionCompilerVersion
 // that declare Supervises. Definitions without it compile as before.
 const SupervisionSemanticVersion = executor.SupervisionSemanticVersion
 const SupervisionCompilerVersion = executor.SupervisionCompilerVersion
+
+// GenerationSemanticVersion and GenerationCompilerVersion identify programs
+// compiled with FollowGenerations.
+const GenerationSemanticVersion = executor.GenerationSemanticVersion
+const GenerationCompilerVersion = executor.GenerationCompilerVersion
+
+// SourceGeneration is the Receive binding key that binds the generation of
+// the peer that sent the matched message. It needs FollowGenerations.
+const SourceGeneration = executor.SourceGenerationBinding
 const MaxInstructions = 10000
 const MaxNesting = 64
 
@@ -32,7 +41,15 @@ type Definition struct {
 	// Supervises names the workers this program supervises. A definition
 	// with any entry compiles to SupervisionSemanticVersion.
 	Supervises map[string]Supervision
-	Steps      []Step
+	// FollowGenerations makes every peer Receive admit and match a message
+	// from any generation of its declared peer, so a peer that was retried
+	// can still reach this program. Bind SourceGeneration to learn which
+	// generation sent the request and reply to it with SendTo. A reply to a
+	// generation that has since been replaced is refused, never redirected.
+	// A definition with it compiles to GenerationSemanticVersion, which also
+	// accepts Supervises.
+	FollowGenerations bool
+	Steps             []Step
 }
 
 // Supervision declares one worker of the same application. The supervisor
@@ -117,8 +134,9 @@ func Send(port string, values map[string]Expr) Step {
 }
 
 // SendTo sends on port to the given generation of its peer, which must be a
-// supervised worker. Use it to reach a worker's later generation after an
-// accepted Retry.
+// supervised worker unless the definition sets FollowGenerations. Use it to
+// reach a worker's later generation after an accepted Retry, or to reply to
+// the generation bound from SourceGeneration.
 func SendTo(port string, generation Expr, values map[string]Expr) Step {
 	return Step{kind: "send", declaration: port, values: values, a: generation, generation: true}
 }
