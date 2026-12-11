@@ -100,7 +100,9 @@ type Usage struct {
 // disposition for a known rejection. The result then has valid=false and
 // typed default payload fields. Empty and "unknown" leave the paid operation
 // unresolved across restart. A missing or malformed response cannot establish
-// whether the external action happened.
+// whether the external action happened. An adapter may report a known
+// failure such as "connect_failed" only when it can prove the request never
+// left the host.
 type Candidate struct {
 	ID, Key, Disposition string
 	Payload              map[string]schema.Value

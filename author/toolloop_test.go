@@ -337,3 +337,17 @@ func TestToolLoopNegativeOutcomes(t *testing.T) {
 		}
 	})
 }
+
+// ALN-54: with the model endpoint down, the dial is refused and the adapter
+// reports connect_failed, a known result. The loop fails that turn instead
+// of leaving the model call unresolved forever, and no tool is called.
+func TestToolLoopEndpointDownFailsInsteadOfStranding(t *testing.T) {
+	f := newLoop(t, researchScript, nil)
+	f.model.Close()
+	run := f.finish()
+	if run.Projection.Status != "failed" || f.search.n()+f.note.n() != 0 {
+		t.Fatalf("status=%s search=%d note=%d", run.Projection.Status, f.search.n(), f.note.n())
+	}
+	// The run can only fail here after the model call has a retained,
+	// known result; an unknown call would leave the run open.
+}
