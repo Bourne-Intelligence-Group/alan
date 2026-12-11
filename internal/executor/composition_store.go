@@ -283,7 +283,7 @@ func readCompositionProfile(ctx context.Context, q queryer, l Limits) (*composit
 	if version != compositionProfileVersion && !invocationProtocolVersion(version) {
 		return nil, ErrVersion
 	}
-	// The profile version is the drain lineage marker: v2 exactly on 31-38.
+	// The profile version is the drain lineage marker: v2 exactly on 31-46.
 	if (version == compositionDrainProtocolVersion) != isDrainFormat(stored) {
 		return nil, ErrVersion
 	}

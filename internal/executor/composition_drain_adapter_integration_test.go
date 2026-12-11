@@ -17,12 +17,16 @@ import (
 
 func TestAcceptedChildAdapterDrainsAfterRootSuccess(t *testing.T) {
 	for _, mode := range []string{"drain", "retirement", "legacy"} {
-		t.Run(mode, func(t *testing.T) { testAcceptedChildAdapterAfterRootSuccess(t, mode) })
+		t.Run(mode, func(t *testing.T) { testAcceptedChildAdapterAfterRootSuccess(t, mode, false) })
+		// ALN-52: the same schedules with the local dispatch gate journaled
+		// (formats 39 under v2, 9 under v1).
+		t.Run(mode+"/dispatch-admissions", func(t *testing.T) { testAcceptedChildAdapterAfterRootSuccess(t, mode, true) })
 	}
 }
 
-func testAcceptedChildAdapterAfterRootSuccess(t *testing.T, mode string) {
+func testAcceptedChildAdapterAfterRootSuccess(t *testing.T, mode string, admissions bool) {
 	p, c := invocationFixture(t, "succeeded", 1)
+	c.RecordDispatchAdmissions = admissions
 	if mode == "retirement" {
 		addInvocationController(t, &p, "RetireSubject")
 	}
@@ -62,6 +66,13 @@ func testAcceptedChildAdapterAfterRootSuccess(t *testing.T, mode string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	want := map[string]int{"drain": compositionDrainSchema, "retirement": compositionDrainSchema, "legacy": compositionSchemaVersion}[mode]
+	if admissions {
+		want = map[string]int{"drain": dispatchDrainSchema, "retirement": dispatchDrainSchema, "legacy": dispatchAdmissionSchema}[mode]
+	}
+	if n, e := storedSchemaNumber(t.Context(), s.conn); e != nil || n != want {
+		t.Fatalf("format %d, want %d (%v)", n, want, e)
+	}
 	a := invokeOnce(t, s)
 	entry := compositionMemberID(a.Invocation.ID, "entry")
 	if _, err = s.Commit(t.Context(), mustSnapshot(t, s, entry).Authority(), compositionIdentity("alan/invocation-request/v1", a.Invocation.ID)); err != nil {
@@ -87,7 +98,12 @@ func testAcceptedChildAdapterAfterRootSuccess(t *testing.T, mode string) {
 			t.Fatal(decision)
 		}
 	}
-	w, err := s.prepareAdapterWork(t.Context(), op, map[string]effects.Adapter{"model": callbackAdapter{}}, time.Second)
+	// With admissions journaled under drain, the gate is recorded only on
+	// the real dispatch path, so Run below prepares and sends the call.
+	var w *adapterWork
+	if !(admissions && mode == "drain") {
+		w, err = s.prepareAdapterWork(t.Context(), op, map[string]effects.Adapter{"model": callbackAdapter{}}, time.Second)
+	}
 	if mode != "drain" {
 		if err != nil || w != nil {
 			t.Fatal(w, err)
@@ -116,16 +132,18 @@ func testAcceptedChildAdapterAfterRootSuccess(t *testing.T, mode string) {
 		}
 		return
 	}
-	if err != nil || w == nil {
+	if err != nil || w == nil && !admissions {
 		t.Fatalf("child adapter blocked: work=%v err=%v", w, err)
 	}
-	candidate := transportAdapter(t.Context(), *w)
-	result, err := s.recordAdapterResult(t.Context(), w.attempt, candidate.candidate)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = s.settleAdapter(t.Context(), w.attempt, result); err != nil {
-		t.Fatal(err)
+	if !admissions {
+		candidate := transportAdapter(t.Context(), *w)
+		result, e := s.recordAdapterResult(t.Context(), w.attempt, candidate.candidate)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if err = s.settleAdapter(t.Context(), w.attempt, result); err != nil {
+			t.Fatal(err)
+		}
 	}
 	report, err := s.Run(t.Context(), RunOptions{MaxSteps: 100, MaxDispatch: 100, MaxInFlight: 1, Adapters: map[string]effects.Adapter{"model": callbackAdapter{}}})
 	if err != nil {
@@ -133,6 +151,12 @@ func testAcceptedChildAdapterAfterRootSuccess(t *testing.T, mode string) {
 	}
 	if len(report.Roots) != 1 || report.Roots[0].Outcome == nil || report.Roots[0].Outcome.Status != "succeeded" {
 		t.Fatalf("root did not settle after descendant result: %+v", report.Roots)
+	}
+	if admissions {
+		var gates int
+		if err = s.conn.QueryRowContext(t.Context(), "SELECT count(*) FROM adapter_dispatch_admissions WHERE intent_id=?", op).Scan(&gates); err != nil || gates != 1 {
+			t.Fatalf("dispatch gate for the drained child: %d, %v", gates, err)
+		}
 	}
 	if err = s.Close(); err != nil {
 		t.Fatal(err)

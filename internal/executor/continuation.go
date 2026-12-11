@@ -85,7 +85,7 @@ func validateContinuationSlots(c compositionProvision, deploy compositionDeploym
 	if len(c.Continuations) == 0 {
 		return nil
 	}
-	if !c.RecordDispatchAdmissions || c.Version != compositionProtocolVersion {
+	if !c.RecordDispatchAdmissions || !invocationProtocolVersion(c.Version) {
 		return ErrVersion
 	}
 	roots := map[RunID]compositionRoot{}
