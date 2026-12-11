@@ -53,8 +53,14 @@ request and at most one tool request.
   The existing [continuation slot](continuations.md) admits only a one-effect
   successor, so it cannot continue a tool loop. Continuing past an unknown tool
   outcome is open research. The same holds for the model call itself: a model
-  request that was sent and has no result, including one whose connection was
-  refused, stays unresolved and stops the loop.
+  request that may have been sent and has no result stays unresolved and stops
+  the loop.
+- **A refused connection is known, not unknown.** Since v0.2.0 the Claude and
+  OpenAI adapters report `connect_failed` when the dial to the endpoint (or to
+  the proxy) never connected, because then no request byte left the host. The
+  loop fails that turn with a retained result instead of stranding, and the
+  application can start a new run. A TLS failure, a failed proxy `CONNECT`, a
+  reset after connecting or any timeout after connecting stays unknown.
 - The model is untrusted and the adapters are trusted deployment code. A tool
   adapter that ignores its declared input is outside these guarantees.
 - Tool arguments and results are scalar. The transcript is bounded by `2 × Turns`

@@ -3,6 +3,7 @@ package anthropic
 import (
 	"encoding/json"
 	"errors"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/internal/sendproof"
 	"io"
 	"reflect"
 	"strings"
@@ -32,6 +33,13 @@ func VerifyResponseEvidence(p effects.Prepared, c effects.Candidate) error {
 		!utf8.ValidString(c.RequestID) || len(c.RequestID) > 512 || !utf8.ValidString(c.ResponseID) || len(c.ResponseID) > 512 ||
 		!utf8.ValidString(c.ReturnedModel) || len(c.ReturnedModel) > 512 {
 		return errors.New("provider evidence exceeds the adapter bounds")
+	}
+	if c.Disposition == sendproof.ConnectFailed {
+		// The dial never connected, so there is no response evidence at all.
+		if c.Payload != nil || c.HTTPStatus != 0 || c.RequestID != "" || c.Response != "" || c.ResponseID != "" || c.ReturnedModel != "" || c.Usage != nil {
+			return errors.New("connect_failed result contains response evidence")
+		}
+		return nil
 	}
 	if c.Disposition == "unknown" || c.Disposition == "response_limit" {
 		if c.Payload != nil || c.ResponseID != "" || c.ReturnedModel != "" || c.Usage != nil {
