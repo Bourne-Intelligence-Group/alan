@@ -1,9 +1,9 @@
 # Generation-following ports and the blocked-runs query
 
-The runtime ports Phase 4G from ALAN Research RESEARCH_MERGE (research PR #102,
+The runtime ports Phase 4G from ALAN Research b424a885883a788e9d26900e22f26f5b19a76b4a (research PR #102,
 implementation commit `7936f382`), based on runtime main `58f101e4`. The
 contract is research's
-[Phase 4G](https://github.com/Bourne-Intelligence-Group/alan-research/blob/RESEARCH_MERGE/docs/foundational/phase4g/00-contract.md),
+[Phase 4G](https://github.com/Bourne-Intelligence-Group/alan-research/blob/b424a885883a788e9d26900e22f26f5b19a76b4a/docs/foundational/phase4g/00-contract.md),
 and its bounded model is `research/supervisedwait`. Sprint ticket ALN-66.
 
 ## Program semantics
