@@ -12,6 +12,11 @@ const CompilerVersion = executor.AuthorCompilerVersion
 const SemanticVersion = executor.AuthorSemanticVersion
 const CollectionSemanticVersion = executor.CollectionSemanticVersion
 const CollectionCompilerVersion = executor.CollectionCompilerVersion
+
+// SupervisionSemanticVersion and SupervisionCompilerVersion identify programs
+// that declare Supervises. Definitions without it compile as before.
+const SupervisionSemanticVersion = executor.SupervisionSemanticVersion
+const SupervisionCompilerVersion = executor.SupervisionCompilerVersion
 const MaxInstructions = 10000
 const MaxNesting = 64
 
@@ -24,7 +29,35 @@ type Definition struct {
 	Templates       map[string]string
 	Effects         map[string]Effect
 	Ports           map[string]Port
-	Steps           []Step
+	// Supervises names the workers this program supervises. A definition
+	// with any entry compiles to SupervisionSemanticVersion.
+	Supervises map[string]Supervision
+	Steps      []Step
+}
+
+// Supervision declares one worker of the same application. The supervisor
+// receives the worker's terminal outcomes on Obligation and may request the
+// listed lifecycle operations ("Retry", "CancelRun", "RetireSubject") for it.
+// With no operations the worker is observed only. Provisioning derives one
+// terminal grant and one lifecycle grant per operation; neither implies the
+// other.
+type Supervision struct {
+	Worker, Obligation string
+	Operations         []string
+}
+
+// TerminalRecord is the record AwaitTerminal binds from: the worker
+// generation's final status ("succeeded", "failed", "cancelled" or "abandoned").
+var TerminalRecord = schema.Record{"outcome": {Kind: "string", MaxBytes: 32}}
+
+// LifecycleRecord is the record AwaitLifecycle binds from. accepted reports
+// the decision; successor is the new generation after an accepted Retry and 0
+// otherwise; reason and disposition explain a refusal.
+var LifecycleRecord = schema.Record{
+	"accepted":    {Kind: "bool"},
+	"reason":      {Kind: "string", MaxBytes: 256},
+	"successor":   {Kind: "int"},
+	"disposition": {Kind: "string", MaxBytes: 64},
 }
 
 // Effect names one deployment capability and its complete request/result records.
@@ -57,6 +90,7 @@ type Step struct {
 	bindings                                      map[string]string
 	yes, no                                       []Step
 	count                                         int
+	generation                                    bool // a holds a generation operand
 }
 
 // Value freezes a literal, including a bounded list used with a declared collection.
@@ -81,6 +115,35 @@ func Failure() Step                          { return Step{kind: "end", name: "f
 func Send(port string, values map[string]Expr) Step {
 	return Step{kind: "send", declaration: port, values: values}
 }
+
+// SendTo sends on port to the given generation of its peer, which must be a
+// supervised worker. Use it to reach a worker's later generation after an
+// accepted Retry.
+func SendTo(port string, generation Expr, values map[string]Expr) Step {
+	return Step{kind: "send", declaration: port, values: values, a: generation, generation: true}
+}
+
+// AwaitTerminal waits for the terminal outcome of the given generation of a
+// supervised worker and binds fields of TerminalRecord. A process restart is
+// not a terminal outcome: a recovered worker continues and sends none.
+func AwaitTerminal(supervision string, generation Expr, bindings map[string]string) Step {
+	return Step{kind: "await-terminal", declaration: supervision, a: generation, bindings: bindings, generation: true}
+}
+
+// RequestLifecycle requests a declared lifecycle operation for the given
+// generation of a supervised worker. It stores the request identity in request
+// and applies updates in the same commit, so a counter updated here is charged
+// once even if the process stops right after.
+func RequestLifecycle(request, supervision, operation string, generation Expr, updates map[string]Expr) Step {
+	return Step{kind: "request-lifecycle", destination: request, declaration: supervision, name: operation, a: generation, updates: updates, generation: true}
+}
+
+// AwaitLifecycle waits for the decision on request and binds fields of
+// LifecycleRecord. generation must equal the one passed to RequestLifecycle.
+func AwaitLifecycle(supervision, request string, generation Expr, bindings map[string]string) Step {
+	return Step{kind: "await-lifecycle", declaration: supervision, request: request, a: generation, bindings: bindings, generation: true}
+}
+
 func Receive(port string, bindings map[string]string) Step {
 	return Step{kind: "receive", declaration: port, bindings: bindings}
 }

@@ -1,20 +1,28 @@
 // Command quickstart runs an ordinary program that looks up a line in a retained document.
+//
+// The program saves a query, waits for a "continue" input, asks the corpus
+// capability for the best matching line and succeeds if one is found. The host
+// package supplies the init, admit, run, status and replay commands.
 package main
 
 import (
-	"context"
-	"errors"
 	"fmt"
-	"os"
+	"io"
 
 	"github.com/Bourne-Intelligence-Group/alan/adapters/lookup"
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/host"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
 	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
-func create(ctx context.Context, path string, limits runtime.Limits) (*runtime.Store, error) {
+var reader = runtime.RunID{Subject: "reader", Generation: 1}
+
+func provision(args []string) (runtime.Provision, error) {
+	if len(args) != 0 {
+		return runtime.Provision{}, host.ErrUsage
+	}
 	program, err := author.Compile(author.Definition{
 		Name:    "find-line",
 		Outputs: schema.Record{"line": lookup.OutputSchema()["snippet"]},
@@ -33,89 +41,48 @@ func create(ctx context.Context, path string, limits runtime.Limits) (*runtime.S
 		},
 	})
 	if err != nil {
-		return nil, err
+		return runtime.Provision{}, err
 	}
-	p, err := (author.Application{"reader": {Artifact: program}}).Provision()
+	p, err := (author.Application{reader.Subject: {Artifact: program}}).Provision()
 	if err != nil {
-		return nil, err
+		return p, err
 	}
 	asset, err := effects.NewAsset("guide", "quickstart", []byte("A program can wait for input.\nSQLite retains its state."))
 	if err != nil {
-		return nil, err
+		return p, err
 	}
 	p.Assets = []effects.Asset{asset}
 	p.AssetScopes = map[string][]string{"corpus": {asset.ID}}
-	return runtime.Create(ctx, path, p, limits)
+	return p, nil
 }
 
-const usage = "usage: quickstart {start|inspect|resume|replay} STORE"
-
-func run(ctx context.Context, action, path string) (err error) {
-	limits := runtime.DefaultLimits()
-	var s *runtime.Store
-	switch action {
-	case "start":
-		s, err = create(ctx, path, limits)
-	case "resume":
-		s, err = runtime.Open(ctx, path, limits)
-	case "inspect":
-		snapshot, err := runtime.Inspect(ctx, path, limits)
-		if err != nil {
-			return err
+var app = host.App{
+	Name:      "quickstart",
+	Provision: provision,
+	// admit STORE: deliver the continue event the program waits for.
+	Input: func(args []string) (runtime.Input, error) {
+		if len(args) != 0 {
+			return runtime.Input{}, host.ErrUsage
 		}
-		for _, row := range snapshot.Tables["runs"] {
-			fmt.Printf("%s generation=%v epoch=%v sequence=%v projection=%s\n",
-				row["subject"], row["generation"], row["epoch"], row["sequence"], row["projection"])
-		}
-		fmt.Printf("programs=%d attempts=%d results=%d\n",
-			len(snapshot.Tables["programs"]), len(snapshot.Tables["adapter_attempts"]), len(snapshot.Tables["adapter_results"]))
-		return nil
-	case "replay":
-		report, err := runtime.Replay(ctx, path, limits)
-		if err != nil {
-			return err
-		}
-		for _, state := range report.Runs {
-			fmt.Printf("%s %s line=%q\n", state.ID.Subject, state.Projection.Status, state.Projection.Data["line"].Text)
-		}
-		fmt.Printf("verified commits=%d intents=%d\n", report.HistoryCount, report.IntentCount)
-		return nil
-	default:
-		return errors.New(usage)
-	}
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, s.Close()) }()
-
-	options := runtime.RunOptions{MaxSteps: 32, MaxDispatch: 8}
-	if action == "resume" {
-		input, err := s.AdmitInput(ctx, runtime.Input{
-			TransportID: "continue-delivery", LogicalID: "continue-1", Target: "reader", Generation: 1,
+		return runtime.Input{
+			TransportID: "continue-delivery", LogicalID: "continue-1", Target: reader.Subject, Generation: reader.Generation,
 			Obligation: "continue", Payload: map[string]schema.Value{},
-		})
-		if err != nil {
-			return err
+		}, nil
+	},
+	Adapters: func(_ string, args []string) (map[string]effects.Adapter, error) {
+		if len(args) != 0 {
+			return nil, host.ErrUsage
 		}
-		if !input.Accepted {
-			return fmt.Errorf("input rejected: %s", input.Reason)
+		return map[string]effects.Adapter{"corpus": lookup.New()}, nil
+	},
+	Status: func(snapshot *runtime.ExecutionSnapshot, out io.Writer) error {
+		host.Summarize(snapshot, out)
+		if r, ok := snapshot.Run(reader); ok && r.Projection.Status == "succeeded" {
+			fmt.Fprintf(out, "line=%q\n", r.Projection.Data["line"].Text)
 		}
-		options.Adapters = map[string]effects.Adapter{"corpus": lookup.New()}
-	}
-	report, err := s.Run(ctx, options)
-	if err == nil {
-		fmt.Printf("quiescent=%t open_runs=%d\n", report.Quiescent, len(report.OpenRuns))
-	}
-	return err
+		return nil
+	},
+	Options: runtime.RunOptions{MaxSteps: 32, MaxDispatch: 8},
 }
 
-func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, usage)
-		os.Exit(2)
-	}
-	if err := run(context.Background(), os.Args[1], os.Args[2]); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-}
+func main() { app.Main() }

@@ -4,7 +4,7 @@ ALAN is a Go library for single-host agent computations that survive process res
 
 ## Build and test
 
-Use Go 1.27.4 with CGO enabled and a C compiler. `go.mod` selects the toolchain. CI (`.github/workflows/`) runs the following, and a change should pass all of it:
+Use Go 1.27.5 with CGO enabled and a C compiler. `go.mod` selects the toolchain. CI (`.github/workflows/`) runs the following, and a change should pass all of it:
 
 ```sh
 gofmt -l $(git ls-files '*.go')   # must print nothing

@@ -5,6 +5,13 @@
 // program, built with author.ToolLoop, checks every proposal and requests only
 // a declared tool. Every process can be killed and a new one continues from
 // SQLite. See README.md.
+//
+// The host package supplies the commands:
+//
+//	research-agent init STORE CASE.json
+//	research-agent run STORE [--endpoint URL] [--model ID] [--live]
+//	research-agent status STORE
+//	research-agent replay STORE
 package main
 
 import (
@@ -15,22 +22,16 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/host"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
 	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
-
-const usage = `usage:
-  research-agent init STORE CASE.json
-  research-agent run STORE [--endpoint URL] [--model ID] [--live]
-  research-agent status STORE
-  research-agent replay STORE`
 
 // FixtureEndpoint is the loopback Messages fixture in testdata/messages.py.
 const FixtureEndpoint = "http://127.0.0.1:18484/v1/messages"
@@ -195,71 +196,51 @@ func (n notebook) Execute(ctx context.Context, p effects.Prepared) effects.Candi
 
 func notesPath(store string) string { return store + ".notes" }
 
-func initialize(ctx context.Context, store, casePath string, out io.Writer) error {
-	raw, err := os.ReadFile(casePath)
+// readCase parses init's CASE.json argument.
+func readCase(args []string) (runtime.Provision, error) {
+	if len(args) != 1 {
+		return runtime.Provision{}, host.ErrUsage
+	}
+	raw, err := os.ReadFile(args[0])
 	if err != nil {
-		return err
+		return runtime.Provision{}, err
 	}
 	var c Case
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.DisallowUnknownFields()
 	if err = dec.Decode(&c); err != nil {
-		return fmt.Errorf("case: %w", err)
+		return runtime.Provision{}, fmt.Errorf("case: %w", err)
 	}
 	if c.Task == "" || len(c.Documents) == 0 {
-		return errors.New("case needs a task and at least one document")
+		return runtime.Provision{}, errors.New("case needs a task and at least one document")
 	}
-	p, err := provision(c)
-	if err != nil {
-		return err
-	}
-	s, err := runtime.Create(ctx, store, p, runtime.DefaultLimits())
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(out, "store created: task retained, %d documents\n", len(c.Documents))
-	return s.Close()
+	return provision(c)
 }
 
-func run(ctx context.Context, store string, args []string, out io.Writer) error {
+// adapters parses run's flags and returns the model, corpus and notebook.
+func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	endpoint := fs.String("endpoint", FixtureEndpoint, "Messages endpoint")
 	model := fs.String("model", "controlled-fixture", "Claude model ID")
 	live := fs.Bool("live", false, "use the official endpoint with ANTHROPIC_API_KEY")
 	if err := fs.Parse(args); err != nil {
-		return err
+		return nil, err
 	}
 	key := "fixture-key"
 	if *live {
 		*endpoint, key = anthropic.OfficialEndpoint, os.Getenv("ANTHROPIC_API_KEY")
 		if key == "" || *model == "controlled-fixture" {
-			return errors.New("--live needs ANTHROPIC_API_KEY and --model")
+			return nil, errors.New("--live needs ANTHROPIC_API_KEY and --model")
 		}
 	}
-	model2, err := anthropic.New(anthropic.Config{APIKey: key, Model: *model, Endpoint: *endpoint, MaxOutputTokens: 4096, MaxResponseBytes: 65536})
+	claude, err := anthropic.New(anthropic.Config{APIKey: key, Model: *model, Endpoint: *endpoint, MaxOutputTokens: 4096, MaxResponseBytes: 65536})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	s, err := runtime.Open(ctx, store, runtime.DefaultLimits())
-	if err != nil {
-		return err
-	}
-	defer s.Close()
-	report, err := s.Run(ctx, runtime.RunOptions{MaxSteps: 1000, MaxDispatch: 32, Adapters: map[string]effects.Adapter{
-		"model": model2, "corpus": corpus{}, "notebook": notebook{path: notesPath(store)},
-	}})
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(out, "run: %d steps, %d calls, open runs %d\n", report.Steps, report.Dispatches, len(report.OpenRuns))
-	return nil
+	return map[string]effects.Adapter{"model": claude, "corpus": corpus{}, "notebook": notebook{path: notesPath(store)}}, nil
 }
 
-func status(ctx context.Context, store string, out io.Writer) error {
-	snap, err := runtime.InspectExecution(ctx, store, runtime.DefaultLimits())
-	if err != nil {
-		return err
-	}
+func status(snap *runtime.ExecutionSnapshot, out io.Writer) error {
 	r, ok := snap.Run(agentRun)
 	if !ok {
 		return errors.New("not a research-agent store")
@@ -285,42 +266,12 @@ func status(ctx context.Context, store string, out io.Writer) error {
 	return nil
 }
 
-func replay(ctx context.Context, store string, out io.Writer) error {
-	rep, err := runtime.Replay(ctx, store, runtime.DefaultLimits())
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(out, "replay verified %d commits, %d requests, no calls made\n", rep.HistoryCount, rep.IntentCount)
-	return nil
+var app = host.App{
+	Name:      "research-agent",
+	Provision: readCase,
+	Adapters:  adapters,
+	Status:    status,
+	Options:   runtime.RunOptions{MaxSteps: 1000, MaxDispatch: 32},
 }
 
-func main() {
-	if err := dispatch(context.Background(), os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "research-agent:", err)
-		os.Exit(1)
-	}
-}
-
-func dispatch(ctx context.Context, args []string, out io.Writer) error {
-	if len(args) < 2 {
-		return errors.New(usage)
-	}
-	store, err := filepath.Abs(args[1])
-	if err != nil {
-		return err
-	}
-	switch args[0] {
-	case "init":
-		if len(args) != 3 {
-			return errors.New(usage)
-		}
-		return initialize(ctx, store, args[2], out)
-	case "run":
-		return run(ctx, store, args[2:], out)
-	case "status":
-		return status(ctx, store, out)
-	case "replay":
-		return replay(ctx, store, out)
-	}
-	return errors.New(usage)
-}
+func main() { app.Main() }

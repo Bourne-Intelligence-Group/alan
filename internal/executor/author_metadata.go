@@ -2,6 +2,9 @@ package executor
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
+	"sort"
 	"unicode/utf8"
 
 	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
@@ -11,6 +14,29 @@ const AuthorSemanticVersion = "alan/1e/v1"
 const AuthorCompilerVersion = "alan/author/v1"
 const CollectionSemanticVersion = "alan/1g/v1"
 const CollectionCompilerVersion = "alan/author/v2"
+
+// SupervisionSemanticVersion is CollectionSemanticVersion plus declared
+// supervision: terminal waits, lifecycle requests and sends to a later
+// generation of a declared worker. Programs without a supervision
+// declaration never use it.
+const SupervisionSemanticVersion = "alan/1h/v1"
+const SupervisionCompilerVersion = "alan/author/v3"
+
+// SupervisionDeclaration names one worker that a program supervises: the
+// worker's subject, the obligation its terminal outcome is delivered on and
+// the lifecycle operations the program may request for it.
+type SupervisionDeclaration struct {
+	Worker, Obligation string
+	Operations         []string
+}
+
+// collectionProfile reports whether a semantics string includes the
+// forward-only collection rules of CollectionSemanticVersion.
+func collectionProfile(s string) bool {
+	return s == CollectionSemanticVersion || s == SupervisionSemanticVersion
+}
+
+var supervisionOperations = map[string]bool{"Retry": true, "CancelRun": true, "RetireSubject": true}
 
 // ProgramMetadata is immutable compiler evidence retained in the program bytes.
 type ProgramMetadata struct {
@@ -25,6 +51,7 @@ type ProgramMetadata struct {
 	Ports           map[string]PortDeclaration
 	Collections     map[string]recordschema.Field `json:",omitempty"`
 	Receives        map[int]recordschema.Retained
+	Supervises      map[string]SupervisionDeclaration `json:",omitempty"`
 }
 type InvocationDeclaration struct {
 	TemplateID    string
@@ -42,7 +69,7 @@ type PortDeclaration struct {
 }
 
 func supportedSemantics(s string) bool {
-	return s == SemanticVersion || s == AuthorSemanticVersion || s == CollectionSemanticVersion
+	return s == SemanticVersion || s == AuthorSemanticVersion || s == CollectionSemanticVersion || s == SupervisionSemanticVersion
 }
 func validateMetadata(p Program) error {
 	if p.Semantics == SemanticVersion {
@@ -52,18 +79,25 @@ func validateMetadata(p Program) error {
 		return nil
 	}
 	m := p.Author
-	if m == nil || p.Semantics == AuthorSemanticVersion && m.Compiler != AuthorCompilerVersion || p.Semantics == CollectionSemanticVersion && m.Compiler != CollectionCompilerVersion {
+	if m == nil || p.Semantics == AuthorSemanticVersion && m.Compiler != AuthorCompilerVersion || p.Semantics == CollectionSemanticVersion && m.Compiler != CollectionCompilerVersion ||
+		p.Semantics == SupervisionSemanticVersion && m.Compiler != SupervisionCompilerVersion {
 		return ErrVersion
 	}
+	if (p.Semantics == SupervisionSemanticVersion) != (len(m.Supervises) > 0) {
+		return ErrVersion
+	}
+	if err := validateSupervision(p); err != nil {
+		return err
+	}
 	for name, f := range m.Collections {
-		if p.Semantics != CollectionSemanticVersion || recordschema.CheckIdentifier(name) != nil || f.Kind != "list" {
+		if !collectionProfile(p.Semantics) || recordschema.CheckIdentifier(name) != nil || f.Kind != "list" {
 			return ErrVersion
 		}
 		if _, err := f.Retain(); err != nil {
 			return err
 		}
 	}
-	if p.Semantics != CollectionSemanticVersion && metadataHasCollections(m) {
+	if !collectionProfile(p.Semantics) && metadataHasCollections(m) {
 		return ErrVersion
 	}
 	if m.Name != "" {
@@ -88,7 +122,7 @@ func validateMetadata(p Program) error {
 		}
 	}
 	for name, e := range m.Invocations {
-		if p.Semantics != CollectionSemanticVersion || recordschema.CheckIdentifier(name) != nil || !digestIdentity(e.TemplateID) {
+		if !collectionProfile(p.Semantics) || recordschema.CheckIdentifier(name) != nil || !digestIdentity(e.TemplateID) {
 			return ErrVersion
 		}
 		if err := e.Input.Check(); err != nil {
@@ -214,10 +248,20 @@ func validateAuthorIntent(p Program, intent Intent) error {
 		if err := inv.Input.Record.Validate(intent.Payload); err != nil {
 			return fmt.Errorf("invocation input schema: %w", err)
 		}
+	case "lifecycle":
+		d, ok := supervisionFor(p, intent.Target, intent.Obligation)
+		operation := intent.Payload["operation"]
+		if !ok || operation.Kind != "string" || !slices.Contains(d.Operations, operation.Text) {
+			return fmt.Errorf("undeclared lifecycle request")
+		}
+		if len(intent.Payload) != 2 || intent.Payload["revision"].Kind != "int" {
+			return fmt.Errorf("lifecycle request payload")
+		}
 	case "message":
 		var matched *PortDeclaration
+		laterGeneration := intent.Generation != 1 && p.Semantics == SupervisionSemanticVersion && supervises(p, intent.Target)
 		for _, port := range p.Author.Ports {
-			if port.SendUsed && !port.Local && port.Peer == intent.Target && port.Obligation == intent.Obligation && intent.Generation == 1 {
+			if port.SendUsed && !port.Local && port.Peer == intent.Target && port.Obligation == intent.Obligation && (intent.Generation == 1 || laterGeneration) {
 				if matched != nil && matched.Send.ID != port.Send.ID {
 					return fmt.Errorf("ambiguous send contract")
 				}
@@ -237,7 +281,7 @@ func validateAuthorIntent(p Program, intent Intent) error {
 	return nil
 }
 func authorAdmissionValid(p Program, d AdmissionDescriptor) bool {
-	if p.Semantics != CollectionSemanticVersion {
+	if !collectionProfile(p.Semantics) {
 		for _, v := range d.Payload {
 			if v.Kind == "list" || v.List != nil {
 				return false
@@ -278,4 +322,92 @@ func metadataHasCollections(m *ProgramMetadata) bool {
 		}
 	}
 	return false
+}
+
+func supervisionFor(p Program, worker, obligation string) (SupervisionDeclaration, bool) {
+	if p.Semantics != SupervisionSemanticVersion || p.Author == nil {
+		return SupervisionDeclaration{}, false
+	}
+	for _, d := range p.Author.Supervises {
+		if d.Worker == worker && d.Obligation == obligation {
+			return d, true
+		}
+	}
+	return SupervisionDeclaration{}, false
+}
+
+func supervises(p Program, worker string) bool {
+	if p.Author == nil {
+		return false
+	}
+	for _, d := range p.Author.Supervises {
+		if d.Worker == worker {
+			return true
+		}
+	}
+	return false
+}
+
+// validateSupervision checks the declarations of a SupervisionSemanticVersion
+// program and that every terminal wait, lifecycle request, lifecycle wait and
+// later-generation send in its code matches one of them.
+func validateSupervision(p Program) error {
+	m := p.Author
+	if len(m.Supervises) == 0 {
+		return nil
+	}
+	workers := map[string]bool{}
+	for name, d := range m.Supervises {
+		for _, id := range []string{name, d.Worker, d.Obligation} {
+			if err := recordschema.CheckIdentifier(id); err != nil {
+				return fmt.Errorf("supervision: %w", err)
+			}
+		}
+		if d.Worker == "local" || workers[d.Worker] {
+			return fmt.Errorf("supervision %q: invalid or repeated worker", name)
+		}
+		workers[d.Worker] = true
+		if !sort.StringsAreSorted(d.Operations) {
+			return fmt.Errorf("supervision %q: operations not canonical", name)
+		}
+		for i, op := range d.Operations {
+			if !supervisionOperations[op] || i > 0 && d.Operations[i-1] == op {
+				return fmt.Errorf("supervision %q: invalid operation %q", name, op)
+			}
+		}
+	}
+	literal := func(o Operand) (string, bool) {
+		if o.Ref != "" || o.Literal == nil || o.Literal.Kind != "string" || o.Offset != nil {
+			return "", false
+		}
+		return o.Literal.Text, true
+	}
+	declared := func(source, obligation Operand) (SupervisionDeclaration, bool) {
+		worker, ok1 := literal(source)
+		ob, ok2 := literal(obligation)
+		if !ok1 || !ok2 {
+			return SupervisionDeclaration{}, false
+		}
+		return supervisionFor(p, worker, ob)
+	}
+	for pc, in := range p.Code {
+		switch {
+		case in.Op == "receive" && in.Match != nil && (in.Match.Kind == "terminal" || in.Match.Kind == "lifecycle"):
+			if _, ok := declared(in.Match.Source, in.Match.Obligation); !ok {
+				return fmt.Errorf("instruction %d: undeclared supervision wait", pc)
+			}
+		case in.Op == "emit" && in.Effect != nil && in.Effect.Kind == "lifecycle":
+			d, ok := declared(in.Effect.Target, in.Effect.Obligation)
+			op, lit := literal(in.Effect.Payload["operation"])
+			if !ok || !lit || !slices.Contains(d.Operations, op) {
+				return fmt.Errorf("instruction %d: undeclared lifecycle request", pc)
+			}
+		case in.Op == "emit" && in.Effect != nil && in.Effect.Kind == "message" && !reflect.DeepEqual(in.Effect.Generation, Lit(Int(1))):
+			worker, ok := literal(in.Effect.Target)
+			if !ok || !supervises(p, worker) {
+				return fmt.Errorf("instruction %d: later-generation send to an undeclared worker", pc)
+			}
+		}
+	}
+	return nil
 }

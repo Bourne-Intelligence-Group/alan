@@ -148,13 +148,13 @@ func validateProgram(p Program) error {
 		invocationEffect := in.Effect != nil && in.Effect.Kind == "invocation"
 		invocationReceive := in.Match != nil && in.Match.Kind == "invocation"
 		if invocationEffect || invocationReceive {
-			if p.Semantics != CollectionSemanticVersion || p.Author == nil || len(p.Author.Invocations) == 0 {
+			if !collectionProfile(p.Semantics) || p.Author == nil || len(p.Author.Invocations) == 0 {
 				return ErrVersion
 			}
 		}
 		switch in.Op {
 		case "foreach", "next", "loop", "append":
-			if p.Semantics != CollectionSemanticVersion {
+			if !collectionProfile(p.Semantics) {
 				return ErrVersion
 			}
 		case "set", "add":
@@ -272,7 +272,7 @@ func checkSize(v any, max int) error {
 	return nil
 }
 func validProjectionValue(semantics string, v Value) bool {
-	if semantics == CollectionSemanticVersion {
+	if collectionProfile(semantics) {
 		return v.Valid()
 	}
 	return v.Kind != "list" && validValue(v)

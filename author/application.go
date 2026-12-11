@@ -106,6 +106,18 @@ func (a Application) Provision() (runtime.Provision, error) {
 			effect := m.Effects[effectName]
 			add(runtime.Permission{Kind: "adapter", Source: name, Target: effect.Capability, Operation: effectName, Revision: 1, Obligation: effectName})
 		}
+		// Supervision derives separate grants: the worker's terminal outcome to
+		// the supervisor, and one lifecycle grant per declared operation.
+		for _, supervision := range keys(m.Supervises) {
+			d := m.Supervises[supervision]
+			if _, ok := metadata[d.Worker]; !ok || d.Worker == name {
+				return p, fmt.Errorf("component %q supervision %q: worker %q is not another component of this application", name, supervision, d.Worker)
+			}
+			add(runtime.Permission{Kind: "observation", Source: d.Worker, Target: name, Operation: "terminal", Revision: 1, Obligation: d.Obligation})
+			for _, op := range d.Operations {
+				add(runtime.Permission{Kind: "lifecycle", Source: name, Target: d.Worker, Operation: op, Revision: 1})
+			}
+		}
 	}
 	for _, key := range keys(permissions) {
 		p.Permissions = append(p.Permissions, permissions[key])

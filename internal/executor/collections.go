@@ -26,7 +26,7 @@ func cloneCursors(in map[int]Cursor) map[int]Cursor {
 func validateCollections(p Program) error {
 	for pc, in := range p.Code {
 		if in.Collection != nil {
-			if p.Semantics != CollectionSemanticVersion {
+			if !collectionProfile(p.Semantics) {
 				return ErrVersion
 			}
 			if in.Collection.Kind != "list" {
@@ -50,11 +50,11 @@ func validateCollections(p Program) error {
 			operands = append(operands, in.Match.Source, in.Match.Generation, in.Match.Obligation, in.Match.Operation)
 		}
 		for _, o := range operands {
-			if p.Semantics == CollectionSemanticVersion && o.Literal != nil && !o.Literal.Valid() {
+			if collectionProfile(p.Semantics) && o.Literal != nil && !o.Literal.Valid() {
 				return fmt.Errorf("invalid literal")
 			}
 			if o.Literal != nil && o.Literal.Kind == "list" {
-				if p.Semantics != CollectionSemanticVersion {
+				if !collectionProfile(p.Semantics) {
 					return ErrVersion
 				}
 				if !o.Literal.Valid() {
@@ -94,7 +94,7 @@ func validateCollections(p Program) error {
 			}
 		}
 		// A branch cannot enter a compiler-owned loop residual from outside it.
-		if p.Semantics == CollectionSemanticVersion && (in.Op == "jump" || in.Op == "branch") {
+		if collectionProfile(p.Semantics) && (in.Op == "jump" || in.Op == "branch") {
 			targets := []int{in.Target}
 			if in.Op == "branch" {
 				targets = append(targets, in.Otherwise)
@@ -125,7 +125,7 @@ func validateCollections(p Program) error {
 	return nil
 }
 func validateCursors(p Program, s Projection) error {
-	if len(s.Cursors) > 0 && p.Semantics != CollectionSemanticVersion {
+	if len(s.Cursors) > 0 && !collectionProfile(p.Semantics) {
 		return ErrVersion
 	}
 	if s.Status == "open" {

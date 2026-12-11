@@ -12,12 +12,12 @@ import tempfile
 import zipfile
 
 MODULE = "github.com/Bourne-Intelligence-Group/alan"
-VERSION = "v0.1.0"
+VERSION = "v0.2.0"
 DRIVER = "github.com/mattn/go-sqlite3"
 PUBLIC = "https://proxy.golang.org"
 REQUIRED_FILES = {
-    "LICENSE", "README.md", "go.mod", "go.sum", "docs/releases/v0.1.0.md",
-    "author/compile.go", "schema/schema.go", "effects/effects.go", "runtime/store.go",
+    "LICENSE", "README.md", "go.mod", "go.sum", "docs/releases/v0.2.0.md",
+    "author/compile.go", "host/host.go", "schema/schema.go", "effects/effects.go", "runtime/store.go",
     "examples/ticket-routing/main.go",
 }
 FIXTURE_SHA256 = {
@@ -162,7 +162,7 @@ def qualify(work, package, proxy, sumdb):
                         "go_mod_sum": driver["GoModSum"]}
     imports = command(["go", "list", "-f", '{{join .Imports " "}}', "."], app, env).split()
     require({p for p in imports if p.startswith(MODULE + "/")} ==
-            {MODULE + "/" + p for p in ("author", "effects", "runtime", "schema")}, "unexpected ALAN imports")
+            {MODULE + "/" + p for p in ("author", "effects", "host", "runtime", "schema")}, "unexpected ALAN imports")
     verify = command(["go", "mod", "verify"], app, env)
     docs = ["Create", "Open", "Store.Run", "Store.RunProgress", "Store.Close", "Store.AdmitInput",
             "Store.ApproveContinuation", "InspectExecution", "ExecutionSnapshot.Run", "ExecutionSnapshot.History",

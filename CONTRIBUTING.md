@@ -10,7 +10,7 @@ Bug reports, questions about the documented guarantees and reproductions are wel
 
 Open an issue before a large change so the design can be agreed first. Small documentation and test fixes can go straight to a pull request.
 
-A change should pass the checks that CI runs. [CLAUDE.md](CLAUDE.md#build-and-test) lists the commands, including `gofmt`, `go vet`, the ordinary and `integration` test suites, `govulncheck`, the license check and the secret scan. Use Go 1.27.4 with CGO enabled.
+A change should pass the checks that CI runs. [CLAUDE.md](CLAUDE.md#build-and-test) lists the commands, including `gofmt`, `go vet`, the ordinary and `integration` test suites, `govulncheck`, the license check and the secret scan. Use Go 1.27.5 with CGO enabled.
 
 The same file states the rules a change has to keep:
 

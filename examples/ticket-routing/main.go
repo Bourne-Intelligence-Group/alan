@@ -1,15 +1,21 @@
 // Command ticket-routing is a standalone, credential-free ALAN application.
+//
+// A retained program receives a ticket, asks a routing desk for a queue and
+// publishes the queue only after the runtime validates the desk's answer. The
+// host package supplies the commands; this file supplies the program, the
+// ticket input and the desk.
 package main
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"sync/atomic"
+	"io"
+	"strconv"
 
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/host"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
 	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
@@ -38,9 +44,10 @@ func program() (author.Artifact, error) {
 	})
 }
 
-type routingDesk struct{ calls atomic.Int32 }
+// routingDesk is the trusted adapter that implements the tool.
+type routingDesk struct{}
 
-func (*routingDesk) Prepare(r effects.Request) (effects.Prepared, error) {
+func (routingDesk) Prepare(r effects.Request) (effects.Prepared, error) {
 	if r.Capability != capability || r.Effect != "route" {
 		return effects.Prepared{}, errors.New("unknown routing request")
 	}
@@ -50,8 +57,7 @@ func (*routingDesk) Prepare(r effects.Request) (effects.Prepared, error) {
 	return effects.Prepared{Request: r, Protocol: "routing-table/v1", MaxResponseBytes: 128}, nil
 }
 
-func (d *routingDesk) Execute(ctx context.Context, p effects.Prepared) effects.Candidate {
-	d.calls.Add(1)
+func (routingDesk) Execute(ctx context.Context, p effects.Prepared) effects.Candidate {
 	c := effects.Candidate{ID: p.Request.ID, Key: p.Request.Key, Disposition: "unknown"}
 	if ctx.Err() != nil {
 		return c
@@ -65,107 +71,50 @@ func (d *routingDesk) Execute(ctx context.Context, p effects.Prepared) effects.C
 	return c
 }
 
-func start(ctx context.Context, path string) (err error) {
-	a, err := program()
-	if err != nil {
-		return err
-	}
-	p, err := (author.Application{"triager": {Artifact: a}}).Provision()
-	if err != nil {
-		return err
-	}
-	s, err := runtime.Create(ctx, path, p, runtime.DefaultLimits())
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, s.Close()) }()
-	input, err := s.AdmitInput(ctx, runtime.Input{
-		TransportID: "webhook-783", LogicalID: "ticket-783", Target: triager.Subject,
-		Generation: triager.Generation, Obligation: "ticket", Payload: map[string]schema.Value{"priority": schema.Int(3)},
-	})
-	if err != nil {
-		return err
-	}
-	if !input.Accepted {
-		return fmt.Errorf("ticket rejected: %s", input.Reason)
-	}
-	_, err = s.Run(ctx, runtime.RunOptions{MaxSteps: 20, MaxDispatch: 8})
-	if !errors.Is(err, runtime.ErrCapabilityUnavailable) {
-		return fmt.Errorf("expected unavailable routing desk, got %v", err)
-	}
-	cut, err := runtime.InspectExecution(ctx, path, runtime.DefaultLimits())
-	if err != nil {
-		return err
-	}
-	run, found := cut.Run(triager)
-	if !found || run.Projection.Status != "open" || len(cut.Effects) != 1 ||
-		cut.Effects[0].State != runtime.EffectCommitted || cut.Effects[0].AdapterAttempt != nil {
-		return errors.New("expected an open ticket with an unspent routing request")
-	}
-	fmt.Println("ticket accepted; routing request retained; attempts=0")
-	return nil
-}
-
-func resume(ctx context.Context, path string) (err error) {
-	s, err := runtime.Open(ctx, path, runtime.DefaultLimits())
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, s.Close()) }()
-	desk := new(routingDesk)
-	r, err := s.Run(ctx, runtime.RunOptions{
-		MaxSteps: 20, MaxDispatch: 8, Adapters: map[string]effects.Adapter{capability: desk},
-	})
-	if err != nil {
-		return err
-	}
-	if !r.Quiescent || len(r.OpenRuns) != 0 || desk.calls.Load() != 1 {
-		return errors.New("expected one routing call and a completed ticket")
-	}
-	fmt.Println("routing calls=1; open runs=0")
-	return nil
-}
-
-func run(ctx context.Context, action, path string) error {
-	switch action {
-	case "start":
-		return start(ctx, path)
-	case "resume":
-		return resume(ctx, path)
-	case "inspect":
-		cut, err := runtime.InspectExecution(ctx, path, runtime.DefaultLimits())
+var app = host.App{
+	Name: "triage",
+	// init STORE: one triager waiting for a ticket.
+	Provision: func(args []string) (runtime.Provision, error) {
+		if len(args) != 0 {
+			return runtime.Provision{}, host.ErrUsage
+		}
+		a, err := program()
 		if err != nil {
-			return err
+			return runtime.Provision{}, err
 		}
-		r, found := cut.Run(triager)
-		if !found || r.Projection.Status != "succeeded" || r.Projection.Data["queue"].Text != "expedited" ||
-			len(cut.Effects) != 1 || cut.Effects[0].State != runtime.EffectSettled || cut.Effects[0].AdapterResult == nil {
-			return errors.New("unexpected ticket or effect state")
+		return author.Application{triager.Subject: {Artifact: a}}.Provision()
+	},
+	// admit STORE TICKET-ID PRIORITY
+	Input: func(args []string) (runtime.Input, error) {
+		if len(args) != 2 {
+			return runtime.Input{}, host.ErrUsage
 		}
-		fmt.Println("triager succeeded; queue=expedited")
-	case "replay":
-		r, err := runtime.Replay(ctx, path, runtime.DefaultLimits())
+		priority, err := strconv.ParseInt(args[1], 10, 64)
 		if err != nil {
-			return err
+			return runtime.Input{}, fmt.Errorf("priority: %w", err)
 		}
-		if r.IntentCount != 1 || r.HistoryCount != 5 || len(r.Runs) != 1 || r.Runs[0].ID != triager ||
-			r.Runs[0].Projection.Status != "succeeded" || r.Runs[0].Projection.Data["queue"].Text != "expedited" {
-			return errors.New("unexpected replayed decision")
+		return runtime.Input{
+			TransportID: "webhook-" + args[0], LogicalID: args[0], Target: triager.Subject,
+			Generation: triager.Generation, Obligation: "ticket", Payload: map[string]schema.Value{"priority": schema.Int(priority)},
+		}, nil
+	},
+	// run STORE [--desk-closed]
+	Adapters: func(_ string, args []string) (map[string]effects.Adapter, error) {
+		switch {
+		case len(args) == 0:
+			return map[string]effects.Adapter{capability: routingDesk{}}, nil
+		case len(args) == 1 && args[0] == "--desk-closed":
+			return nil, nil
 		}
-		fmt.Println("replay verified 5 commits, 1 intent; queue=expedited")
-	default:
-		return fmt.Errorf("unknown action %q", action)
-	}
-	return nil
+		return nil, host.ErrUsage
+	},
+	Status: func(snapshot *runtime.ExecutionSnapshot, out io.Writer) error {
+		host.Summarize(snapshot, out)
+		if r, ok := snapshot.Run(triager); ok && r.Projection.Status == "succeeded" {
+			fmt.Fprintf(out, "queue=%s\n", r.Projection.Data["queue"].Text)
+		}
+		return nil
+	},
 }
 
-func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: triage {start|resume|inspect|replay} STORE")
-		os.Exit(2)
-	}
-	if err := run(context.Background(), os.Args[1], os.Args[2]); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-}
+func main() { app.Main() }
