@@ -150,6 +150,34 @@ func (b *inspectionBuilder) buildDeployment() error {
 			}
 		}
 	}
+	if b.admissions != nil {
+		// An admitted template joins the catalogue only through an accepted
+		// admission, whose bytes validateTemplateAdmissions recomputed.
+		admitted := map[string]bool{}
+		for _, a := range b.admissions {
+			if a.Accepted {
+				admitted[a.TemplateID] = true
+			}
+		}
+		for _, r := range b.tables["composition_templates"] {
+			id, _ := r["id"].(string)
+			if _, ok := templates[id]; ok {
+				continue
+			}
+			if !admitted[id] {
+				return corrupt("template %s is neither provisioned nor admitted", id)
+			}
+			t, err := inspectionDecode[compositionTemplate](r, "descriptor")
+			if err != nil {
+				return err
+			}
+			templates[id] = t
+			if b.admittedTemplates == nil {
+				b.admittedTemplates = map[string]compositionTemplate{}
+			}
+			b.admittedTemplates[id] = t
+		}
+	}
 	if len(templates) != len(b.tables["composition_templates"]) {
 		return corrupt("template catalogue size")
 	}

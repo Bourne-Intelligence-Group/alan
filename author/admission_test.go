@@ -91,9 +91,29 @@ func TestAdmittedTemplateRunsEndToEnd(t *testing.T) {
 	if len(in.TemplateAdmissions) != 1 || !in.TemplateAdmissions[0].Accepted || in.TemplateAdmissions[0].TemplateID != bundleTemplateID(t, bundle) {
 		t.Fatalf("admissions %+v", in.TemplateAdmissions)
 	}
-	// The execution view does not cover template admission yet.
-	if _, err = runtime.InspectExecution(t.Context(), path, runtime.DefaultLimits()); !errors.Is(err, runtime.ErrVersion) {
-		t.Fatalf("InspectExecution: %v, want ErrVersion", err)
+	// The execution view explains the spawn of the admitted template.
+	snap, err := runtime.InspectExecution(t.Context(), path, runtime.DefaultLimits())
+	if err != nil {
+		t.Fatalf("InspectExecution: %v", err)
+	}
+	spawned := false
+	for _, v := range snap.Invocations {
+		spawned = spawned || v.TemplateID == bundleTemplateID(t, bundle)
+	}
+	if !spawned {
+		t.Fatalf("no invocation of the admitted template in %d invocations", len(snap.Invocations))
+	}
+	explained := 0
+	for _, o := range snap.Observations {
+		if o.Provenance == "runtime-admission" {
+			if o.Origin != "template_admission" || o.SourceOperationID != in.TemplateAdmissions[0].Operation {
+				t.Fatalf("admission observation %+v", o)
+			}
+			explained++
+		}
+	}
+	if explained != 1 {
+		t.Fatalf("%d admission observations explained", explained)
 	}
 	db, err := sql.Open("sqlite3", path)
 	if err != nil {
@@ -235,6 +255,9 @@ func runRelay(t *testing.T, root Artifact, relay Template, admitted Template, ro
 	if _, err = runtime.Replay(t.Context(), path, runtime.DefaultLimits()); err != nil {
 		t.Fatalf("replay: %v", err)
 	}
+	if _, err = runtime.InspectExecution(t.Context(), path, runtime.DefaultLimits()); err != nil {
+		t.Fatalf("InspectExecution: %v", err)
+	}
 	return state.Projection.Data
 }
 
@@ -351,6 +374,9 @@ func triple(t *testing.T, bundles [3]string, limits runtime.ResourceLimits) (map
 	if _, err = runtime.Replay(t.Context(), path, runtime.DefaultLimits()); err != nil {
 		t.Fatalf("replay: %v", err)
 	}
+	if _, err = runtime.InspectExecution(t.Context(), path, runtime.DefaultLimits()); err != nil {
+		t.Fatalf("InspectExecution: %v", err)
+	}
 	return state.Projection.Data, path
 }
 
@@ -433,6 +459,9 @@ func TestReplayRechecksAdmissions(t *testing.T) {
 			if _, err = runtime.Replay(t.Context(), path, runtime.DefaultLimits()); err == nil {
 				t.Fatal("replay accepted the edit")
 			}
+			if _, err = runtime.InspectExecution(t.Context(), path, runtime.DefaultLimits()); !errors.Is(err, runtime.ErrCorrupt) {
+				t.Fatalf("InspectExecution accepted the edit: %v", err)
+			}
 		})
 	}
 }
@@ -455,5 +484,41 @@ func TestAdmissionNeedsItsFormat(t *testing.T) {
 	p.Composition.Version = "alan/composition/v1"
 	if _, err = runtime.Create(t.Context(), filepath.Join(t.TempDir(), "b.sqlite"), p, runtime.DefaultLimits()); !errors.Is(err, runtime.ErrVersion) {
 		t.Fatalf("template admission on composition v1: %v", err)
+	}
+}
+
+// F6 over time: a spawn may use a template only after its admission. Moving
+// the admission after the spawn is refused by Replay and by InspectExecution.
+func TestInspectionRechecksAdmissionBeforeSpawn(t *testing.T) {
+	bundle, err := AdmissionBundle(invocationTemplate(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, path := admissionStore(t, bundle, nil, runtime.ResourceLimits{MaxInvocations: 2, MaxCreatedRuns: 2, MaxDepth: 1, MaxInFlight: 1, MaxAdmissions: 1, MaxAdmissionBytes: 1 << 20})
+	if _, err = s.Run(t.Context(), runtime.RunOptions{MaxSteps: 100, MaxDispatch: 100, MaxInFlight: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := db.ExecContext(t.Context(), `UPDATE template_admissions SET descriptor=CAST(json_set(descriptor,'$.AfterFact',1000000) AS BLOB)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("edit changed %d rows", n)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = runtime.Replay(t.Context(), path, runtime.DefaultLimits()); err == nil {
+		t.Fatal("replay accepted a spawn before its admission")
+	}
+	if _, err = runtime.InspectExecution(t.Context(), path, runtime.DefaultLimits()); !errors.Is(err, runtime.ErrCorrupt) {
+		t.Fatalf("InspectExecution accepted a spawn before its admission: %v", err)
 	}
 }

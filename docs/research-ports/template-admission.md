@@ -44,10 +44,13 @@ author helpers (`Admit`, `AwaitAdmission`, `InvokeTemplate`, `AwaitTemplate`,
   dispatch admissions, continuations or request authority, which research
   does not have. The causal reconstruction of those features has not been
   extended to admitted templates.
-- **`InspectExecution` returns `ErrVersion`** for formats 57-60. Its in-memory
-  reconstruction does not yet explain admission intents, admission
-  decisions or spawns of admitted templates. `Inspect` and `Replay` run the
-  full F7 check.
+- **`InspectExecution` returned `ErrVersion`** for formats 57-60 when this
+  port landed (alan PR #66). ALN-72 lifted that limit, with no research
+  counterpart because research has no execution view: `InspectExecution`
+  now runs the F7 check, adds admitted templates to its catalogue,
+  re-derives each invocation decision with an in-memory copy of the F4/F6
+  spawn rule over the admissions committed before it, and explains each
+  admission observation (`Origin` `template_admission`).
 - **Table gate.** Research checks its admission tables in its admission-log
   gate. Here they are part of `protocolTables`, so `checkProtocolTables`
   requires them in 57-60 and refuses them in every other number.
@@ -56,5 +59,5 @@ author helpers (`Admit`, `AwaitAdmission`, `InvokeTemplate`, `AwaitTemplate`,
 
 | Research | Here |
 | --- | --- |
-| `author/admission_test.go` (end to end, M1-M5 witnesses, F3 refusal, 5 replay tampers, format refusal) | Same file, with import paths changed. The end-to-end test also checks `Inspection.TemplateAdmissions`, the stored number 57 and `InspectExecution`'s `ErrVersion` |
+| `author/admission_test.go` (end to end, M1-M5 witnesses, F3 refusal, 5 replay tampers, format refusal) | Same file, with import paths changed. The end-to-end test also checks `Inspection.TemplateAdmissions`, the stored number 57 and, since ALN-72, that `InspectExecution` explains the spawn and the admission observation. Every witness store must also pass `InspectExecution`, every replay tamper must be refused by it, and a further tamper moves an admission after the spawn that used it |
 | — | `runtime/api_surface_test.go`: `TemplateAdmission` and `TemplateBundle` registered; golden regenerated |

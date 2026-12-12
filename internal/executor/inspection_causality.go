@@ -450,9 +450,19 @@ func (c *causalCut) readAdmissions() error {
 		}
 		o.Origin, o.SourceOperationID = "release", operation
 	}
+	for op, a := range c.admissions {
+		// A template admission's decision has no transport admission either.
+		// Its observation is explained by its admission row, which
+		// validateTemplateAdmissions has checked.
+		o := c.observations[a.ObservationID]
+		if o == nil || o.Kind != "admission" || o.Provenance != "runtime-admission" || o.Operation != op || a.ObservationID != templateAdmissionObservationID(op) || len(o.Admissions) != 0 {
+			return corrupt("template admission observation %s", a.ObservationID)
+		}
+		o.Origin, o.SourceOperationID = "template_admission", op
+	}
 	for _, o := range c.observations {
 		slices.Sort(o.Admissions)
-		if o.Origin == "release" {
+		if o.Origin == "release" || o.Origin == "template_admission" {
 			continue
 		}
 		switch o.Provenance {
@@ -460,6 +470,8 @@ func (c *causalCut) readAdmissions() error {
 			if len(o.Admissions) == 0 {
 				return corrupt("observation %s has no admission", o.ID)
 			}
+		case "runtime-admission":
+			return corrupt("observation %s has no template admission", o.ID)
 		case "runtime-invocation", "runtime-invocation-request":
 			if o.SourceOperationID == "" {
 				return corrupt("observation %s has no original invocation", o.ID)

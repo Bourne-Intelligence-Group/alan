@@ -52,6 +52,9 @@ func (c *effectCut) checkEffectOrder() error {
 		t := &c.snap.Composition.Templates[i]
 		templates[t.ID] = t
 	}
+	for id, t := range c.admittedTemplates {
+		templates[id] = &t
+	}
 	for _, row := range c.tables["composition_facts"] {
 		f := c.facts[inspectText(row, "id")]
 		id := f.OperationID
@@ -98,9 +101,23 @@ func (c *effectCut) checkEffectOrder() error {
 			r := c.runs[i.Run]
 			root := roots[r.RootID]
 			t := templates[v.TemplateID]
-			reason := admissionEligibility(i.Intent, v.Admission.Invocation.Depth, c.programs[r.ProgramID], *v.Authorization, p.closed[i.Run] || r.Revision != i.revision, p.scopeClosed(i.Run, f.Order), root, t != nil, false)
+			admissionFormat := c.admissions != nil
+			present := t != nil
+			if present && admissionFormat && !c.spawnGraph.provisioned[t.ID] {
+				// An admitted template did not exist before its admission.
+				present = c.admittedBefore("", t.ID, f.Order)
+			}
+			reason := admissionEligibility(i.Intent, v.Admission.Invocation.Depth, c.programs[r.ProgramID], *v.Authorization, p.closed[i.Run] || r.Revision != i.revision, p.scopeClosed(i.Run, f.Order), root, present, admissionFormat)
 			balance := spent[root.ID]
-			if reason == "accepted" {
+			if reason == "accepted" && admissionFormat {
+				var err error
+				if reason, err = c.spawnRule(i.Intent, c.programs[r.ProgramID], root, *t, f.Order); err != nil {
+					return err
+				}
+				if reason == "accepted" {
+					reason = admissionBudget(root, *t, balance)
+				}
+			} else if reason == "accepted" {
 				var parent *compositionTemplate
 				if r.OwningInvocationID != "" {
 					parent = templates[c.invocations[r.OriginOperationID].TemplateID]

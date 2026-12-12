@@ -221,6 +221,16 @@ type inspectionBuilder struct {
 	facts              map[string]compositionFact
 	authorizations     map[string]Authorization
 	lifecycle          map[string]LifecycleResult
+	// admissions holds the template admissions of a template-admission
+	// store (formats 57-60), by operation, after validateTemplateAdmissions
+	// has checked them. Nil for every other format.
+	admissions map[string]TemplateAdmission
+	// spawnGraph is the retained template and binding graph the F4 rule
+	// reads, for the same formats.
+	spawnGraph *replayTemplates
+	// admittedTemplates are the catalogue entries that accepted admissions
+	// added. The snapshot's Composition stays the provisioned profile.
+	admittedTemplates map[string]compositionTemplate
 }
 
 // InspectExecution reads one coherent SQLite cut without acquiring an owner,
@@ -251,12 +261,6 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 	}
 	if s.StorageVersion, err = storedSchemaNumber(ctx, tx); err != nil {
 		return nil, err
-	}
-	if isTemplateAdmissionFormat(s.StorageVersion) {
-		// The execution view does not yet explain admission intents,
-		// admission decisions or spawns of admitted templates (Phase 4F).
-		// Inspect and Replay check these stores in full.
-		return nil, ErrVersion
 	}
 	base := protocolSchemaNumber(s.StorageVersion)
 
@@ -307,6 +311,26 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 		// causality builder then explains the release observation by its row.
 		if _, err = validateReleases(ctx, tx, limits); err != nil {
 			return nil, err
+		}
+	}
+	if isTemplateAdmissionFormat(s.StorageVersion) {
+		// The F7 check recomputes every admission and every spawn over an
+		// edge the provisioned catalogue did not approve. The builders below
+		// then accept exactly the admitted templates, admission intents and
+		// admission observations it vouched for.
+		if err = validateTemplateAdmissions(ctx, tx, limits); err != nil {
+			return nil, err
+		}
+		list, err := readTemplateAdmissions(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		if b.spawnGraph, err = loadReplayTemplates(ctx, tx, limits); err != nil {
+			return nil, err
+		}
+		b.admissions = make(map[string]TemplateAdmission, len(list))
+		for _, a := range list {
+			b.admissions[a.Operation] = a
 		}
 	}
 	// Everything used below came from this transaction. Release the read mark

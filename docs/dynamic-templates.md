@@ -45,7 +45,6 @@ Other refusal reasons are `source_closed`, `scope_closed`, `declaration_denied` 
 ## Limits
 
 - Template admission is available only on the composition drain line: formats 57 and 59, with receipt-conflict promotions 58 and 60 ([format registry](releases/format-registry.md)). It cannot be combined with dispatch admissions, continuations, request authority, reconciliation or unknown release.
-- `InspectExecution` returns `ErrVersion` for these stores. `Inspect` and `Replay` check them in full.
 - Replay accepts the `source_closed` and `scope_closed` refusals as recorded rather than re-deriving them. The retained template rows are checked against the admissions that created them, not against an independent log.
 - Authority never shrinks: there is no revocation. A dynamic agent can do anything its ceiling allows, as a provisioned one can. The allowance limits who may admit, not whether a written program is useful.
 - One store has one trusted writer, as everywhere in this runtime.

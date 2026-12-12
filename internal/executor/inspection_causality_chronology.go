@@ -35,6 +35,9 @@ func (b *inspectionBuilder) checkCreationChronology() error {
 		for _, t := range b.snap.Composition.Templates {
 			c.templates[t.ID] = t
 		}
+		for id, t := range b.admittedTemplates {
+			c.templates[id] = t
+		}
 		for id := range b.authorizations {
 			i := b.intents[id]
 			v := b.invocations[b.runs[i.Run].OriginOperationID]
