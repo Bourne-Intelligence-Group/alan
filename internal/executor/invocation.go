@@ -315,18 +315,33 @@ func (s *Store) AdmitInvocation(ctx context.Context, operation string) (composit
 		a.Reason = "source_closed"
 	case closed:
 		a.Reason = "scope_closed"
-	case !declared || declaration.TemplateID != intent.Target || intent.Generation != 1:
+	case !declared || !declaration.Dynamic && declaration.TemplateID != intent.Target || declaration.Dynamic && !s.templateAdmission || intent.Generation != 1:
 		a.Reason = "declaration_denied"
 	case templateErr != nil:
 		a.Reason = "template_missing"
-	case !slices.Contains(root.Templates, intent.Target):
+	case !s.templateAdmission && !slices.Contains(root.Templates, intent.Target):
 		a.Reason = "template_denied"
 	case invocation.Depth > root.Limits.MaxDepth:
 		a.Reason = "depth_limit"
 	case declaration.Input.Record.Validate(intent.Payload) != nil:
 		a.Reason = "schema_invalid"
 	}
-	if a.Reason == "accepted" && parent.InvocationID != "" {
+	if a.Reason == "accepted" && s.templateAdmission {
+		// Phase 4F: provisioned edges keep today's rule; every other spawn
+		// must be visible under the root and within the caller's ceiling.
+		rules, e := newTemplateRules(ctx, tx, root)
+		if e != nil {
+			return a, e
+		}
+		var pb *compositionBinding
+		if parent.InvocationID != "" {
+			pb = &parent
+		}
+		if a.Reason, e = rules.spawnRule(intent.Run, pb, declaration, t); e != nil {
+			return a, e
+		}
+	}
+	if a.Reason == "accepted" && !s.templateAdmission && parent.InvocationID != "" {
 		pt, e := loadCompositionTemplate(ctx, tx, parent.TemplateID)
 		if e != nil {
 			return a, e
@@ -335,7 +350,7 @@ func (s *Store) AdmitInvocation(ctx context.Context, operation string) (composit
 			a.Reason = "template_denied"
 		}
 	}
-	if a.Reason == "accepted" {
+	if a.Reason == "accepted" && !s.templateAdmission {
 		for _, capability := range t.Capabilities {
 			if !slices.Contains(root.Capabilities, capability) {
 				a.Reason = "capability_denied"

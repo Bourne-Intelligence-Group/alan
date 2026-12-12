@@ -91,6 +91,8 @@ var publicTypes = map[string]reflect.Type{
 	"ReleaseBasis":          reflect.TypeFor[ReleaseBasis](),
 	"ReleaseStatus":         reflect.TypeFor[ReleaseStatus](),
 	"UnknownRelease":        reflect.TypeFor[UnknownRelease](),
+	"TemplateAdmission":     reflect.TypeFor[TemplateAdmission](),
+	"TemplateBundle":        reflect.TypeFor[TemplateBundle](),
 	"ReceiptGrant":          reflect.TypeFor[ReceiptGrant](),
 	"ReceiveWait":           reflect.TypeFor[ReceiveWait](),
 	"ReconciliationProfile": reflect.TypeFor[ReconciliationProfile](),

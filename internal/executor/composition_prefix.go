@@ -78,7 +78,11 @@ func (x *compositionPrefix) freeze(run RunID, trigger string, order int64) (comp
 	}
 	return x.capture(scope, run, trigger, order, status), true
 }
-func (x *compositionPrefix) validateAdmission(ctx context.Context, q queryer, l Limits, a compositionAdmission) error {
+func (x *compositionPrefix) validateAdmission(ctx context.Context, q queryer, l Limits, a compositionAdmission, order int64) error {
+	admissionFormat, err := templateAdmissionIn(ctx, q)
+	if err != nil {
+		return err
+	}
 	id := a.Invocation.OperationID
 	i, ok := x.intents[id]
 	if !ok || i.Kind != "invocation" || !x.authorized[id] {
@@ -119,8 +123,39 @@ func (x *compositionPrefix) validateAdmission(ctx context.Context, q queryer, l 
 	if templateErr != nil && !errors.Is(templateErr, sql.ErrNoRows) {
 		return templateErr
 	}
-	reason := admissionEligibility(i, expected.Depth, p, auth, x.states[i.Run].Status != "open" || state.Revision != source.revision, x.closed(i.Run), root, templateErr == nil)
-	if reason == "accepted" {
+	if templateErr == nil && admissionFormat {
+		// An admitted template did not exist before its admission.
+		prov, e := provisionedTemplates(ctx, q)
+		if e != nil {
+			return e
+		}
+		if _, ok := prov[t.ID]; !ok {
+			if seen, e := admittedAsOf(ctx, q, "", t.ID, order); e != nil {
+				return e
+			} else if !seen {
+				templateErr = sql.ErrNoRows
+			}
+		}
+	}
+	reason := admissionEligibility(i, expected.Depth, p, auth, x.states[i.Run].Status != "open" || state.Revision != source.revision, x.closed(i.Run), root, templateErr == nil, admissionFormat)
+	if reason == "accepted" && admissionFormat {
+		rules, e := newTemplateRules(ctx, q, root)
+		if e != nil {
+			return e
+		}
+		rules.asOf = order
+		var pb *compositionBinding
+		if hasParent {
+			pb = &parent
+		}
+		declaration := p.Author.Invocations[i.Obligation]
+		if reason, e = rules.spawnRule(i.Run, pb, declaration, t); e != nil {
+			return e
+		}
+		if reason == "accepted" {
+			reason = admissionBudget(root, t, x.charges[root.ID])
+		}
+	} else if reason == "accepted" {
 		var parentTemplate *compositionTemplate
 		if hasParent {
 			pt, err := loadCompositionTemplate(ctx, q, parent.TemplateID)

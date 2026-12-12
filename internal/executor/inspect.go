@@ -24,6 +24,9 @@ type Inspection struct {
 	// Releases lists operator releases of unknown adapter awaits (formats
 	// 47-50), each checked against its gate.
 	Releases []ReleaseStatus `json:",omitempty"`
+	// TemplateAdmissions lists Phase 4F template admissions (formats 57-60),
+	// each checked by the F7 replay check.
+	TemplateAdmissions []TemplateAdmission `json:",omitempty"`
 }
 
 var inspectionTables = []string{"metadata", "programs", "subjects", "permissions", "runs", "history", "observations", "intents", "attempts", "admissions", "lifecycle_results", "settlements", "terminal_obligations", "message_acknowledgments", "run_origins", "external_attempts", "external_receipts", "corpus_assets", "adapter_attempts", "adapter_results"}
@@ -119,6 +122,12 @@ func Inspect(ctx context.Context, path string, limits Limits) (snapshot Inspecti
 			return snapshot, err
 		}
 		if snapshot.Releases, err = releaseStatuses(ctx, tx); err != nil {
+			return snapshot, err
+		}
+	}
+	if isTemplateAdmissionFormat(stored) {
+		// validateLedger has already run validateTemplateAdmissions.
+		if snapshot.TemplateAdmissions, err = readTemplateAdmissions(ctx, tx); err != nil {
 			return snapshot, err
 		}
 	}

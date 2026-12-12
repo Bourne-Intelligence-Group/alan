@@ -103,6 +103,11 @@ func validateInvocationDeclarations(p Program, allowed []string, templates map[s
 		return nil
 	}
 	for _, d := range p.Author.Invocations {
+		if d.Dynamic {
+			// A Dynamic declaration (Phase 4F) names no template: its spawn
+			// is checked at admission time against the caller's ceiling.
+			continue
+		}
 		t, ok := templates[d.TemplateID]
 		if !ok {
 			return fmt.Errorf("undeployed invocation declaration")
@@ -122,21 +127,21 @@ func validateInvocationDeclarations(p Program, allowed []string, templates map[s
 	for _, in := range p.Code {
 		if in.Effect != nil && in.Effect.Kind == "invocation" {
 			e := in.Effect
-			if e.Obligation.Literal == nil || e.Target.Literal == nil || e.Generation.Literal == nil {
+			if e.Obligation.Literal == nil || e.Generation.Literal == nil {
 				return fmt.Errorf("dynamic invocation authority")
 			}
 			d, ok := p.Author.Invocations[e.Obligation.Literal.Text]
-			if !ok || d.TemplateID != e.Target.Literal.Text || e.Generation.Literal.Number != 1 {
+			if !ok || e.Generation.Literal.Number != 1 || d.Dynamic != (e.Target.Literal == nil) || !d.Dynamic && d.TemplateID != e.Target.Literal.Text {
 				return fmt.Errorf("undeclared invocation instruction")
 			}
 		}
 		if in.Match != nil && in.Match.Kind == "invocation" {
 			m := in.Match
-			if m.Obligation.Literal == nil || m.Source.Literal == nil || m.Generation.Literal == nil || m.Provenance != "runtime-invocation" {
+			if m.Obligation.Literal == nil || m.Generation.Literal == nil || m.Provenance != "runtime-invocation" {
 				return fmt.Errorf("invalid invocation outcome boundary")
 			}
 			d, ok := p.Author.Invocations[m.Obligation.Literal.Text]
-			if !ok || m.Source.Literal.Text != d.TemplateID || m.Generation.Literal.Number != 1 {
+			if !ok || m.Generation.Literal.Number != 1 || d.Dynamic != (m.Source.Literal == nil) || !d.Dynamic && m.Source.Literal.Text != d.TemplateID {
 				return fmt.Errorf("undeclared invocation outcome")
 			}
 		}

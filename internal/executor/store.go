@@ -62,6 +62,12 @@ type Provision struct {
 	// (Store.ReleaseUnknown). It cannot be combined with composition or
 	// reconciliation.
 	UnknownRelease bool `json:",omitempty"`
+	// TemplateAdmission creates a template-admission store (formats 57 and
+	// 59): composition drain v2 plus Phase 4F template admission
+	// (AdmitTemplate). It needs a v2 Composition without dispatch
+	// admissions, continuations or request authority, and excludes
+	// reconciliation and release.
+	TemplateAdmission bool `json:",omitempty"`
 }
 type Authority struct {
 	Run                       RunID
@@ -106,6 +112,7 @@ type Store struct {
 	executionFallbacks uint64
 	dispatchAdmissions bool // scoped ordinary adapter admissions are journaled in this format
 	release            bool // formats 47-50 (Phase 4E release)
+	templateAdmission  bool // formats 57-60 (Phase 4F template admission)
 }
 
 // Every protocol ledger is retained. Later protocol slices supply their operations;
@@ -523,6 +530,26 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		}
 	}
 	scoped := len(p.Assets) > 0 || p.AssetScopes != nil
+	if p.TemplateAdmission {
+		if composition == nil || composition.Version != compositionDrainProtocolVersion || p.Reconciliation != nil || p.UnknownRelease ||
+			composition.RecordDispatchAdmissions || len(composition.Continuations) != 0 || composition.RequestAuthority != "" {
+			return ErrVersion
+		}
+		if _, err = tx.ExecContext(ctx, templateAdmissionDDL); err != nil {
+			return err
+		}
+		s.templateAdmission = true
+	}
+	if composition != nil {
+		for _, r := range composition.Roots {
+			if r.Limits.MaxAdmissions < 0 || r.Limits.MaxAdmissionBytes < 0 {
+				return fmt.Errorf("negative admission limit")
+			}
+			if !p.TemplateAdmission && (r.Limits.MaxAdmissions != 0 || r.Limits.MaxAdmissionBytes != 0) {
+				return ErrVersion
+			}
+		}
+	}
 	if p.UnknownRelease {
 		if composition != nil || p.Reconciliation != nil {
 			return ErrVersion
@@ -534,6 +561,9 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		version = releaseCreationFormat(scoped)
 	} else if composition != nil && composition.Version == compositionDrainProtocolVersion {
 		version = drainCreationFormat(p.Reconciliation != nil, scoped, composition.RecordDispatchAdmissions, len(composition.Continuations) != 0)
+		if p.TemplateAdmission {
+			version = templateAdmissionCreationFormat(scoped)
+		}
 	} else if scoped {
 		version += assetScopeFormatOffset
 	}
@@ -561,14 +591,17 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		}
 	}
 	for _, a := range p.Programs {
-		if composition == nil {
-			var program Program
-			if err = decode(a.Bytes, &program); err != nil {
-				return err
-			}
-			if programHasInvocations(program) {
-				return ErrVersion
-			}
+		var program Program
+		if err = decode(a.Bytes, &program); err != nil {
+			return err
+		}
+		// Admission declarations and dynamic invocation sites need the
+		// Phase 4F rules, which only the template-admission formats enforce.
+		if programUsesAdmission(program) && !p.TemplateAdmission {
+			return ErrVersion
+		}
+		if composition == nil && programHasInvocations(program) {
+			return ErrVersion
 		}
 		if err = insertArtifact(ctx, tx, a, limits); err != nil {
 			return err
@@ -824,6 +857,7 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 	s.reconciliation = protocolSchemaNumber(stored) == reconciliationSchemaVersion
 	s.dispatchAdmissions = hasDispatchAdmissionSchema(stored)
 	s.release = isReleaseFormat(stored)
+	s.templateAdmission = isTemplateAdmissionFormat(stored)
 	s.namespace = report.Namespace
 	for _, r := range report.Runs {
 		if r.Projection.Status != "open" {

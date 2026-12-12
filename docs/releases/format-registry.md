@@ -50,6 +50,10 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 49 | Asset-scoped 47 | `scopedReleaseSchema` | scoped | Not used |
 | 50 | Asset-scoped 48 | `scopedReleaseConflictSchema` | scoped | Not used |
 | 51–56 | **Reserved** for further release lines (Phase 4E) | explicit constants | — | Not used |
+| 57 | Template admission (Phase 4F) on the composition drain line 31: `alan/composition/v2` plus the tables `template_admissions` and `admitted_templates` (`Provision.TemplateAdmission`) | `templateAdmissionSchema` (`template_admission_formats.go`) | unscoped | Not used |
+| 58 | 57 with conflicting receipt evidence retained | `templateAdmissionConflictSchema` | unscoped | Not used |
+| 59 | Asset-scoped 57 | `scopedTemplateAdmissionSchema` | scoped | Not used |
+| 60 | Asset-scoped 58 | `scopedTemplateAdmissionConflictSchema` | scoped | Not used |
 | 100–109 | Research's Phase 2E admission-log formats | — | — | Research only. Never used here. |
 | 110–119 | **Reserved** for the runtime port of the Phase 2E admission log | explicit constants, to be assigned by the port | — | Not used |
 | 120, 121 | Research's Phase 4E release line: ordinary computation with the admission log and operator release of unknown adapter awaits, and its receipt-conflict promotion | — | — | Research only. Never used here. |
@@ -57,12 +61,13 @@ Constants are in `internal/executor` at the commit that adds this file.
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**57 is the first unreserved number.** Numbers 57–99 and from 124 up are free. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**61 is the first unreserved number.** Numbers 61–99 and from 124 up are free. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Phase 4F template admission (122–123 research), 2026-12-12 (ALN-62)
 
 - **Research 122 and 123.** alan-research assigned 122 (`alan-research/composition-v2/log-v1/template-admission-v1`) and its receipt-conflict promotion 123 for the research implementation of the [Phase 4F contract](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase4f/00-contract.md): a run admits a content-addressed template at run time, checked against its authority at admission and against the spawning run's authority at every spawn, and charged to a new admission dimension of the root envelope. They are research only and are never used here. Research also assigned program semantics `alan/1k/v1` (compiler `alan/author/v6`) for its `author` package.
 - **The port (ALN-63)** takes its own numbers and, if it adds these rules to `alan/1j/v1`, its own semantics string. Each is added here and in the research half before code uses it. No block is reserved now, because the port decides which composition lines (31–46 and their scoped forms) gain an admission form.
+- **Assigned 57–60 (ALN-63, 2026-12-12).** Only the composition drain line 31 gains an admission form, with its asset-scoped form 35 and the receipt-conflict promotion of each: 57 (template admission on the tables of 31), 58 (57 promoted), 59 (asset-scoped 57), 60 (59 promoted). They are rows of `drainFormats`, looked up like the other drain rows and never computed by offset. `Provision.TemplateAdmission` creates 57, or 59 when the provision has assets or an asset scope. `Create` refuses it with reconciliation, dispatch admissions, continuations, request authority or unknown release (`ErrVersion`), so v1 composition, 32, 39–46 and the release line have no admission form. Programs with admission declarations or dynamic invocation sites use program semantics `alan/1l/v1` (compiler `alan/author/v7`): `alan/1j/v1` plus the admission rules. Research's registry records 57–60 and `alan/1l/v1` as runtime only.
 
 ## Invariants of 3–30
 

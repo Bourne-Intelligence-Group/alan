@@ -69,6 +69,16 @@ type Provision struct {
 	// Store.ReleaseUnknown. It cannot be combined with Composition or
 	// Reconciliation, which return ErrVersion.
 	UnknownRelease bool `json:",omitempty"`
+	// TemplateAdmission creates a template-admission store (formats 57 and
+	// 59): an alan/composition/v2 Composition in which a run whose program
+	// declares Admissions may admit a template at run time and any run
+	// under the same root may spawn it (Phase 4F). Every spawn that the
+	// provisioned catalogue did not approve is checked against the
+	// spawning run's authority. It needs Composition without dispatch
+	// admissions, continuations or request authority, and cannot be
+	// combined with Reconciliation or UnknownRelease (ErrVersion). Programs
+	// that declare Admissions or DynamicInvocations need it.
+	TemplateAdmission bool `json:",omitempty"`
 }
 
 // Subject is a retained agent identity. Generation, Owner and Revision identify
@@ -197,6 +207,16 @@ type UnknownRelease = executor.UnknownRelease
 // ReleaseStatus reports one retained release in Inspection.Releases, including
 // whether a result arrived after it.
 type ReleaseStatus = executor.ReleaseStatus
+
+// TemplateBundle is the payload of a template admission: a template
+// descriptor and its member programs' artifacts (Phase 4F). author.Admit
+// sends one encoded by author.AdmissionBundle.
+type TemplateBundle = executor.TemplateBundle
+
+// TemplateAdmission is one retained admission decision, listed in
+// Inspection.TemplateAdmissions. An accepted admission names the template
+// by the digest of its bytes and records what it charged to the root.
+type TemplateAdmission = executor.TemplateAdmission
 
 // Value is a typed scalar or bounded record list; it is schema.Value. Use the
 // schema package to build values and Equal to compare them.

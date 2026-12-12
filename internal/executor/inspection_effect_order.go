@@ -98,7 +98,7 @@ func (c *effectCut) checkEffectOrder() error {
 			r := c.runs[i.Run]
 			root := roots[r.RootID]
 			t := templates[v.TemplateID]
-			reason := admissionEligibility(i.Intent, v.Admission.Invocation.Depth, c.programs[r.ProgramID], *v.Authorization, p.closed[i.Run] || r.Revision != i.revision, p.scopeClosed(i.Run, f.Order), root, t != nil)
+			reason := admissionEligibility(i.Intent, v.Admission.Invocation.Depth, c.programs[r.ProgramID], *v.Authorization, p.closed[i.Run] || r.Revision != i.revision, p.scopeClosed(i.Run, f.Order), root, t != nil, false)
 			balance := spent[root.ID]
 			if reason == "accepted" {
 				var parent *compositionTemplate

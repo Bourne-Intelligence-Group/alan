@@ -82,6 +82,8 @@ runtime.RunState = executor.RunState
 runtime.Store = runtime.Store
 runtime.Subject = executor.Subject
 runtime.TargetState = executor.TargetState
+runtime.TemplateAdmission = executor.TemplateAdmission
+runtime.TemplateBundle = executor.TemplateBundle
 runtime.TerminalDestination = executor.TerminalDestination
 runtime.UnknownRelease = executor.UnknownRelease
 runtime.Value = schema.Value
@@ -421,6 +423,7 @@ executor.Inspection: struct
 	field Roots []executor.RootCompletion
 	field ReceiptEvidence []executor.ReceiptEvidence `json:",omitempty"`
 	field Releases []executor.ReleaseStatus `json:",omitempty"`
+	field TemplateAdmissions []executor.TemplateAdmission `json:",omitempty"`
 
 executor.InspectionFeatures: struct
 	field RequestAuthority bool `json:",omitempty"`
@@ -642,6 +645,23 @@ executor.TargetState: struct
 	field RetryCancelled bool
 	field Projection executor.Projection
 
+executor.TemplateAdmission: struct
+	field Operation string
+	field Root string
+	field Admitter executor.RunID
+	field Accepted bool
+	field Reason string
+	field TemplateID string `json:",omitempty"`
+	field Bytes int64
+	field Validator string
+	field Decision int64
+	field ObservationID string
+	field AfterFact int64
+
+executor.TemplateBundle: struct
+	field Template executor.compositionTemplate
+	field Programs []executor.Artifact
+
 executor.TerminalDestination: struct
 	field Target string
 	field Obligation string
@@ -698,6 +718,8 @@ executor.compositionLimits: struct
 	field MaxDepth int64
 	field MaxEffects int64
 	field MaxInFlight int64
+	field MaxAdmissions int64 `json:",omitempty"`
+	field MaxAdmissionBytes int64 `json:",omitempty"`
 
 executor.compositionOutcome: struct
 	field ID string
@@ -868,6 +890,7 @@ runtime.Provision: struct
 	field Runs []executor.InitialRun
 	field Permissions []executor.Permission
 	field UnknownRelease bool `json:",omitempty"`
+	field TemplateAdmission bool `json:",omitempty"`
 
 runtime.RunOptions: struct
 	field Adapters map[string]effects.Adapter

@@ -334,7 +334,9 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 	}
 }
 func (s *Store) deliverOrdinary(ctx context.Context, delivery pendingDelivery) (err error) {
-	if delivery.kind == "invocation" {
+	if delivery.kind == "admission" {
+		_, err = s.AdmitTemplate(ctx, delivery.intent)
+	} else if delivery.kind == "invocation" {
 		if _, err = s.AdmitInvocation(ctx, delivery.intent); err == nil {
 			_, err = s.SettleInvocation(ctx, delivery.intent)
 		}
@@ -541,6 +543,16 @@ func pendingDeliveries(ctx context.Context, q queryer) ([]pendingDelivery, error
 		return nil, err
 	}
 	for id, intent := range intents {
+		if intent.Kind == "admission" {
+			var n int
+			if err = q.QueryRowContext(ctx, "SELECT count(*) FROM template_admissions WHERE operation_id=?", id).Scan(&n); err != nil {
+				return nil, err
+			}
+			if n == 0 {
+				pending = append(pending, pendingDelivery{key: identity("admission-delivery", id), intent: id, kind: "admission"})
+			}
+			continue
+		}
 		if intent.Kind == "invocation" {
 			var n int
 			if err = q.QueryRowContext(ctx, "SELECT count(*) FROM composition_outcome_deliveries WHERE operation_id=?", id).Scan(&n); err != nil {
@@ -672,6 +684,11 @@ func (s *Store) finishRun(ctx context.Context, report RunReport, quiescent bool,
 		}
 		if count == 0 && intent.Kind == "invocation" {
 			if err = s.conn.QueryRowContext(ctx, "SELECT count(*) FROM composition_outcome_deliveries WHERE operation_id=?", id).Scan(&count); err != nil {
+				return report, errors.Join(runErr, err)
+			}
+		}
+		if count == 0 && intent.Kind == "admission" {
+			if err = s.conn.QueryRowContext(ctx, "SELECT count(*) FROM template_admissions WHERE operation_id=?", id).Scan(&count); err != nil {
 				return report, errors.Join(runErr, err)
 			}
 		}
