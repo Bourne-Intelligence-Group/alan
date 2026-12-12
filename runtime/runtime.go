@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"github.com/Bourne-Intelligence-Group/alan/observe"
 	"time"
 
 	"github.com/Bourne-Intelligence-Group/alan/effects"
@@ -157,6 +158,13 @@ type RunOptions struct {
 	// It is also how long Run can wait for admitted calls after a budget is
 	// exhausted, since those calls are allowed to finish.
 	ExternalTimeout time.Duration
+	// Observer, when set, receives live events: run start and end, each
+	// committed step, each local delivery and each adapter or external
+	// call's start and accounted outcome (package observe). Events are
+	// emitted after the decision they describe commits; the runner ignores
+	// the observer's behaviour, including panics, so it cannot change what
+	// is recorded. Replay and recovery emit nothing.
+	Observer observe.Observer
 }
 
 // RunReport combines counts for this call with retained state at its final cut.

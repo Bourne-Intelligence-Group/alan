@@ -802,6 +802,30 @@ externalwire.Request: struct
 	field Sequence int64
 	field Delta int64
 
+observe.Event: struct
+	field Kind observe.Kind
+	field Time time.Time
+	field Subject string
+	field Generation int64
+	field Sequence int64
+	field Status string
+	field Operation string
+	field Delivery string
+	field Transport string
+	field Capability string
+	field Duration time.Duration
+	field Disposition string
+	field Usage *effects.Usage
+	field Steps int
+	field Dispatches int
+	field Quiescent bool
+	field Err string
+
+observe.Kind: string
+
+observe.Observer: interface
+	method Observe func(context.Context, observe.Event)
+
 receiptquery.Query: struct
 	field QueryID string
 	field QueryKey string
@@ -898,6 +922,7 @@ runtime.RunOptions: struct
 	field MaxDispatch int
 	field MaxInFlight int
 	field ExternalTimeout time.Duration
+	field Observer observe.Observer
 
 runtime.RunProgress: struct
 	field Steps int
