@@ -33,6 +33,27 @@ An application built on [`host`](host.md) takes `run --events text STORE` or `ru
 
 `observe.Slog(logger)` logs each event at Info level with the event kind as the message and its nonzero fields as attributes. `observe.Attrs(e)` returns the same attributes for a logger of your own. `observe.Func` adapts a function.
 
+## OpenTelemetry
+
+[`observe/otel`](../observe/otel/otel.go) is a separate Go module, `github.com/Bourne-Intelligence-Group/alan/observe/otel`, so the alan module itself gains no dependency. It turns events into spans and metrics on the providers you configure:
+
+```go
+o, err := otel.New(otel.Options{TracerProvider: tp, MeterProvider: mp}) // nil means the global providers
+report, err := store.Run(ctx, runtime.RunOptions{Adapters: adapters, Observer: o})
+```
+
+| Signal | Name | Attributes |
+| :--- | :--- | :--- |
+| Span per `Run` call, child of any span in `ctx` | `alan.run` | `alan.run.steps`, `alan.run.dispatches`, `alan.run.quiescent`; error status when the run returned an error |
+| Span per adapter or external call, child of the run span | `alan.call` | `alan.subject`, `alan.generation`, `alan.operation`, `alan.transport`, `alan.capability`, `alan.disposition`, and `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` when the adapter reported usage |
+| Counter | `alan.steps` | `alan.status` |
+| Counter | `alan.deliveries` | `alan.delivery` |
+| Counter | `alan.calls` | `alan.capability`, `alan.transport`, `alan.disposition` |
+| Histogram, seconds | `alan.call.duration` | as `alan.calls` |
+| Histogram, tokens | `gen_ai.client.token.usage` | `gen_ai.token.type` (`input` or `output`), `alan.capability` |
+
+A call span runs from dispatch admission to accounting. A call whose start this observer did not see, such as one admitted by an earlier process, gets `alan.call.resumed=true` and no latency sample. A call span still open when its run returns gets `alan.call.unfinished=true` and no disposition, because the observer did not see one; inspect the store for its outcome. Exporters, sampling and resources are configured on the providers, through the OpenTelemetry SDK.
+
 ## What an observer cannot do
 
 Events are a view, never a record:
@@ -48,4 +69,5 @@ The runner calls `Observe` synchronously, from its scheduling goroutine, one eve
 
 - Events are not durable. A process that is killed loses events it had not yet emitted, and an observer that fails loses what it was given. Use `Inspect` and `Replay` for anything that must be complete.
 - Token usage is what the provider reported, copied from the retained result. ALAN does not price it.
-- There are no metrics, traces or dashboards in this module. An OpenTelemetry adapter is planned as a separate module so the core keeps no telemetry dependency.
+- The alan module has no metrics or traces of its own and no dashboards. For those, use the OpenTelemetry adapter below, which is a separate module.
+- One `observe/otel` Observer follows one `Run` call at a time. Give each concurrent run its own.

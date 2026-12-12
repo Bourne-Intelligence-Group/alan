@@ -164,6 +164,39 @@ jobs:
           fi
       - run: govulncheck ./...
       - run: govulncheck -tags integration ./...
+  otel:
+    # The optional OpenTelemetry adapter (ALN-70) is its own module so the
+    # root module has no OpenTelemetry dependency, and the root's ./... does
+    # not reach it. This job gives it the same gates: module checks, vet,
+    # race tests, govulncheck and the license policy. Its go.mod replaces alan
+    # with this checkout, so it is tested against the observe package here.
+    name: OpenTelemetry adapter
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: observe/otel
+    env:
+      ALLOWED_LICENSES: Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: observe/otel/go.mod
+      - run: go mod verify
+      - run: go mod tidy -diff
+      - run: go build ./... && go vet ./...
+      - run: go test -race -count=1 -timeout 10m ./...
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+      - run: govulncheck ./...
+      - run: go install github.com/google/go-licenses/v2@v2.0.1
+      - run: go-licenses check ./... --allowed_licenses="$ALLOWED_LICENSES"
+      - name: License report and review flags
+        run: |
+          go-licenses report ./... > "$RUNNER_TEMP/licenses.csv"
+          python3 ../../tools/license_review.py "$RUNNER_TEMP/licenses.csv"
   licenses:
     # A separate job so it adds no time to the others. go-licenses classifies
     # each dependency's license and fails on anything outside the allow-list.
