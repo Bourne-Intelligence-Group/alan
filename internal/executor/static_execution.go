@@ -88,6 +88,11 @@ func (s *Store) commitExecutionTx(ctx context.Context, tx *sql.Tx, d *executionD
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if err := s.checkOwnership(); err != nil {
+		s.disableExecution()
+		_ = tx.Rollback() // nothing of this transaction may land; callers' deferred Rollback is then a no-op
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		s.disableExecution()
 		return err

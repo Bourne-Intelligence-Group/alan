@@ -153,6 +153,9 @@ type externalCompletion struct {
 
 // prepareExternalWork retains authorization before exposing transport work.
 func (s *Store) prepareExternalWork(ctx context.Context, id string, timeout time.Duration) (*externalWork, error) {
+	if err := s.checkOwnership(); err != nil {
+		return nil, err
+	}
 	a, fresh, err := s.prepareExternal(ctx, id)
 	if err != nil {
 		return nil, err

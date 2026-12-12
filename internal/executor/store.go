@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -25,6 +26,11 @@ import (
 var ErrConflict = errors.New("identity conflict")
 var ErrStale = errors.New("stale authority")
 var ErrLocked = errors.New("store already active")
+
+// ErrOwnershipLost means the owner lock this store holds is no longer the file
+// at its lock path (it was unlinked or replaced), so another process may have
+// become a second owner. The store refuses every later write and dispatch.
+var ErrOwnershipLost = errors.New("store ownership lost")
 
 type Artifact struct {
 	ID, Semantics string
@@ -102,9 +108,11 @@ type Store struct {
 	db               *sql.DB
 	conn             *sql.Conn
 	lock             *os.File
-	lockMu           sync.Mutex // protects lockHolds and lockReleased
-	lockHolds        int        // adapter calls still running, abandoned ones included
-	lockReleased     bool       // Close ran; the last hold closes lock
+	lockPath         string      // path+".lock" that lock was opened at
+	ownershipLost    atomic.Bool // sticky once checkOwnership sees a different or missing lock file
+	lockMu           sync.Mutex  // protects lockHolds and lockReleased
+	lockHolds        int         // adapter calls still running, abandoned ones included
+	lockReleased     bool        // Close ran; the last hold closes lock
 	limits           Limits
 	closed           bool
 	namespace        string
@@ -395,7 +403,7 @@ func createStore(ctx context.Context, path string, p Provision, limits Limits, c
 	if err = boundary.Reached(ctx, boundary.Event{Boundary: "store.create", Phase: "committed"}); err != nil {
 		return nil, err
 	}
-	s.db, s.conn, s.lock = destination.db, destination.conn, lock
+	s.db, s.conn, s.lock, s.lockPath = destination.db, destination.conn, lock, real+".lock"
 	s.initializeExecution(ctx)
 	return s, nil
 }
@@ -876,9 +884,44 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
-	s.lock = lock
+	s.lock, s.lockPath = lock, real+".lock"
 	s.initializeExecution(ctx)
 	return s, nil
+}
+
+// checkOwnership detects loss of the owner lock: the open lock file must still
+// be the file at the lock path. flock excludes a second owner only while every
+// Open locks that same inode, so an unlinked or replaced lock file lets a second
+// Open succeed (FR-20261205-2). This is detection, not exclusion. A loss that
+// happens between this check and the commit or call that follows it is not
+// seen until the next check.
+func (s *Store) checkOwnership() error {
+	if s.ownershipLost.Load() {
+		return ErrOwnershipLost
+	}
+	s.lockMu.Lock()
+	lock, released := s.lock, s.lockReleased
+	var held os.FileInfo
+	var err error
+	if lock != nil && !released {
+		held, err = lock.Stat()
+	}
+	s.lockMu.Unlock()
+	if lock == nil || released {
+		return nil // no owner lock to lose; a closed store refuses writes elsewhere
+	}
+	if err != nil {
+		return fmt.Errorf("check owner lock: %w", err)
+	}
+	current, err := os.Lstat(s.lockPath)
+	if errors.Is(err, os.ErrNotExist) || err == nil && !os.SameFile(held, current) {
+		s.ownershipLost.Store(true)
+		return ErrOwnershipLost
+	}
+	if err != nil {
+		return fmt.Errorf("check owner lock: %w", err)
+	}
+	return nil
 }
 func (s *Store) Close() error {
 	s.ownerMu.Lock()

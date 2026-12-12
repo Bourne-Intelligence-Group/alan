@@ -64,6 +64,12 @@
 // call returns before Close is recorded, and the next Run settles it. A result
 // returned after Close is not kept, so the operation stays unknown.
 //
+// ErrOwnershipLost means the store's .lock file was unlinked or replaced while
+// this Store held it, so a second owner may have opened the database. The
+// Store refuses every later write and dispatch; close it. The check runs
+// before each commit and before Run prepares an external call, so a loss in
+// between is seen only at the next check.
+//
 // ErrCorrupt indicates a persistent integrity violation. ErrVersion indicates
 // an unsupported format or protocol. Filesystem, database and cancellation
 // errors retain their underlying error identities where supplied by the OS,

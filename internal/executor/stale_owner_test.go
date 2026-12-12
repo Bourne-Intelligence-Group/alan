@@ -27,15 +27,15 @@ import (
 // advance, and the resumed owner is not stale: its held Authority commits.
 //
 // unlinked-lock: the assumption is violated by unlinking the lock file while
-// it is held. This is a retained counterexample, not a desired property. The
-// parent opens a second owner and renews the epoch. The epoch fence rejects
-// the child's held Authority value, but the child reloads the new epoch and
-// its fresh commit lands, so two live owners have both committed. The ledger
-// stays internally consistent (Replay passes) because SQLite serializes the
-// writes; what is lost is the single-owner premise that dispatch quiescence
-// and operator release (Phase 4E R1) rely on. technical-guide.md section 2.2
-// states this limit. If ownership loss is ever detected, this case must
-// change from "fresh commit lands" to a refusal.
+// it is held. The parent opens a second owner and renews the epoch, so flock
+// alone no longer excludes it. The epoch fence rejects the child's held
+// Authority value. Before ALN-77 the child then reloaded the new epoch and its
+// fresh commit landed, so two live owners both committed (the retained
+// counterexample for FR-20261205-2). Now the child checks, before each commit
+// and dispatch, that its open lock file is still the file at the lock path, and
+// its reloaded commit is refused with ErrOwnershipLost. This is detection, not
+// exclusion: a loss between the check and the commit is not seen until the
+// next check (technical-guide.md section 2.2).
 
 const staleOwnerRun = "worker"
 
@@ -57,6 +57,8 @@ func staleOwnerCommitResult(state RunState, err error) string {
 	switch {
 	case errors.Is(err, ErrStale):
 		return "stale"
+	case errors.Is(err, ErrOwnershipLost):
+		return "ownership-lost"
 	case err != nil:
 		return "error " + strings.ReplaceAll(err.Error(), "\n", " ")
 	}
@@ -254,7 +256,8 @@ func TestStaleOwnerWitness(t *testing.T) {
 		if err != nil || mine.Epoch != 3 {
 			t.Fatalf("second owner did not renew the epoch: %+v %v", mine, err)
 		}
-		if got, err := second.Commit(t.Context(), mine.Authority(), ""); err != nil || got.Sequence != 1 {
+		got, err := second.Commit(t.Context(), mine.Authority(), "")
+		if err != nil || got.Sequence != 1 {
 			t.Fatalf("second owner commit: %+v %v", got, err)
 		}
 		child.signal(syscall.SIGCONT)
@@ -262,16 +265,21 @@ func TestStaleOwnerWitness(t *testing.T) {
 		if got := child.ask("commit-held"); got != "stale" {
 			t.Fatalf("stale owner's held authority: %q", got)
 		}
-		// Counterexample: the live stale owner reloads the renewed epoch and commits.
-		if got := child.ask("commit-fresh"); got != "ok seq=2 epoch=3" {
-			t.Fatalf("FR-20261205-2 witness changed (stale owner's reloaded commit): %q; if ownership loss is now detected, update this case and the guide", got)
+		// The stale owner reloads the renewed epoch, but its commit is refused:
+		// its lock file is no longer the one at the lock path (ALN-77).
+		if got := child.ask("commit-fresh"); got != "ownership-lost" {
+			t.Fatalf("stale owner's reloaded commit: %q (FR-20261205-2 counterexample is back if this is ok)", got)
 		}
-		if got, err := second.Commit(t.Context(), mine.Authority(), ""); !errors.Is(err, ErrStale) {
-			t.Fatalf("second owner's earlier authority after the interleaved commit: %+v %v", got, err)
+		// The refusal is sticky: the stale owner cannot commit again.
+		if got := child.ask("commit-fresh"); got != "ownership-lost" {
+			t.Fatalf("stale owner's second reloaded commit: %q", got)
+		}
+		if got, err := second.Commit(t.Context(), got.Authority(), ""); err != nil || got.Sequence != 2 {
+			t.Fatalf("second owner continues after the refused commit: %+v %v", got, err)
 		}
 		child.exit()
 		if epoch, seq := staleOwnerEpoch(t, path); epoch != 3 || seq != 2 {
-			t.Fatalf("after two owners: epoch/sequence %d/%d", epoch, seq)
+			t.Fatalf("after the refused stale owner: epoch/sequence %d/%d", epoch, seq)
 		}
 	})
 }
