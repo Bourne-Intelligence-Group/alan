@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/observe"
 	"sort"
 	"sync"
 	"time"
@@ -23,6 +24,7 @@ type RunOptions struct {
 	MaxSteps, MaxDispatch int
 	MaxInFlight           int
 	ExternalTimeout       time.Duration
+	Observer              observe.Observer
 }
 
 // RunProgress describes one call to Store.RunProgress.
@@ -111,6 +113,9 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 	}
 	s.ownerMu.Unlock()
 	completions := make(chan externalCompletion, options.MaxInFlight)
+	obs := options.Observer
+	started := map[string]time.Time{}
+	emit(ctx, obs, observe.Event{Kind: observe.RunStarted})
 	var workers sync.WaitGroup
 	active := 0
 	activeRoots := map[string]int{}
@@ -141,6 +146,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			active--
 			releaseSlot(result)
 			runErr = errors.Join(runErr, s.accountExternal(cleanup, result))
+			s.observeCall(cleanup, obs, result, started)
 		}
 		report.Quiescent = quiescent && runErr == nil
 		if fullReport {
@@ -152,6 +158,11 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 		s.runCancel = nil
 		close(done)
 		s.ownerMu.Unlock()
+		finished := observe.Event{Kind: observe.RunFinished, Steps: report.Steps, Dispatches: report.Dispatches, Quiescent: report.Quiescent}
+		if runErr != nil {
+			finished.Err = runErr.Error()
+		}
+		emit(cleanup, obs, finished)
 	}()
 	var last *RunID
 	attempted := map[string]bool{}
@@ -168,6 +179,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			if err := s.accountReceived(ctx, result); err != nil {
 				return report, err
 			}
+			s.observeCall(ctx, obs, result, started)
 			progressed = true
 		default:
 		}
@@ -200,6 +212,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			if err = s.deliverOrdinary(ctx, *internal); err != nil {
 				return report, err
 			}
+			emit(ctx, obs, deliveryEvent(*internal))
 			progressed = true
 		}
 		if external != nil && active < options.MaxInFlight {
@@ -221,6 +234,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			attempted[external.intent] = true
 			var event boundary.Event
 			var transport func(*dispatchOpportunity) externalCompletion
+			var callIntent Intent
 			if external.kind == "adapter" {
 				work, err := s.prepareAdapterWork(ctx, external.intent, options.Adapters, options.ExternalTimeout)
 				if err != nil {
@@ -228,6 +242,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 				}
 				if work != nil {
 					event = work.event
+					callIntent = work.attempt.Intent
 					transport = func(op *dispatchOpportunity) externalCompletion {
 						if op.authority != nil {
 							work.event.AuthorityAdmissionOrdinal = op.authority.Ordinal
@@ -249,6 +264,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 				}
 				if work != nil {
 					event = work.event
+					callIntent = work.attempt.Intent
 					transport = func(op *dispatchOpportunity) externalCompletion {
 						if op.authority != nil {
 							work.event.AuthorityAdmissionOrdinal = op.authority.Ordinal
@@ -274,6 +290,8 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 						activeRoots[root]++
 					}
 					active++
+					started[external.intent] = time.Now()
+					emit(ctx, obs, callStarted(callIntent, external.kind))
 					workers.Add(1)
 					go func() {
 						defer workers.Done()
@@ -304,6 +322,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			}
 			id := next.ID
 			last = &id
+			emit(ctx, obs, observe.Event{Kind: observe.StepCommitted, Subject: id.Subject, Generation: id.Generation, Sequence: next.Sequence, Status: next.Projection.Status})
 			progressed = true
 		}
 		rootProgress, err := s.settleRoots(ctx)
@@ -330,6 +349,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			if err = s.accountReceived(ctx, result); err != nil {
 				return report, err
 			}
+			s.observeCall(ctx, obs, result, started)
 		}
 	}
 }

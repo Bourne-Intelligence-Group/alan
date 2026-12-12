@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/observe"
 )
 
 type usageError struct{ message string }
@@ -31,6 +32,10 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// eventsOut receives the lines that run --events writes.
+var eventsOut io.Writer = os.Stderr
+
 func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 	if len(args) == 0 {
 		return usageError{"usage: alan <init|run|input|inspect|blocked|replay> --db path"}
@@ -46,6 +51,7 @@ func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 	db := flags.String("db", "", "SQLite store path")
 	var provision, request, demo, successorInput, endpoint, profile *string
 	var retryBudget *int64
+	events := new(string)
 	if command == "init" {
 		provision = flags.String("provision", "", "JSON provision file")
 		demo = flags.String("demo", "", "ordinary demo fixture: nested or external")
@@ -63,6 +69,7 @@ func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 		flags.DurationVar(&options.ExternalTimeout, "external-timeout", options.ExternalTimeout, "positive external request timeout")
 		flags.IntVar(&options.MaxSteps, "max-steps", options.MaxSteps, "maximum execution commits")
 		flags.IntVar(&options.MaxDispatch, "max-dispatch", options.MaxDispatch, "maximum supported deliveries")
+		flags.StringVar(events, "events", "", "log live run events to stderr: text or json")
 	}
 	limits := executor.DefaultLimits()
 	flags.IntVar(&limits.MaxProgramBytes, "max-program-bytes", limits.MaxProgramBytes, "program byte bound")
@@ -158,6 +165,11 @@ func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 		}
 		if options.MaxSteps <= 0 || options.MaxDispatch <= 0 || options.MaxInFlight <= 0 || options.ExternalTimeout <= 0 {
 			return usageError{"runner budgets must be positive"}
+		}
+		if *events != "" {
+			if options.Observer, err = observe.Log(eventsOut, *events); err != nil {
+				return usageError{err.Error()}
+			}
 		}
 		store, e := executor.Open(ctx, *db, limits)
 		if e != nil {

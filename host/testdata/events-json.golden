@@ -1,0 +1,9 @@
+{"time":X,"level":"INFO","msg":"run.started"}
+{"time":X,"level":"INFO","msg":"step.committed","subject":"worker","generation":1,"sequence":1,"status":"open"}
+{"time":X,"level":"INFO","msg":"step.committed","subject":"worker","generation":1,"sequence":2,"status":"open"}
+{"time":X,"level":"INFO","msg":"call.started","subject":"worker","generation":1,"operation":"[\"worker\",1,2,0]","transport":"adapter","capability":"worker"}
+{"time":X,"level":"INFO","msg":"call.finished","subject":"worker","generation":1,"operation":"[\"worker\",1,2,0]","transport":"adapter","capability":"worker","duration":X,"disposition":"validated"}
+{"time":X,"level":"INFO","msg":"step.committed","subject":"worker","generation":1,"sequence":3,"status":"open"}
+{"time":X,"level":"INFO","msg":"step.committed","subject":"worker","generation":1,"sequence":4,"status":"open"}
+{"time":X,"level":"INFO","msg":"step.committed","subject":"worker","generation":1,"sequence":5,"status":"succeeded"}
+{"time":X,"level":"INFO","msg":"run.finished","steps":5,"dispatches":1,"quiescent":true}

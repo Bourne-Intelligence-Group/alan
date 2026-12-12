@@ -146,6 +146,10 @@ go run ./examples/inspect-execution "$work/case.sqlite"
 
 The reader takes no ownership and needs no adapter registry. See the [typed inspection contract](docs/inspection.md) and the [completed, failed and interrupted investigator examples](examples/inspect-execution/README.md).
 
+## Watch a run
+
+Set `runtime.RunOptions.Observer` to see a run while it runs: each committed step, each model or tool call as it starts and finishes, its latency, retained disposition and reported token usage. `observe.Slog(logger)` writes them as structured log lines, and an application built on `host` or the `alan` command prints them with `run --events text|json`. Events are emitted only after the decision they describe commits, and the runner ignores the observer, so it cannot change what is recorded. Replay and recovery emit nothing. The separate module `observe/otel` sends the same events to OpenTelemetry traces and metrics. [Watching a run](docs/observability.md)
+
 ## Authorize and register an adapter
 
 In the quickstart, the definition declares an effect named `search`, its capability `corpus`, and its input and output schemas. Provisioning derives an adapter grant in `p.Permissions` for subject `reader`, revision 1, capability `corpus` and operation/obligation `search`. Review the grants when creating the store. To withhold this authority, omit that adapter grant before calling `runtime.Create`. Bind the documents this capability needs in `p.AssetScopes`. [Capability-scoped inputs](docs/asset-scopes.md)

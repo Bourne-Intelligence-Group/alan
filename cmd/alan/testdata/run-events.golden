@@ -1,0 +1,35 @@
+time=X level=INFO msg=run.started
+time=X level=INFO msg=step.committed subject=outer generation=1 sequence=1 status=open
+time=X level=INFO msg=delivery.completed operation="[\"outer\",1,1,0]" delivery=message
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=1 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=2 status=open
+time=X level=INFO msg=delivery.completed operation="[\"inner\",1,2,0]" delivery=message
+time=X level=INFO msg=step.committed subject=worker generation=1 sequence=1 status=open
+time=X level=INFO msg=step.committed subject=worker generation=1 sequence=2 status=open
+time=X level=INFO msg=step.committed subject=worker generation=1 sequence=3 status=failed
+time=X level=INFO msg=delivery.completed subject=worker generation=1 delivery=terminal
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=3 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=4 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=5 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=6 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=7 status=open
+time=X level=INFO msg=delivery.completed operation="[\"inner\",1,7,0]" delivery=lifecycle
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=8 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=9 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=10 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=11 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=12 status=open
+time=X level=INFO msg=delivery.completed operation="[\"inner\",1,12,0]" delivery=message
+time=X level=INFO msg=step.committed subject=worker generation=2 sequence=1 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=13 status=open
+time=X level=INFO msg=step.committed subject=worker generation=2 sequence=2 status=open
+time=X level=INFO msg=step.committed subject=worker generation=2 sequence=3 status=succeeded
+time=X level=INFO msg=delivery.completed subject=worker generation=2 delivery=terminal
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=14 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=15 status=open
+time=X level=INFO msg=step.committed subject=inner generation=1 sequence=16 status=succeeded
+time=X level=INFO msg=delivery.completed subject=inner generation=1 delivery=terminal
+time=X level=INFO msg=step.committed subject=outer generation=1 sequence=2 status=open
+time=X level=INFO msg=step.committed subject=outer generation=1 sequence=3 status=open
+time=X level=INFO msg=step.committed subject=outer generation=1 sequence=4 status=succeeded
+time=X level=INFO msg=run.finished steps=26 dispatches=7 quiescent=true

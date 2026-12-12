@@ -46,6 +46,30 @@ answer: The reading room reopens on Monday 4 January 2027 at 9:00. ...
 
 `replay` checks all 48 commits offline and makes no calls.
 
+### Watch the run
+
+Add `--events text` (or `--events json`) before the store to see each step and
+call as it happens. Events go to stderr, so `run`'s own output is unchanged.
+On a fresh store, showing only the calls (times removed):
+
+```sh
+"$work/research-agent" run --events text "$work/agent.sqlite" 2>&1 >/dev/null | grep call.finished
+```
+
+```text
+msg=call.finished subject=researcher generation=1 operation="[\"researcher\",1,3,0]" transport=adapter capability=model duration=6.822264ms disposition=validated input_tokens=40 output_tokens=20
+msg=call.finished subject=researcher generation=1 operation="[\"researcher\",1,11,0]" transport=adapter capability=corpus duration=6.507713ms disposition=validated
+msg=call.finished subject=researcher generation=1 operation="[\"researcher\",1,17,0]" transport=adapter capability=model duration=7.121244ms disposition=validated input_tokens=40 output_tokens=20
+msg=call.finished subject=researcher generation=1 operation="[\"researcher\",1,24,0]" transport=adapter capability=corpus duration=7.376766ms disposition=validated
+msg=call.finished subject=researcher generation=1 operation="[\"researcher\",1,30,0]" transport=adapter capability=model duration=8.898306ms disposition=validated input_tokens=40 output_tokens=20
+msg=call.finished subject=researcher generation=1 operation="[\"researcher\",1,36,0]" transport=adapter capability=notebook duration=6.311971ms disposition=validated
+msg=call.finished subject=researcher generation=1 operation="[\"researcher\",1,42,0]" transport=adapter capability=model duration=9.508218ms disposition=validated input_tokens=40 output_tokens=20
+```
+
+The token counts come from the loopback fixture. The full stream also has
+`run.started`, `call.started`, one `step.committed` per commit and
+`run.finished steps=48 dispatches=7 quiescent=true`. [Watching a run](../../docs/observability.md)
+
 ## Use Claude
 
 Edit a copy of `testdata/case.json` with your task and documents, initialize a

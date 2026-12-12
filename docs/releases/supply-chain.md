@@ -28,6 +28,13 @@ Today the inventory is `github.com/mattn/go-sqlite3` (MIT). It bundles the
 SQLite amalgamation, which is public domain and which go-licenses reports as
 uninspectable C source.
 
+The optional OpenTelemetry adapter, `observe/otel`, is a separate module with
+its own `go.mod` and `LICENSE`, so none of its dependencies reach the root
+module. The "OpenTelemetry adapter" CI job applies the same license policy,
+`govulncheck` and module checks to it. Its inventory is the OpenTelemetry Go
+modules (Apache-2.0, with BSD-3-Clause notices), `go-logr` (Apache-2.0) and
+`cespare/xxhash` (MIT).
+
 ## Secret scanning
 
 `gitleaks` (v8.30.1, default rules) scans the commits each pull request or
@@ -61,6 +68,7 @@ source is not a Go module and does not appear in it.
 ## Dependency updates
 
 Dependabot (`.github/dependabot.yml`) opens at most one grouped pull request a
-week for Go modules and one for GitHub Actions. It skips
+week for the root Go module, one for `observe/otel` and one for GitHub
+Actions. It skips
 `tools/govulncheck-fixture`, which must stay vulnerable. Tools installed with
 `go install ...@version` in workflows are not tracked and are bumped by hand.

@@ -1,7 +1,7 @@
 # Dependency updates (ALN-39). Dependabot rather than Renovate: it is built
-# into GitHub, needs no app, and the dependency set is one Go module plus
-# pinned actions. Updates are grouped so each ecosystem opens at most one
-# pull request a week.
+# into GitHub, needs no app, and the dependency set is the root Go module,
+# the optional observe/otel module and pinned actions. Updates are grouped so
+# each of the three opens at most one pull request a week.
 #
 # tools/govulncheck-fixture is left out on purpose: it pins a vulnerable
 # golang.org/x/text so CI can prove govulncheck fails. Updating it would
@@ -17,6 +17,13 @@ updates:
       interval: weekly
     groups:
       go-modules:
+        patterns: ["*"]
+  - package-ecosystem: gomod
+    directory: /observe/otel
+    schedule:
+      interval: weekly
+    groups:
+      otel-modules:
         patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
