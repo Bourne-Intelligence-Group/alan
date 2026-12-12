@@ -102,6 +102,9 @@ type Store struct {
 	db               *sql.DB
 	conn             *sql.Conn
 	lock             *os.File
+	lockMu           sync.Mutex // protects lockHolds and lockReleased
+	lockHolds        int        // adapter calls still running, abandoned ones included
+	lockReleased     bool       // Close ran; the last hold closes lock
 	limits           Limits
 	closed           bool
 	namespace        string
@@ -909,10 +912,38 @@ func (s *Store) Close() error {
 		errs = append(errs, s.db.Close())
 	}
 	// Never unlink the lock file: waiters must continue to refer to one inode.
-	if s.lock != nil {
+	// An adapter call abandoned after ignoring cancellation may still send, so
+	// this owner has not ended: the lock stays held until the call returns or
+	// the process exits, and no later owner can open the store or release the
+	// operation (Phase 4E R1) before then.
+	s.lockMu.Lock()
+	s.lockReleased = true
+	closeLock := s.lockHolds == 0
+	s.lockMu.Unlock()
+	if closeLock && s.lock != nil {
 		errs = append(errs, s.lock.Close())
 	}
 	return errors.Join(errs...)
+}
+
+// holdLock keeps the store lock held while one adapter call runs, past Close
+// if need be. The returned function drops the hold exactly once.
+func (s *Store) holdLock() func() {
+	s.lockMu.Lock()
+	s.lockHolds++
+	s.lockMu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.lockMu.Lock()
+			s.lockHolds--
+			closeLock := s.lockHolds == 0 && s.lockReleased
+			s.lockMu.Unlock()
+			if closeLock && s.lock != nil {
+				_ = s.lock.Close() // no caller is left to report to; the fd is only the lock
+			}
+		})
+	}
 }
 func loadRun(ctx context.Context, q queryer, id RunID) (RunState, error) {
 	r := RunState{ID: id}

@@ -125,7 +125,10 @@ type Candidate struct {
 // panic in Execute, and an Execute still running after a fixed grace beyond
 // the end of its context, each leave that one operation unknown, exactly as an
 // "unknown" candidate does, and Run returns an error. The operation is never
-// dispatched again. A panic in Prepare is returned as an error before any
+// dispatched again. An abandoned Execute can still send, so its owner keeps the
+// store lock until Execute returns or the process exits, even after Close:
+// until then Open returns ErrLocked everywhere and no later owner can release
+// the operation. A panic in Prepare is returned as an error before any
 // reservation, so the request stays available.
 type Adapter interface {
 	Prepare(Request) (Prepared, error)
