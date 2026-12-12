@@ -57,7 +57,10 @@
 // Execute, or an Execute that keeps running after its context ended, leaves
 // only that operation unknown. Other in-flight calls are still joined and
 // recorded. A panic in Prepare happens before reservation and leaves the
-// request available.
+// request available. An abandoned Execute may still send, so the store lock
+// stays held, after Close too, until it returns or the process exits; Open
+// returns ErrLocked until then. This keeps a later owner from releasing an
+// operation that can still be sent (ReleaseUnknown).
 //
 // ErrCorrupt indicates a persistent integrity violation. ErrVersion indicates
 // an unsupported format or protocol. Filesystem, database and cancellation

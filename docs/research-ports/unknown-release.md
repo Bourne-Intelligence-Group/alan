@@ -17,6 +17,13 @@ adapter call whose outcome is unknown, so the run waiting on it can continue.
   a current run epoch greater than that epoch (`gate_owner_current`
   otherwise). The authorization's epoch is not used: an authorization can
   survive a crash and be reused by the next owner, which then gates and sends.
+  R1 assumes that an owner ends only after its calls do. The runtime stops
+  waiting on an `Execute` that ignores cancellation (`ErrAdapterAbandoned`),
+  so the owner keeps its store lock while any such call still runs, past
+  `Close` if need be, and drops it when the call returns or the process exits.
+  Until then `Open` returns `ErrLocked`, so no later owner exists to release
+  the call. Before this, a new `Open` could release an abandoned call that
+  then sent (failure-recovery audit 2026-12-12, FR-20261212-1).
 - **R2, the basis is rechecked.** `UnknownBasis` and `UnknownBases` read
   `{Run, Operation, PreparedDigest, GateEpoch}`. `ReleaseUnknown` checks every
   field, that no result is retained (`ErrStale` otherwise), that the subject is
@@ -69,6 +76,9 @@ whether a late result arrived. `InspectExecution` gives the release observation
   receipt retained and unconsumed, stale basis after a receipt, gate epoch not
   authorization epoch, crash before commit, not awaiting, seven tamper cases,
   the table gate) plus the format numbers and promotions.
+- `internal/executor/release_abandoned_test.go`: an abandoned call keeps the
+  owner lock after `Close` (`Open` is `ErrLocked`, `Inspect` still reads), and
+  the next owner can release only after the call has returned (FR-20261212-1).
 - `author/toolloop_release_test.go`: the research `toolchoice` witnesses M7
   (the model sees `released_unknown` and the loop finishes, with one search),
   M8 (the fence, and a rephrased search is sent) and M4 (the gating owner is

@@ -60,6 +60,9 @@ type adapterWork struct {
 	adapter effects.Adapter
 	timeout time.Duration
 	event   boundary.Event
+	// hold, when set, keeps the owner's store lock while the adapter call
+	// runs; the returned function drops the hold once the call returns.
+	hold func() func()
 }
 type adapterCompletion struct {
 	read      *receiptReadOrdinal
@@ -185,7 +188,7 @@ func (s *Store) prepareAdapterWork(ctx context.Context, id string, registry map[
 				return nil, fmt.Errorf("bound receipt reader unavailable")
 			}
 			event := boundary.Event{Boundary: "adapter.authorized", Phase: "pre-transport", Subject: old.Intent.Run.Subject, Generation: old.Intent.Run.Generation, Sequence: old.Intent.Sequence, Intent: id, Attempt: old.AuthorizationID}
-			return &adapterWork{attempt: old, adapter: reader, event: event, timeout: timeout}, nil
+			return &adapterWork{attempt: old, adapter: reader, event: event, timeout: timeout, hold: s.holdLock}, nil
 		}
 		disposition := deniedDisposition(old)
 		result, err := s.recordAdapterResult(ctx, old, effects.Candidate{ID: id, Key: old.Prepared.Request.Key, Disposition: disposition})
@@ -264,7 +267,7 @@ func (s *Store) prepareAdapterWork(ctx context.Context, id string, registry map[
 		}
 		return nil, s.settleAdapter(ctx, a, r)
 	}
-	return &adapterWork{attempt: effects.Copy(a), adapter: adapter, timeout: timeout, event: event}, nil
+	return &adapterWork{attempt: effects.Copy(a), adapter: adapter, timeout: timeout, event: event, hold: s.holdLock}, nil
 }
 
 // reserveAdapterAttempt records the single durable attempt for one adapter
@@ -377,15 +380,26 @@ func prepareAdapter(adapter effects.Adapter, request effects.Request) (p effects
 // still running adapterAbandonGrace after ctx ended, yields an explicit unknown
 // candidate with an error: the effect may have been applied, so nothing here
 // may claim a result or permit another dispatch.
-func callAdapter(ctx context.Context, a AdapterAttempt, call func() effects.Candidate) (effects.Candidate, error) {
+//
+// hold, when set, is taken before the call starts and dropped only when the
+// call itself returns, not when callAdapter stops waiting. An abandoned call
+// can still send, so its owner must not end while it runs: otherwise a later
+// owner could release the operation (Phase 4E R1) and the send would follow
+// the release (FR-20261212-1).
+func callAdapter(ctx context.Context, a AdapterAttempt, hold func() func(), call func() effects.Candidate) (effects.Candidate, error) {
 	unknown := effects.Candidate{ID: a.Intent.ID, Key: a.Prepared.Request.Key, Disposition: "unknown"}
 	type outcome struct {
 		candidate effects.Candidate
 		err       error
 	}
+	drop := func() {}
+	if hold != nil {
+		drop = hold()
+	}
 	// One buffered slot: an abandoned call can still finish and exit.
 	done := make(chan outcome, 1)
 	go func() {
+		defer drop()
 		defer func() {
 			if v := recover(); v != nil {
 				done <- outcome{unknown, fmt.Errorf("%w in Execute for capability %q: %v", ErrAdapterPanic, a.Intent.Target, v)}
@@ -427,11 +441,11 @@ func transportAdapter(ctx context.Context, w adapterWork) adapterCompletion {
 	var callErr error
 	if w.read != nil {
 		reader, _ := controlledReader(w.adapter)
-		r.candidate, callErr = callAdapter(limited, w.attempt, func() effects.Candidate {
+		r.candidate, callErr = callAdapter(limited, w.attempt, w.hold, func() effects.Candidate {
 			return reader.ExecuteRead(limited, effects.Copy(w.attempt.Prepared), w.read.Query)
 		})
 	} else {
-		r.candidate, callErr = callAdapter(limited, w.attempt, func() effects.Candidate {
+		r.candidate, callErr = callAdapter(limited, w.attempt, w.hold, func() effects.Candidate {
 			return w.adapter.Execute(limited, effects.Copy(w.attempt.Prepared))
 		})
 	}
