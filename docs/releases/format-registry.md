@@ -53,10 +53,16 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 100–109 | Research's Phase 2E admission-log formats | — | — | Research only. Never used here. |
 | 110–119 | **Reserved** for the runtime port of the Phase 2E admission log | explicit constants, to be assigned by the port | — | Not used |
 | 120, 121 | Research's Phase 4E release line: ordinary computation with the admission log and operator release of unknown adapter awaits, and its receipt-conflict promotion | — | — | Research only. Never used here. |
+| 122, 123 | Research's Phase 4F template-admission line: composition drain v2 with the admission log and templates admitted at run time, and its receipt-conflict promotion | — | — | Research only. Never used here. |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**57 is the first unreserved number.** Numbers 57–99 and from 122 up are free. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**57 is the first unreserved number.** Numbers 57–99 and from 124 up are free. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+
+## Phase 4F template admission (122–123 research), 2026-12-12 (ALN-62)
+
+- **Research 122 and 123.** alan-research assigned 122 (`alan-research/composition-v2/log-v1/template-admission-v1`) and its receipt-conflict promotion 123 for the research implementation of the [Phase 4F contract](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase4f/00-contract.md): a run admits a content-addressed template at run time, checked against its authority at admission and against the spawning run's authority at every spawn, and charged to a new admission dimension of the root envelope. They are research only and are never used here. Research also assigned program semantics `alan/1k/v1` (compiler `alan/author/v6`) for its `author` package.
+- **The port (ALN-63)** takes its own numbers and, if it adds these rules to `alan/1j/v1`, its own semantics string. Each is added here and in the research half before code uses it. No block is reserved now, because the port decides which composition lines (31–46 and their scoped forms) gain an admission form.
 
 ## Invariants of 3–30
 
