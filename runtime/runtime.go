@@ -279,6 +279,11 @@ var ErrStale = executor.ErrStale
 // ErrLocked means another executor holds ownership of this database.
 var ErrLocked = executor.ErrLocked
 
+// ErrOwnershipLost means this store's owner lock file was unlinked or replaced
+// while held, so another executor may also own the database. The Store refuses
+// every later write and dispatch; close it.
+var ErrOwnershipLost = executor.ErrOwnershipLost
+
 // ErrRunActive means a runner is already active on this Store.
 var ErrRunActive = executor.ErrRunActive
 

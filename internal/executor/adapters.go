@@ -178,6 +178,11 @@ func (s *Store) prepareAdapterWork(ctx context.Context, id string, registry map[
 		s.mu.Unlock()
 		return nil, sql.ErrConnDone
 	}
+	// A re-read of a lost receipt-read result dispatches without a new commit.
+	if err := s.checkOwnership(); err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
 	old, e := loadAdapterAttempt(ctx, s.conn, id)
 	if e == nil {
 		s.mu.Unlock()
