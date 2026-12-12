@@ -24,10 +24,17 @@ func bindingInput(t *testing.T, s *rt.Store, run rt.RunID, port string, values m
 	return a.ObservationID
 }
 
+// wrappedReader is middleware around the controlled reader. Trusted admission
+// recognizes only the concrete receiptquery types, so it must refuse this.
+type wrappedReader struct{ rq.Reader }
+
 // These static controls hand a local selector to an ordinary reader. Tests
 // manipulate service order or provisioned grants, never application evidence.
+// wrapped-reader pins the receiptquery trust gate (ARCH-20261130-1): a wrapped
+// Reader is refused before any ledger read, and the same query then proceeds
+// with the concrete Reader.
 func TestPhase2COriginalBindingControls(t *testing.T) {
-	for _, name := range []string{"unknown-policy", "existing-selected-error", "missing-authorization", "missing-reservation", "denied-authorization", "denied-grant", "wrong-selector", "wrong-ledger-pin"} {
+	for _, name := range []string{"unknown-policy", "wrapped-reader", "existing-selected-error", "missing-authorization", "missing-reservation", "denied-authorization", "denied-grant", "wrong-selector", "wrong-ledger-pin"} {
 		t.Run(name, func(t *testing.T) {
 			h := newHistory2c(t)
 			ep, ready := h.endpoint("", nil)
@@ -129,6 +136,16 @@ func TestPhase2COriginalBindingControls(t *testing.T) {
 				}
 			}
 
+			if name == "wrapped-reader" {
+				wrapped := rt.RunOptions{MaxSteps: 80, MaxDispatch: 80, MaxInFlight: 1, ExternalTimeout: 4 * time.Second, Adapters: map[string]effects.Adapter{rq.ReadCapability: wrappedReader{rq.Reader{Endpoint: ready.LookupURL}}, rq.CounterCapability: opts.Adapters[rq.CounterCapability]}}
+				if _, e = s.Run(t.Context(), wrapped); e == nil || !strings.Contains(e.Error(), "untrusted receipt reader") {
+					t.Fatalf("wrapped reader was not refused: %v", e)
+				}
+				if h.count(h.db, "SELECT count(*) FROM receipt_read_ordinals WHERE intent_id=?", query) != 0 || h.count(h.db, "SELECT count(*) FROM adapter_attempts WHERE intent_id=?", query) != 0 {
+					t.Fatal("wrapped reader spent a read opportunity")
+				}
+				h.expectWorld(1, 1, 0)
+			}
 			if _, e = s.Run(t.Context(), opts); e != nil {
 				t.Fatal(e)
 			}
@@ -138,7 +155,7 @@ func TestPhase2COriginalBindingControls(t *testing.T) {
 			}
 			data := got.Projection.Data
 			switch name {
-			case "unknown-policy", "existing-selected-error":
+			case "unknown-policy", "wrapped-reader", "existing-selected-error":
 				action := "unsupported_policy"
 				if name == "existing-selected-error" {
 					action = "existing"
@@ -179,7 +196,7 @@ func TestPhase2COriginalBindingControls(t *testing.T) {
 			if !ok || read.AdapterResult == nil || read.Consequence != "read_only" || read.ResultDisposition != data["outcome"].Text {
 				t.Fatalf("typed query differs from the actual selected result: %+v", read)
 			}
-			if name == "unknown-policy" || name == "existing-selected-error" {
+			if name == "unknown-policy" || name == "wrapped-reader" || name == "existing-selected-error" {
 				e, ok := cut.Effect(h.original)
 				if !ok || e.ReceiptEvidenceState != "known" || e.Consequence != "receipt_retained" || len(e.ReadsOfOriginal) != 1 ||
 					len(read.ReadOpportunities) != 1 || read.ReadOpportunities[0].Adoption != data["decision"].Text ||

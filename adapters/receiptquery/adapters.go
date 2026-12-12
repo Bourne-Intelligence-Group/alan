@@ -23,7 +23,13 @@ func ReadOutput() schema.Record {
 	return schema.Record{"status": {Kind: "string", MaxBytes: 32}, "target": {Kind: "string", MaxBytes: 1024}, "mutation": {Kind: "int"}, "total": {Kind: "int"}, "adopted": {Kind: "bool"}, "adoption": {Kind: "string", MaxBytes: 128}}
 }
 
+// Counter is the controlled counter adapter. A reconciliation store trusts it
+// only as this concrete type: wrapping it disables trusted admission.
 type Counter struct{ Endpoint, Mode string }
+
+// Reader is the controlled receipt reader. A reconciliation store trusts it
+// only as this concrete type: wrapping it in middleware disables trusted
+// admission, and Store.Run then fails with "untrusted receipt reader".
 type Reader struct{ Endpoint string }
 
 func checkRequest(r effects.Request, capability string, input, output schema.Record) error {
