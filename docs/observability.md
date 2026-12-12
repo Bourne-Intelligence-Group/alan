@@ -18,12 +18,18 @@ Package [`observe`](../observe/observe.go) has no dependencies outside the stand
 | :--- | :--- | :--- |
 | `run.started` | `Store.Run` or `Store.RunProgress` begins | none |
 | `step.committed` | after one reduction is committed | `Subject`, `Generation`, `Sequence`, `Status` (the run's status after the step) |
-| `delivery.completed` | after a local message, invocation, lifecycle or admission delivery is processed | `Operation`, `Delivery` |
+| `delivery.completed` | after a local delivery is processed | `Delivery`: `message`, `invocation`, `lifecycle`, `adapter` or `external` (a retained call result handed to its run), each with `Operation`; or `terminal` (a run's outcome sent to whoever waits for it), with the ended run's `Subject` and `Generation` |
 | `call.started` | after an adapter or external call is reserved and admitted to dispatch, before it is sent | `Subject`, `Generation`, `Operation`, `Transport` (`adapter` or `external`), `Capability` |
 | `call.finished` | after the call's result is accounted | as `call.started`, plus `Duration`, `Disposition` and, for an adapter that reported it, `Usage` (input, output and total tokens) |
 | `run.finished` | when the call returns | `Steps`, `Dispatches`, `Quiescent`, `Err` |
 
 `Disposition` is the disposition the store retained, such as `validated`, `connect_failed` or `applied`. When no result was retained, as when the transport ended without a response, it is `unknown`, which is also what the store records. `Duration` starts at `call.started` in the same run; a call that was in flight when an earlier process stopped has no duration.
+
+## From the command line
+
+An application built on [`host`](host.md) takes `run --events text STORE` or `run --events json STORE`, and the `alan` command takes `alan run --db PATH --events text|json`. Both write one line per event to standard error, so the command's own output is unchanged, through `observe.Log`. The [research agent example](../examples/research-agent/README.md#watch-the-run) shows the output of a tool loop.
+
+## In code
 
 `observe.Slog(logger)` logs each event at Info level with the event kind as the message and its nonzero fields as attributes. `observe.Attrs(e)` returns the same attributes for a logger of your own. `observe.Func` adapts a function.
 

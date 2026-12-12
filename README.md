@@ -148,7 +148,7 @@ The reader takes no ownership and needs no adapter registry. See the [typed insp
 
 ## Watch a run
 
-Set `runtime.RunOptions.Observer` to see a run while it runs: each committed step, each model or tool call as it starts and finishes, its latency, retained disposition and reported token usage. `observe.Slog(logger)` writes them as structured log lines. Events are emitted only after the decision they describe commits, and the runner ignores the observer, so it cannot change what is recorded. Replay and recovery emit nothing. [Watching a run](docs/observability.md)
+Set `runtime.RunOptions.Observer` to see a run while it runs: each committed step, each model or tool call as it starts and finishes, its latency, retained disposition and reported token usage. `observe.Slog(logger)` writes them as structured log lines, and an application built on `host` or the `alan` command prints them with `run --events text|json`. Events are emitted only after the decision they describe commits, and the runner ignores the observer, so it cannot change what is recorded. Replay and recovery emit nothing. [Watching a run](docs/observability.md)
 
 ## Authorize and register an adapter
 

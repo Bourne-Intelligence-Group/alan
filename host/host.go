@@ -33,6 +33,7 @@ import (
 	"syscall"
 
 	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/observe"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
@@ -58,8 +59,13 @@ type App struct {
 	// Limits bounds the store. A zero value means runtime.DefaultLimits.
 	Limits runtime.Limits
 	// Options bounds each run. Its Adapters field is ignored. Zero MaxSteps
-	// and MaxDispatch default to 1000 and 64.
+	// and MaxDispatch default to 1000 and 64. Options.Observer, when set,
+	// receives every run's live events (package observe); the run command's
+	// --events flag adds a log observer next to it.
 	Options runtime.RunOptions
+	// Events receives the lines that run --events writes. Nil means
+	// os.Stderr, so the command's own output on stdout is unchanged.
+	Events io.Writer
 }
 
 // ErrUsage reports a command line that App does not accept.
@@ -78,7 +84,7 @@ func (a App) Usage() string {
 	if a.Input != nil {
 		lines = append(lines, "  "+name+" admit STORE [ARGS...]")
 	}
-	lines = append(lines, "  "+name+" run STORE [ARGS...]", "  "+name+" status STORE", "  "+name+" replay STORE")
+	lines = append(lines, "  "+name+" run [--events text|json] STORE [ARGS...]", "  "+name+" status STORE", "  "+name+" replay STORE")
 	return strings.Join(lines, "\n")
 }
 
@@ -117,6 +123,18 @@ func (a App) name() string {
 
 // Execute runs one command. args excludes the program name.
 func (a App) Execute(ctx context.Context, args []string, out io.Writer) error {
+	var events string
+	if len(args) > 1 && args[0] == "run" {
+		switch {
+		case args[1] == "--events" && len(args) > 2:
+			events, args = args[2], append([]string{"run"}, args[3:]...)
+		case strings.HasPrefix(args[1], "--events="):
+			events, args = strings.TrimPrefix(args[1], "--events="), append([]string{"run"}, args[2:]...)
+		}
+		if len(args) > 1 && args[1] == "--events" {
+			return ErrUsage
+		}
+	}
 	if len(args) < 2 {
 		return ErrUsage
 	}
@@ -134,7 +152,7 @@ func (a App) Execute(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return a.admit(ctx, store, rest, out)
 	case "run":
-		return a.run(ctx, store, rest, out)
+		return a.run(ctx, store, rest, events, out)
 	case "status":
 		if len(rest) != 0 {
 			return ErrUsage
@@ -187,7 +205,7 @@ func (a App) admit(ctx context.Context, store string, args []string, out io.Writ
 	return nil
 }
 
-func (a App) run(ctx context.Context, store string, args []string, out io.Writer) error {
+func (a App) run(ctx context.Context, store string, args []string, events string, out io.Writer) error {
 	var adapters map[string]effects.Adapter
 	if a.Adapters != nil {
 		var err error
@@ -199,6 +217,17 @@ func (a App) run(ctx context.Context, store string, args []string, out io.Writer
 	}
 	options := a.Options
 	options.Adapters = adapters
+	if events != "" {
+		w := a.Events
+		if w == nil {
+			w = os.Stderr
+		}
+		log, err := observe.Log(w, events)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrUsage, err)
+		}
+		options.Observer = both(options.Observer, log)
+	}
 	report, err := Run(ctx, store, a.limits(), options)
 	if errors.Is(err, runtime.ErrCapabilityUnavailable) {
 		// The request stays committed and unattempted. A later run with the
@@ -324,4 +353,19 @@ func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 			fmt.Fprintf(out, "  %s %s: result retained, not yet delivered\n", e.Capability, e.Name)
 		}
 	}
+}
+
+// both returns an Observer that hands each event to a, when set, then b. A
+// panic in a does not keep the event from b.
+func both(a, b observe.Observer) observe.Observer {
+	if a == nil {
+		return b
+	}
+	return observe.Func(func(ctx context.Context, e observe.Event) {
+		func() {
+			defer func() { _ = recover() }()
+			a.Observe(ctx, e)
+		}()
+		b.Observe(ctx, e)
+	})
 }

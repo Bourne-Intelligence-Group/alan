@@ -22,6 +22,20 @@ func emit(ctx context.Context, o observe.Observer, e observe.Event) {
 	o.Observe(ctx, e)
 }
 
+// deliveryEvent describes a processed local delivery. The scheduler leaves
+// the kind of a message or terminal-outcome delivery empty; the event names it.
+func deliveryEvent(d pendingDelivery) observe.Event {
+	e := observe.Event{Kind: observe.DeliveryCompleted, Operation: d.intent, Delivery: d.kind}
+	switch {
+	case d.kind != "":
+	case d.intent != "":
+		e.Delivery = "message"
+	default:
+		e.Delivery, e.Subject, e.Generation = "terminal", d.source.Subject, d.source.Generation
+	}
+	return e
+}
+
 // callStarted describes a call admitted to dispatch.
 func callStarted(intent Intent, transport string) observe.Event {
 	return observe.Event{Kind: observe.CallStarted, Subject: intent.Run.Subject, Generation: intent.Run.Generation, Operation: intent.ID, Transport: transport, Capability: intent.Target}

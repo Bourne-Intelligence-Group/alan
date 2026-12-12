@@ -212,7 +212,7 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			if err = s.deliverOrdinary(ctx, *internal); err != nil {
 				return report, err
 			}
-			emit(ctx, obs, observe.Event{Kind: observe.DeliveryCompleted, Operation: internal.intent, Delivery: internal.kind})
+			emit(ctx, obs, deliveryEvent(*internal))
 			progressed = true
 		}
 		if external != nil && active < options.MaxInFlight {

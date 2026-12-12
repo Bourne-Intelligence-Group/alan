@@ -22,11 +22,13 @@ func main() { app.Main() }
 | --- | --- |
 | `init STORE [ARGS...]` | Calls `Provision` and `runtime.Create`. It refuses an existing store. |
 | `admit STORE [ARGS...]` | Calls `Input` and `Store.AdmitInput`. A refused input is an error that wraps `host.ErrRejected`. Redelivering the same transport ID and content does not start a second job. Offered only when `Input` is set. |
-| `run STORE [ARGS...]` | Calls `Adapters`, opens the store and runs until no supported work remains. It prints steps, dispatched work, open runs and calls that ended without a known result. If a committed request needs a capability that this process did not register, it says so and exits 0; the request stays unspent for a later run. |
+| `run [--events text\|json] STORE [ARGS...]` | Calls `Adapters`, opens the store and runs until no supported work remains. It prints steps, dispatched work, open runs and calls that ended without a known result. If a committed request needs a capability that this process did not register, it says so and exits 0; the request stays unspent for a later run. `--events` (or `--events=FORMAT`) also logs each live event to `App.Events`, standard error by default, as text or JSON lines; see [watching a run](observability.md). |
 | `status STORE` | Reads the store with `runtime.InspectExecution`. By default it prints each run's status, what an open run waits for, and every request that is waiting, sent without a retained result, or not yet delivered. A call sent without a retained result is in flight while a run is active and unresolved otherwise. |
 | `replay STORE` | Verifies retained history with `runtime.Replay`. It makes no calls. |
 
 Each command is its own process, opens the store, and closes it before exiting. `ARGS` belong to the application: the hooks receive them and can return `host.ErrUsage`.
+
+To receive events in code instead, set `App.Options.Observer`. With `--events` as well, both receive every event.
 
 `Main` exits 0 on success, 2 for a usage error, 130 after an interrupt and 1 for any other error. Use `App.Execute` to run a command from your own `main` or a test.
 

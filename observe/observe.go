@@ -17,6 +17,8 @@ package observe
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"log/slog"
 	"time"
 
@@ -35,9 +37,12 @@ const (
 	// StepCommitted is emitted after one reduction of Subject/Generation was
 	// committed at Sequence. Status is the run's status after it.
 	StepCommitted Kind = "step.committed"
-	// DeliveryCompleted is emitted after a local delivery of Operation was
-	// processed: Delivery names its kind, such as "message", "invocation",
-	// "lifecycle" or "admission".
+	// DeliveryCompleted is emitted after a local delivery was processed.
+	// Delivery names its kind: "message", "invocation", "lifecycle",
+	// "adapter" or "external" (a retained call result handed to its run),
+	// each with Operation set, or "terminal" (a run's terminal outcome sent
+	// to its supervisor or caller), with Subject and Generation naming the
+	// run that ended.
 	DeliveryCompleted Kind = "delivery.completed"
 	// CallStarted is emitted when an adapter or external call for Operation
 	// was admitted to dispatch, before the call is made.
@@ -101,6 +106,23 @@ func Slog(l *slog.Logger) Observer {
 	return Func(func(ctx context.Context, e Event) {
 		l.LogAttrs(ctx, slog.LevelInfo, string(e.Kind), Attrs(e)...)
 	})
+}
+
+// Log returns an Observer that writes one line per event to w through Slog:
+// logfmt-style key=value text for format "text", or one JSON object per line
+// for "json". Any other format is an error. The host package's and the alan
+// command's --events flag use it.
+func Log(w io.Writer, format string) (Observer, error) {
+	var h slog.Handler
+	switch format {
+	case "text":
+		h = slog.NewTextHandler(w, nil)
+	case "json":
+		h = slog.NewJSONHandler(w, nil)
+	default:
+		return nil, fmt.Errorf("events format %q: want text or json", format)
+	}
+	return Slog(slog.New(h)), nil
 }
 
 // Attrs returns the event's nonzero fields as slog attributes, in a fixed
