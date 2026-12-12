@@ -598,7 +598,7 @@ func validateCompositionPrefix(ctx context.Context, q queryer, l Limits, c compo
 			x.authorized[i.ID] = true
 		case compositionAdmissionFact:
 			a := admissions[f.OperationID]
-			if err = x.validateAdmission(ctx, q, l, a); err != nil {
+			if err = x.validateAdmission(ctx, q, l, a, f.Order); err != nil {
 				return err
 			}
 			x.admitted[f.OperationID] = a

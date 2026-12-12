@@ -15,7 +15,8 @@ package executor
 //
 // These numbers are explicit constants registered in
 // docs/releases/format-registry.md: 31-38 for composition and reconciliation,
-// 39-46 for dispatch admission and continuation (ALN-52). They are not
+// 39-46 for dispatch admission and continuation (ALN-52), 57-60 for template
+// admission (ALN-63). They are not
 // offsets of 3-30 and are not the numbers research uses for the same protocol
 // (research 17-20). Request authority (13-16) has no v2 line: it admits no
 // templates, so it has no accepted descendant for v2 to drain.
@@ -71,6 +72,13 @@ var drainFormats = map[int]drainFormat{
 	scopedDispatchDrainConflictSchema:     {compositionSchemaVersion, dispatchAdmissionConflictSchema, dispatchDrainConflictSchema, scopedDispatchDrainConflictSchema, true, true},
 	scopedContinuationDrainSchema:         {compositionSchemaVersion, continuationSchema, continuationDrainSchema, scopedContinuationDrainConflictSchema, true, false},
 	scopedContinuationDrainConflictSchema: {compositionSchemaVersion, continuationConflictSchema, continuationDrainConflictSchema, scopedContinuationDrainConflictSchema, true, true},
+
+	// Template admission (ALN-63, template_admission_formats.go): composition
+	// drain plus the template admission tables.
+	templateAdmissionSchema:               {compositionSchemaVersion, compositionSchemaVersion, templateAdmissionSchema, templateAdmissionConflictSchema, false, false},
+	templateAdmissionConflictSchema:       {compositionSchemaVersion, compositionSchemaVersion + receiptConflictSchemaOffset, templateAdmissionConflictSchema, templateAdmissionConflictSchema, false, true},
+	scopedTemplateAdmissionSchema:         {compositionSchemaVersion, compositionSchemaVersion, templateAdmissionSchema, scopedTemplateAdmissionConflictSchema, true, false},
+	scopedTemplateAdmissionConflictSchema: {compositionSchemaVersion, compositionSchemaVersion + receiptConflictSchemaOffset, templateAdmissionConflictSchema, scopedTemplateAdmissionConflictSchema, true, true},
 }
 
 // The registered block is 31-46; keep every assigned number inside it.

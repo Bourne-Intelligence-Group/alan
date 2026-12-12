@@ -252,6 +252,12 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 	if s.StorageVersion, err = storedSchemaNumber(ctx, tx); err != nil {
 		return nil, err
 	}
+	if isTemplateAdmissionFormat(s.StorageVersion) {
+		// The execution view does not yet explain admission intents,
+		// admission decisions or spawns of admitted templates (Phase 4F).
+		// Inspect and Replay check these stores in full.
+		return nil, ErrVersion
+	}
 	base := protocolSchemaNumber(s.StorageVersion)
 
 	s.Features = InspectionFeatures{
@@ -493,6 +499,9 @@ func protocolTables(stored int) []string {
 	if isReleaseFormat(stored) {
 		tables = append(tables, releaseTables...)
 	}
+	if isTemplateAdmissionFormat(stored) {
+		tables = append(tables, templateAdmissionTables...)
+	}
 	return tables
 }
 
@@ -549,7 +558,7 @@ func checkProtocolTables(ctx context.Context, q queryer, version int) error {
 			return ErrVersion
 		}
 	}
-	for _, group := range [][]string{compositionInspectionTables, {"reconciliation_profile", "receipt_read_ordinals", "receipt_conflicts", "adapter_dispatch_admissions", "capability_asset_scopes"}, releaseTables} {
+	for _, group := range [][]string{compositionInspectionTables, {"reconciliation_profile", "receipt_read_ordinals", "receipt_conflicts", "adapter_dispatch_admissions", "capability_asset_scopes"}, releaseTables, templateAdmissionTables} {
 		for _, name := range group {
 			if _, exists := have[name]; exists && !required[name] {
 				return ErrVersion

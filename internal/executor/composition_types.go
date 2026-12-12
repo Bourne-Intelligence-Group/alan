@@ -20,6 +20,11 @@ const compositionFactVersion = "alan/composition-fact/v1"
 
 type compositionLimits struct {
 	MaxInvocations, MaxCreatedRuns, MaxDepth, MaxEffects, MaxInFlight int64
+	// MaxAdmissions and MaxAdmissionBytes are the admission dimension of the
+	// envelope (Phase 4F, F5). Only the template-admission formats (57-60)
+	// accept nonzero values.
+	MaxAdmissions     int64 `json:",omitempty"`
+	MaxAdmissionBytes int64 `json:",omitempty"`
 }
 type compositionRoot struct {
 	ID                      string

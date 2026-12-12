@@ -80,7 +80,9 @@ func newTemplate(a Application, entryMember, entryPort string, h *runtime.Invoca
 			capabilities[e.Capability] = true
 		}
 		for _, e := range instance.Artifact.Metadata().Invocations {
-			children[e.TemplateID] = true
+			if !e.Dynamic {
+				children[e.TemplateID] = true
+			}
 		}
 		var nested templateCatalogue
 		if instance.Artifact.catalogue != "" {

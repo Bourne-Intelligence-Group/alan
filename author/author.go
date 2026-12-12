@@ -49,7 +49,16 @@ type Definition struct {
 	// A definition with it compiles to GenerationSemanticVersion, which also
 	// accepts Supervises.
 	FollowGenerations bool
-	Steps             []Step
+	// Admissions declares template-admission obligations (Phase 4F, F1):
+	// each may be used with Admit and AwaitAdmission. DynamicInvocations
+	// declares invocation sites whose template is named by a value at run
+	// time, used with InvokeTemplate and AwaitTemplate. A definition with
+	// either compiles to AdmissionSemanticVersion, which also carries the
+	// generation-following rules and accepts Supervises, and needs a store
+	// created with Provision.TemplateAdmission.
+	Admissions         []string
+	DynamicInvocations map[string]Boundary
+	Steps              []Step
 }
 
 // Supervision declares one worker of the same application. The supervisor

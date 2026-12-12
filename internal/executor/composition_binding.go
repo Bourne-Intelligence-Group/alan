@@ -164,7 +164,10 @@ func validateCompositionEndpoints(p Program) error {
 			if in.Effect.Kind == "invocation" {
 				matched := false
 				for name, e := range p.Author.Invocations {
-					matched = matched || reflect.DeepEqual(in.Effect.Target, Lit(Text(e.TemplateID))) && reflect.DeepEqual(in.Effect.Obligation, Lit(Text(name))) && reflect.DeepEqual(in.Effect.Generation, Lit(Int(1)))
+					// A Dynamic site names its template by a value; F4 checks
+					// the spawn against the spawning run's ceiling.
+					target := e.Dynamic && in.Effect.Target.Literal == nil || !e.Dynamic && reflect.DeepEqual(in.Effect.Target, Lit(Text(e.TemplateID)))
+					matched = matched || target && reflect.DeepEqual(in.Effect.Obligation, Lit(Text(name))) && reflect.DeepEqual(in.Effect.Generation, Lit(Int(1)))
 				}
 				if !matched {
 					return fmt.Errorf("undeclared invocation endpoint")
@@ -181,6 +184,13 @@ func validateCompositionEndpoints(p Program) error {
 				}
 				continue
 			}
+			if in.Effect.Kind == "admission" {
+				ob := in.Effect.Obligation.Literal
+				if !reflect.DeepEqual(in.Effect.Target, Lit(Text(AdmissionTarget))) || ob == nil || !slices.Contains(p.Author.Admissions, ob.Text) || !reflect.DeepEqual(in.Effect.Generation, Lit(Int(1))) {
+					return fmt.Errorf("undeclared template admission endpoint")
+				}
+				continue
+			}
 			if in.Effect.Kind != "message" {
 				return fmt.Errorf("unsupported template effect %q", in.Effect.Kind)
 			}
@@ -190,7 +200,7 @@ func validateCompositionEndpoints(p Program) error {
 		if !send && !receive {
 			continue
 		}
-		if receive && (in.Match.Kind == "adapter" || in.Match.Kind == "invocation") {
+		if receive && (in.Match.Kind == "adapter" || in.Match.Kind == "invocation" || in.Match.Kind == "admission") {
 			continue
 		}
 		if receive && (in.Match.Kind != "message" || in.Match.Provenance != "ordinary-message" || !reflect.DeepEqual(in.Match.Operation, Lit(Text("")))) {
@@ -384,7 +394,11 @@ func memberPermissions(run, caller RunID, program Program) []Permission {
 
 // Admission checks use the source authority and resource balance at the
 // original decision. Both read-only validators use these same policy rules.
-func admissionEligibility(i Intent, depth int64, program Program, auth Authorization, sourceClosed, scopeClosed bool, root compositionRoot, templatePresent bool) string {
+//
+// In a template-admission store (dynamic is true) a declaration may be
+// Dynamic and the root's catalogue list is not consulted here: the caller
+// applies templateRules.spawnRule instead (Phase 4F, F4).
+func admissionEligibility(i Intent, depth int64, program Program, auth Authorization, sourceClosed, scopeClosed bool, root compositionRoot, templatePresent, dynamic bool) string {
 	var declaration InvocationDeclaration
 	var declared bool
 	if program.Author != nil {
@@ -397,11 +411,11 @@ func admissionEligibility(i Intent, depth int64, program Program, auth Authoriza
 		return "source_closed"
 	case scopeClosed:
 		return "scope_closed"
-	case !declared || declaration.TemplateID != i.Target || i.Generation != 1:
+	case !declared || !declaration.Dynamic && declaration.TemplateID != i.Target || declaration.Dynamic && !dynamic || i.Generation != 1:
 		return "declaration_denied"
 	case !templatePresent:
 		return "template_missing"
-	case !slices.Contains(root.Templates, i.Target):
+	case !dynamic && !slices.Contains(root.Templates, i.Target):
 		return "template_denied"
 	case depth > root.Limits.MaxDepth:
 		return "depth_limit"
@@ -420,6 +434,12 @@ func admissionAllowance(root compositionRoot, t compositionTemplate, parent *com
 			return "capability_denied"
 		}
 	}
+	return admissionBudget(root, t, spent)
+}
+
+// admissionBudget is the envelope part of admissionAllowance. A
+// template-admission store applies it after templateRules.spawnRule.
+func admissionBudget(root compositionRoot, t compositionTemplate, spent compositionCharge) string {
 	switch {
 	case spent.Invocations >= root.Limits.MaxInvocations:
 		return "invocation_limit"

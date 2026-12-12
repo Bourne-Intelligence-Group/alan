@@ -111,6 +111,42 @@ func Compile(d Definition) (Artifact, error) {
 		c.program.Semantics = executor.GenerationSemanticVersion
 		m.Compiler = executor.GenerationCompilerVersion
 	}
+	if len(d.Admissions) > 0 || len(d.DynamicInvocations) > 0 {
+		// AdmissionSemanticVersion extends GenerationSemanticVersion.
+		c.program.Semantics = executor.AdmissionSemanticVersion
+		m.Compiler = executor.AdmissionCompilerVersion
+		admissions := slices.Clone(d.Admissions)
+		slices.Sort(admissions)
+		for i, name := range admissions {
+			if err := schema.CheckIdentifier(name); err != nil || i > 0 && admissions[i-1] == name {
+				return Artifact{}, fmt.Errorf("admission %q: invalid or repeated", name)
+			}
+		}
+		if len(admissions) > 0 {
+			m.Admissions = admissions
+		}
+		for _, name := range keys(d.DynamicInvocations) {
+			if err := schema.CheckIdentifier(name); err != nil {
+				return Artifact{}, err
+			}
+			if _, clash := d.Invocations[name]; clash {
+				return Artifact{}, fmt.Errorf("invocation %q declared twice", name)
+			}
+			b := d.DynamicInvocations[name]
+			input, err := b.Input.Retain()
+			if err != nil {
+				return Artifact{}, err
+			}
+			output, err := b.Output.Retain()
+			if err != nil {
+				return Artifact{}, err
+			}
+			if m.Invocations == nil {
+				m.Invocations = map[string]executor.InvocationDeclaration{}
+			}
+			m.Invocations[name] = executor.InvocationDeclaration{Dynamic: true, Input: input, Output: output}
+		}
+	}
 	if len(d.Collections) > 0 {
 		m.Collections = map[string]schema.Field{}
 	}
@@ -398,15 +434,25 @@ func (c *compiler) step(s Step, name string) error {
 		if !ok {
 			return fmt.Errorf("unknown invocation %q", s.declaration)
 		}
+		if e.Dynamic != s.generation {
+			return fmt.Errorf("%s: invocation %q needs InvokeTemplate and AwaitTemplate exactly when declared dynamic", name, s.declaration)
+		}
+		target := executor.Lit(executor.Text(e.TemplateID))
+		if e.Dynamic {
+			if s.a.operand.Literal != nil {
+				return fmt.Errorf("%s: a dynamic invocation names its template by a value", name)
+			}
+			target = s.a.operand
+		}
 		if s.kind == "invoke" {
 			in.Op = "emit"
-			in.Effect = &executor.Effect{Kind: "invocation", Target: executor.Lit(executor.Text(e.TemplateID)), Generation: executor.Lit(executor.Int(1)), Obligation: executor.Lit(executor.Text(s.declaration)), Payload: operands(s.values)}
+			in.Effect = &executor.Effect{Kind: "invocation", Target: target, Generation: executor.Lit(executor.Int(1)), Obligation: executor.Lit(executor.Text(s.declaration)), Payload: operands(s.values)}
 			in.Updates = operands(s.updates)
 			c.records[pc] = e.Input.Record
 			c.requests[pc] = "invocation:" + s.declaration
 		} else {
 			in.Op = "receive"
-			in.Match = &executor.Match{Kind: "invocation", Provenance: "runtime-invocation", Source: executor.Lit(executor.Text(e.TemplateID)), Generation: executor.Lit(executor.Int(1)), Obligation: executor.Lit(executor.Text(s.declaration)), Operation: executor.Ref(s.request)}
+			in.Match = &executor.Match{Kind: "invocation", Provenance: "runtime-invocation", Source: target, Generation: executor.Lit(executor.Int(1)), Obligation: executor.Lit(executor.Text(s.declaration)), Operation: executor.Ref(s.request)}
 			in.Bind = maps.Clone(s.bindings)
 			record := executor.InvocationOutcomeRecord(e.Output.Record)
 			retained, err := record.Retain()
@@ -416,6 +462,31 @@ func (c *compiler) step(s Step, name string) error {
 			c.records[pc] = record
 			c.program.Author.Receives[pc] = retained
 			c.await[pc] = "invocation:" + s.declaration
+		}
+	case "admit", "await-admission":
+		if !slices.Contains(c.program.Author.Admissions, s.declaration) {
+			return fmt.Errorf("%s: undeclared admission %q", name, s.declaration)
+		}
+		obligation := executor.Lit(executor.Text(s.declaration))
+		if s.kind == "admit" {
+			if s.destination == "" {
+				return fmt.Errorf("%s: admit requires a request name", name)
+			}
+			in.Op = "emit"
+			in.Effect = &executor.Effect{Kind: "admission", Target: executor.Lit(executor.Text(executor.AdmissionTarget)), Generation: executor.Lit(executor.Int(1)), Obligation: obligation, Payload: operands(s.values)}
+			c.records[pc] = admissionPayload
+			c.requests[pc] = "admission:" + s.declaration
+		} else {
+			in.Op = "receive"
+			in.Match = &executor.Match{Kind: "admission", Provenance: "runtime-admission", Source: executor.Lit(executor.Text(executor.AdmissionTarget)), Generation: executor.Lit(executor.Int(1)), Obligation: obligation, Operation: executor.Ref(s.request)}
+			in.Bind = maps.Clone(s.bindings)
+			retained, err := AdmissionRecord.Retain()
+			if err != nil {
+				return err
+			}
+			c.records[pc] = AdmissionRecord
+			c.program.Author.Receives[pc] = retained
+			c.await[pc] = "admission:" + s.declaration
 		}
 	case "request", "await":
 		e, ok := c.program.Author.Effects[s.declaration]
@@ -813,6 +884,15 @@ func (c *compiler) validate() error {
 				return c.err(pc, "branch type mismatch: %s and %s", a, b)
 			}
 		case "emit":
+			if t := in.Effect.Target; in.Effect.Kind == "invocation" && t.Literal == nil {
+				kind, err := read(t)
+				if err != nil {
+					return err
+				}
+				if kind != "string" {
+					return c.err(pc, "template must be a string")
+				}
+			}
 			if err := checkGeneration(in.Effect.Generation); err != nil {
 				return err
 			}

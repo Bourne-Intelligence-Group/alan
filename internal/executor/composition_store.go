@@ -338,6 +338,32 @@ func validateCompositionStore(ctx context.Context, q queryer, l Limits) (ReplayR
 		raw, _ := json.Marshal(t)
 		expectedTemplates[t.ID] = string(raw)
 	}
+	admission, err := templateAdmissionIn(ctx, q)
+	if err != nil {
+		return report, err
+	}
+	if admission {
+		// Admitted templates are rechecked by validateTemplateAdmissions,
+		// which recomputes each one's digest from its admission's bytes.
+		rows, e := q.QueryContext(ctx, "SELECT t.id,t.descriptor FROM composition_templates t WHERE t.id IN (SELECT template_id FROM admitted_templates)")
+		if e != nil {
+			return report, e
+		}
+		for rows.Next() {
+			var id string
+			var raw []byte
+			if e = rows.Scan(&id, &raw); e != nil {
+				rows.Close()
+				return report, e
+			}
+			if _, provisioned := expectedTemplates[id]; !provisioned {
+				expectedTemplates[id] = string(raw)
+			}
+		}
+		if e = rows.Close(); e != nil {
+			return report, e
+		}
+	}
 	for _, table := range []string{"composition_roots", "composition_templates"} {
 		expected := expectedRoots
 		if table == "composition_templates" {
@@ -399,6 +425,11 @@ func validateCompositionStore(ctx context.Context, q queryer, l Limits) (ReplayR
 	if invocationProtocolVersion(c0.Version) {
 		if err = validateCompositionProtocol(ctx, q, l, c0); err != nil {
 			return report, err
+		}
+		if admission {
+			if err = validateTemplateAdmissions(ctx, q, l); err != nil {
+				return report, err
+			}
 		}
 		report.Roots, err = readRootCompletions(ctx, q)
 		return report, err

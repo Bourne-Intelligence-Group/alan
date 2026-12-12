@@ -37,10 +37,29 @@ const GenerationCompilerVersion = "alan/author/v5"
 // identifier, so it cannot collide with a payload field.
 const SourceGenerationBinding = "@generation"
 
+// AdmissionSemanticVersion is GenerationSemanticVersion plus template
+// admission (Phase 4F, the port of research's alan/1k/v1): a declared
+// admission obligation may emit an "admission" intent carrying a template
+// bundle and await its decision, and an invocation declared Dynamic may name
+// its template by a value, such as an admitted template's ID. It is a
+// registry entry: never change what it accepts.
+const AdmissionSemanticVersion = "alan/1l/v1"
+const AdmissionCompilerVersion = "alan/author/v7"
+
+// AdmissionTarget is the fixed target of every admission intent and the
+// source of every admission decision observation.
+const AdmissionTarget = "template-admission"
+
+// generationSemantics reports whether a semantics string includes the
+// generation-following rules of GenerationSemanticVersion.
+func generationSemantics(s string) bool {
+	return s == GenerationSemanticVersion || s == AdmissionSemanticVersion
+}
+
 // supervisionProfile reports whether a semantics string includes the
 // declared supervision rules of SupervisionSemanticVersion.
 func supervisionProfile(s string) bool {
-	return s == SupervisionSemanticVersion || s == GenerationSemanticVersion
+	return s == SupervisionSemanticVersion || generationSemantics(s)
 }
 
 // SupervisionDeclaration names one worker that a program supervises: the
@@ -54,7 +73,7 @@ type SupervisionDeclaration struct {
 // collectionProfile reports whether a semantics string includes the
 // forward-only collection rules of CollectionSemanticVersion.
 func collectionProfile(s string) bool {
-	return s == CollectionSemanticVersion || s == SupervisionSemanticVersion || s == GenerationSemanticVersion
+	return s == CollectionSemanticVersion || s == SupervisionSemanticVersion || generationSemantics(s)
 }
 
 var supervisionOperations = map[string]bool{"Retry": true, "CancelRun": true, "RetireSubject": true}
@@ -73,10 +92,18 @@ type ProgramMetadata struct {
 	Collections     map[string]recordschema.Field `json:",omitempty"`
 	Receives        map[int]recordschema.Retained
 	Supervises      map[string]SupervisionDeclaration `json:",omitempty"`
+	// Admissions lists the declared template-admission obligations (F1),
+	// sorted. Only AdmissionSemanticVersion programs carry it.
+	Admissions []string `json:",omitempty"`
 }
 type InvocationDeclaration struct {
 	TemplateID    string
 	Input, Output recordschema.Retained
+	// Dynamic declares a site whose template is named by a value at run time
+	// (AdmissionSemanticVersion only). TemplateID is then empty, and the
+	// spawn must pass the Phase 4F authority rule (F4) against the spawning
+	// run's ceiling.
+	Dynamic bool `json:",omitempty"`
 }
 type EffectDeclaration struct {
 	Capability    string
@@ -90,7 +117,7 @@ type PortDeclaration struct {
 }
 
 func supportedSemantics(s string) bool {
-	return s == SemanticVersion || s == AuthorSemanticVersion || s == CollectionSemanticVersion || s == SupervisionSemanticVersion || s == GenerationSemanticVersion
+	return s == SemanticVersion || s == AuthorSemanticVersion || s == CollectionSemanticVersion || s == SupervisionSemanticVersion || s == GenerationSemanticVersion || s == AdmissionSemanticVersion
 }
 func validateMetadata(p Program) error {
 	if p.Semantics == SemanticVersion {
@@ -102,8 +129,17 @@ func validateMetadata(p Program) error {
 	m := p.Author
 	if m == nil || p.Semantics == AuthorSemanticVersion && m.Compiler != AuthorCompilerVersion || p.Semantics == CollectionSemanticVersion && m.Compiler != CollectionCompilerVersion ||
 		p.Semantics == SupervisionSemanticVersion && m.Compiler != SupervisionCompilerVersion ||
-		p.Semantics == GenerationSemanticVersion && m.Compiler != GenerationCompilerVersion {
+		p.Semantics == GenerationSemanticVersion && m.Compiler != GenerationCompilerVersion ||
+		p.Semantics == AdmissionSemanticVersion && m.Compiler != AdmissionCompilerVersion {
 		return ErrVersion
+	}
+	if len(m.Admissions) > 0 && p.Semantics != AdmissionSemanticVersion {
+		return ErrVersion
+	}
+	for i, name := range m.Admissions {
+		if recordschema.CheckIdentifier(name) != nil || i > 0 && m.Admissions[i-1] >= name {
+			return fmt.Errorf("admission declarations not canonical")
+		}
 	}
 	if p.Semantics == SupervisionSemanticVersion && len(m.Supervises) == 0 || len(m.Supervises) > 0 && !supervisionProfile(p.Semantics) {
 		return ErrVersion
@@ -144,7 +180,7 @@ func validateMetadata(p Program) error {
 		}
 	}
 	for name, e := range m.Invocations {
-		if !collectionProfile(p.Semantics) || recordschema.CheckIdentifier(name) != nil || !digestIdentity(e.TemplateID) {
+		if !collectionProfile(p.Semantics) || recordschema.CheckIdentifier(name) != nil || e.Dynamic && (p.Semantics != AdmissionSemanticVersion || e.TemplateID != "") || !e.Dynamic && !digestIdentity(e.TemplateID) {
 			return ErrVersion
 		}
 		if err := e.Input.Check(); err != nil {
@@ -264,11 +300,16 @@ func validateAuthorIntent(p Program, intent Intent) error {
 		}
 	case "invocation":
 		inv, ok := p.Author.Invocations[intent.Obligation]
-		if !ok || inv.TemplateID != intent.Target || intent.Generation != 1 {
+		if !ok || !inv.Dynamic && inv.TemplateID != intent.Target || inv.Dynamic && !digestIdentity(intent.Target) || intent.Generation != 1 {
 			return fmt.Errorf("undeclared invocation template")
 		}
 		if err := inv.Input.Record.Validate(intent.Payload); err != nil {
 			return fmt.Errorf("invocation input schema: %w", err)
+		}
+	case "admission":
+		template, ok := intent.Payload["template"]
+		if !slices.Contains(p.Author.Admissions, intent.Obligation) || intent.Target != AdmissionTarget || intent.Generation != 1 || len(intent.Payload) != 1 || !ok || template.Kind != "string" {
+			return fmt.Errorf("undeclared template admission")
 		}
 	case "lifecycle":
 		d, ok := supervisionFor(p, intent.Target, intent.Obligation)
@@ -284,7 +325,7 @@ func validateAuthorIntent(p Program, intent Intent) error {
 		// A supervisor may address a later generation of its worker, and a
 		// generation-following program any later generation of a declared
 		// peer, such as a request's source generation (A2).
-		laterGeneration := intent.Generation > 1 && (supervisionProfile(p.Semantics) && supervises(p, intent.Target) || p.Semantics == GenerationSemanticVersion)
+		laterGeneration := intent.Generation > 1 && (supervisionProfile(p.Semantics) && supervises(p, intent.Target) || generationSemantics(p.Semantics))
 		for _, port := range p.Author.Ports {
 			if port.SendUsed && !port.Local && port.Peer == intent.Target && port.Obligation == intent.Obligation && (intent.Generation == 1 || laterGeneration) {
 				if matched != nil && matched.Send.ID != port.Send.ID {
@@ -319,7 +360,7 @@ func authorAdmissionValid(p Program, d AdmissionDescriptor) bool {
 	// A1: a generation-following program admits a message from any
 	// generation of its declared peer. Only an open run can send, so this is
 	// the peer's current generation at admission.
-	follow := p.Semantics == GenerationSemanticVersion && d.Kind == "message"
+	follow := generationSemantics(p.Semantics) && d.Kind == "message"
 	if d.Operation != "" || d.Source.Generation != 1 && !(follow && d.Source.Generation > 1) {
 		return false
 	}
@@ -431,7 +472,7 @@ func validateSupervision(p Program) error {
 			if !ok || !lit || !slices.Contains(d.Operations, op) {
 				return fmt.Errorf("instruction %d: undeclared lifecycle request", pc)
 			}
-		case in.Op == "emit" && in.Effect != nil && in.Effect.Kind == "message" && !reflect.DeepEqual(in.Effect.Generation, Lit(Int(1))) && p.Semantics != GenerationSemanticVersion:
+		case in.Op == "emit" && in.Effect != nil && in.Effect.Kind == "message" && !reflect.DeepEqual(in.Effect.Generation, Lit(Int(1))) && !generationSemantics(p.Semantics):
 			worker, ok := literal(in.Effect.Target)
 			if !ok || !supervises(p, worker) {
 				return fmt.Errorf("instruction %d: later-generation send to an undeclared worker", pc)
