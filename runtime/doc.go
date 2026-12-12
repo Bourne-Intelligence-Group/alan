@@ -60,7 +60,9 @@
 // request available. An abandoned Execute may still send, so the store lock
 // stays held, after Close too, until it returns or the process exits; Open
 // returns ErrLocked until then. This keeps a later owner from releasing an
-// operation that can still be sent (ReleaseUnknown).
+// operation that can still be sent (ReleaseUnknown). A result the abandoned
+// call returns before Close is recorded, and the next Run settles it. A result
+// returned after Close is not kept, so the operation stays unknown.
 //
 // ErrCorrupt indicates a persistent integrity violation. ErrVersion indicates
 // an unsupported format or protocol. Filesystem, database and cancellation

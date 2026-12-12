@@ -240,8 +240,11 @@ var ErrAdapterOutput = executor.ErrAdapterOutput
 var ErrAdapterPanic = executor.ErrAdapterPanic
 
 // ErrAdapterAbandoned identifies an Execute that ignored the end of its
-// context. The runner stopped waiting after a fixed grace. The operation stays
-// unknown, and a value the call returns later is discarded.
+// context. The runner stopped waiting after a fixed grace, and the operation
+// stays unknown. If the call later returns a result while the Store is still
+// open, the Store records it, and the next Run settles it without sending
+// again. A result returned after Close is lost to the process, and the
+// operation stays unknown.
 var ErrAdapterAbandoned = executor.ErrAdapterAbandoned
 
 // ErrCapabilityUnavailable means a committed request needs an adapter absent

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -27,8 +28,10 @@ var ErrCapabilityUnavailable = errors.New("adapter capability unavailable")
 var ErrAdapterPanic = errors.New("adapter panicked")
 
 // ErrAdapterAbandoned reports an Execute that had not returned within the
-// abandon grace after its context ended. The runner stops waiting, the
-// operation stays unknown and any later return value is discarded.
+// abandon grace after its context ended. The runner stops waiting and the
+// operation stays unknown. If the call later returns a result while its
+// owner's store is still open, that result is recorded as the operation's
+// result (recordAbandonedResult); after Close it is lost to this process.
 var ErrAdapterAbandoned = errors.New("adapter call abandoned after ignoring cancellation")
 
 // adapterAbandonGrace bounds how long a worker waits for Execute to return
@@ -63,6 +66,9 @@ type adapterWork struct {
 	// hold, when set, keeps the owner's store lock while the adapter call
 	// runs; the returned function drops the hold once the call returns.
 	hold func() func()
+	// late, when set, receives the candidate of an Execute that returned
+	// after callAdapter abandoned it. It runs before the hold is dropped.
+	late func(AdapterAttempt, effects.Candidate)
 }
 type adapterCompletion struct {
 	read      *receiptReadOrdinal
@@ -188,7 +194,7 @@ func (s *Store) prepareAdapterWork(ctx context.Context, id string, registry map[
 				return nil, fmt.Errorf("bound receipt reader unavailable")
 			}
 			event := boundary.Event{Boundary: "adapter.authorized", Phase: "pre-transport", Subject: old.Intent.Run.Subject, Generation: old.Intent.Run.Generation, Sequence: old.Intent.Sequence, Intent: id, Attempt: old.AuthorizationID}
-			return &adapterWork{attempt: old, adapter: reader, event: event, timeout: timeout, hold: s.holdLock}, nil
+			return &adapterWork{attempt: old, adapter: reader, event: event, timeout: timeout, hold: s.holdLock}, nil // a lost read result can be read again
 		}
 		disposition := deniedDisposition(old)
 		result, err := s.recordAdapterResult(ctx, old, effects.Candidate{ID: id, Key: old.Prepared.Request.Key, Disposition: disposition})
@@ -267,7 +273,7 @@ func (s *Store) prepareAdapterWork(ctx context.Context, id string, registry map[
 		}
 		return nil, s.settleAdapter(ctx, a, r)
 	}
-	return &adapterWork{attempt: effects.Copy(a), adapter: adapter, timeout: timeout, event: event, hold: s.holdLock}, nil
+	return &adapterWork{attempt: effects.Copy(a), adapter: adapter, timeout: timeout, event: event, hold: s.holdLock, late: s.recordAbandonedResult}, nil
 }
 
 // reserveAdapterAttempt records the single durable attempt for one adapter
@@ -386,7 +392,11 @@ func prepareAdapter(adapter effects.Adapter, request effects.Request) (p effects
 // can still send, so its owner must not end while it runs: otherwise a later
 // owner could release the operation (Phase 4E R1) and the send would follow
 // the release (FR-20261212-1).
-func callAdapter(ctx context.Context, a AdapterAttempt, hold func() func(), call func() effects.Candidate) (effects.Candidate, error) {
+//
+// late, when set, receives what an abandoned call eventually returns, before
+// the hold is dropped. Every return value goes either to the waiting caller or
+// to late, never to neither.
+func callAdapter(ctx context.Context, a AdapterAttempt, hold func() func(), late func(AdapterAttempt, effects.Candidate), call func() effects.Candidate) (effects.Candidate, error) {
 	unknown := effects.Candidate{ID: a.Intent.ID, Key: a.Prepared.Request.Key, Disposition: "unknown"}
 	type outcome struct {
 		candidate effects.Candidate
@@ -396,16 +406,32 @@ func callAdapter(ctx context.Context, a AdapterAttempt, hold func() func(), call
 	if hold != nil {
 		drop = hold()
 	}
-	// One buffered slot: an abandoned call can still finish and exit.
+	// One buffered slot: a call that returns while abandonment is being
+	// decided never blocks. abandoned is guarded by mu, so a return value is
+	// handed either to done (and read below) or to late.
 	done := make(chan outcome, 1)
+	var mu sync.Mutex
+	abandoned := false
 	go func() {
 		defer drop()
-		defer func() {
-			if v := recover(); v != nil {
-				done <- outcome{unknown, fmt.Errorf("%w in Execute for capability %q: %v", ErrAdapterPanic, a.Intent.Target, v)}
-			}
+		o := func() (o outcome) {
+			defer func() {
+				if v := recover(); v != nil {
+					o = outcome{unknown, fmt.Errorf("%w in Execute for capability %q: %v", ErrAdapterPanic, a.Intent.Target, v)}
+				}
+			}()
+			return outcome{candidate: call()}
 		}()
-		done <- outcome{candidate: call()}
+		mu.Lock()
+		if !abandoned {
+			done <- o
+			mu.Unlock()
+			return
+		}
+		mu.Unlock()
+		if late != nil && o.err == nil {
+			late(a, o.candidate)
+		}
 	}()
 	select {
 	case o := <-done:
@@ -418,8 +444,34 @@ func callAdapter(ctx context.Context, a AdapterAttempt, hold func() func(), call
 	case o := <-done:
 		return o.candidate, o.err
 	case <-grace.C:
-		return unknown, fmt.Errorf("%w: capability %q", ErrAdapterAbandoned, a.Intent.Target)
 	}
+	mu.Lock()
+	defer mu.Unlock()
+	select {
+	case o := <-done:
+		return o.candidate, o.err
+	default:
+	}
+	abandoned = true
+	return unknown, fmt.Errorf("%w: capability %q", ErrAdapterAbandoned, a.Intent.Target)
+}
+
+// recordAbandonedResult keeps what an abandoned Execute returned, if its owner
+// is still open. It is the same transaction as an ordinary result, with the
+// same correlation, authority and metadata checks, and it does not settle:
+// the result is then in the window between record and settlement that every
+// later Run already completes (prepareAdapterWork). A candidate that reports
+// no result ("unknown" or empty) records nothing. After Close, or if the
+// record fails, nothing is kept and the operation stays unknown: the runtime
+// never invents a receipt and never sends again. The caller still holds the
+// owner's lock, so no later owner can have released the operation.
+func (s *Store) recordAbandonedResult(a AdapterAttempt, c effects.Candidate) {
+	if c.Disposition == "unknown" || c.Disposition == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), runnerCleanupTimeout)
+	defer cancel()
+	_, _ = s.recordAdapterResult(ctx, a, c) // no caller is left to report to
 }
 
 func transportAdapter(ctx context.Context, w adapterWork) adapterCompletion {
@@ -441,11 +493,11 @@ func transportAdapter(ctx context.Context, w adapterWork) adapterCompletion {
 	var callErr error
 	if w.read != nil {
 		reader, _ := controlledReader(w.adapter)
-		r.candidate, callErr = callAdapter(limited, w.attempt, w.hold, func() effects.Candidate {
+		r.candidate, callErr = callAdapter(limited, w.attempt, w.hold, nil, func() effects.Candidate {
 			return reader.ExecuteRead(limited, effects.Copy(w.attempt.Prepared), w.read.Query)
 		})
 	} else {
-		r.candidate, callErr = callAdapter(limited, w.attempt, w.hold, func() effects.Candidate {
+		r.candidate, callErr = callAdapter(limited, w.attempt, w.hold, w.late, func() effects.Candidate {
 			return w.adapter.Execute(limited, effects.Copy(w.attempt.Prepared))
 		})
 	}

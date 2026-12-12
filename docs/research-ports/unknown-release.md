@@ -23,7 +23,12 @@ adapter call whose outcome is unknown, so the run waiting on it can continue.
   `Close` if need be, and drops it when the call returns or the process exits.
   Until then `Open` returns `ErrLocked`, so no later owner exists to release
   the call. Before this, a new `Open` could release an abandoned call that
-  then sent (failure-recovery audit 2026-12-12, FR-20261212-1).
+  then sent (failure-recovery audit 2026-12-12, FR-20261212-1). If the
+  abandoned call returns a result while its owner is still open, the owner
+  records it before dropping the lock (ALN-76), so the operation is no longer
+  unknown and cannot be released. The next `Run` settles it. A result that
+  arrives after `Close` is not kept. alan-research needs no matching change:
+  its executor joins every call before `Close`, so it never abandons one.
 - **R2, the basis is rechecked.** `UnknownBasis` and `UnknownBases` read
   `{Run, Operation, PreparedDigest, GateEpoch}`. `ReleaseUnknown` checks every
   field, that no result is retained (`ErrStale` otherwise), that the subject is
