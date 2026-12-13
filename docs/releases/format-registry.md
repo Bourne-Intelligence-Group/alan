@@ -55,13 +55,32 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 59 | Asset-scoped 57 | `scopedTemplateAdmissionSchema` | scoped | Not used |
 | 60 | Asset-scoped 58 | `scopedTemplateAdmissionConflictSchema` | scoped | Not used |
 | 100–109 | Research's Phase 2E admission-log formats | — | — | Research only. Never used here. |
-| 110–119 | **Reserved** for the runtime port of the Phase 2E admission log | explicit constants, to be assigned by the port | — | Not used |
+| 110 | Ordinary computation (3) with the admission log (`alan/ordinary/log-v1`) | `ordinaryLogSchema` (`admission.go`) | unscoped | Not used |
+| 111 | Composition drain (31) with the admission log (`alan/composition-v2/log-v1`) | `compositionDrainLogSchema` | unscoped | Not used |
+| 112 | Reconciliation drain (32) with the admission log (`alan/reconciliation-v2/log-v1`) | `reconciliationDrainLogSchema` | unscoped | Not used |
+| 113 | 110 with conflicting receipt evidence retained (body 6) | `ordinaryLogConflictSchema` | unscoped | Not used |
+| 114 | 111 with conflicting receipt evidence retained (body 33) | `compositionDrainLogConflictSchema` | unscoped | Not used |
+| 115 | 112 with conflicting receipt evidence retained (body 34) | `reconciliationDrainLogConflictSchema` | unscoped | Not used |
+| 116 | Asset-scoped ordinary (17) with the admission log (`alan/scoped-ordinary/log-v1`) | `scopedOrdinaryLogSchema` | scoped | Not used |
+| 117 | 116 with conflicting receipt evidence retained (body 20) | `scopedOrdinaryLogConflictSchema` | scoped | Not used |
+| 118 | Asset-scoped composition drain (35) with the admission log (`alan/scoped-composition-v2/log-v1`) | `scopedCompositionDrainLogSchema` | scoped | Not used |
+| 119 | 118 with conflicting receipt evidence retained (body 37) | `scopedCompositionDrainLogConflictSchema` | scoped | Not used |
 | 120, 121 | Research's Phase 4E release line: ordinary computation with the admission log and operator release of unknown adapter awaits, and its receipt-conflict promotion | — | — | Research only. Never used here. |
 | 122, 123 | Research's Phase 4F template-admission line: composition drain v2 with the admission log and templates admitted at run time, and its receipt-conflict promotion | — | — | Research only. Never used here. |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**61 is the first unreserved number.** Numbers 61–99 and from 124 up are free. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**61 is the first unreserved number.** Numbers 61–99 and from 124 up are free. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+
+## Admission log (110–119), assigned 2026-12-13 (ALN-81)
+
+The port of research's Phase 2E admission log (research `fe78de10`, [port note](../research-ports/admission-log.md)) takes the whole reserved block. Each number is a row of `admissionLines` in `internal/executor/admission.go`, looked up and never computed by offset, with its lineage marker in `metadata.lineage`. The reader requires the marker exactly on 110–119, and requires the column and the admission tables to be absent on every other number.
+
+- **Body.** Each row names its body, the format without the log: 110→3, 111→31, 112→32, 113→6, 114→33, 115→34, 116→17, 117→20, 118→35, 119→37. The decoder reads a log store as its body; only the log, the version gate and promotion read the number on disk.
+- **Promotion** is looked up in the row and logged as a `format` record: 110→113, 111→114, 112→115, 116→117, 118→119.
+- **Defaults.** `Create` gives each of the five unpromoted bodies its log form unless `Provision.WithoutAdmissionLog` is set. `MigrateAdmissionLog` maps all ten bodies to their log form.
+- **Which lines.** The lines a new deployment most often gets: ordinary and composition drain v2, each unscoped and asset-scoped, and the reconciliation drain. Ten numbers cannot cover more. Composition v1 (4, 5), dispatch admission and continuation (9–12, 39–46), request authority (13–16), asset-scoped reconciliation drain (36), release (47–50) and template admission (57–60) have no log form. A log form for any of them needs a new block, reserved in both halves first.
+- **Not research's numbers.** Research's 100–109 are the same protocol on research's lines, with markers `alan-research/<line>/log-v1`. Neither repository reads the other's.
 
 ## Phase 4F template admission (122–123 research), 2026-12-12 (ALN-62)
 

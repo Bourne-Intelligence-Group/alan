@@ -38,11 +38,11 @@ var eventsOut io.Writer = os.Stderr
 
 func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 	if len(args) == 0 {
-		return usageError{"usage: alan <init|run|input|inspect|blocked|replay> --db path"}
+		return usageError{"usage: alan <init|run|input|inspect|blocked|replay|migrate-log> --db path"}
 	}
 	command := args[0]
 	switch command {
-	case "init", "run", "input", "inspect", "blocked", "replay":
+	case "init", "run", "input", "inspect", "blocked", "replay", "migrate-log":
 	default:
 		return usageError{"unknown command: " + command}
 	}
@@ -106,6 +106,17 @@ func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 		}
 		return encode(report)
 	case "replay":
+		report, e := executor.Replay(ctx, *db, limits)
+		if e != nil {
+			return e
+		}
+		return encode(report)
+	case "migrate-log":
+		// Adds an admission log to a store without one, then prints the
+		// replay report of the migrated store.
+		if e := executor.MigrateAdmissionLog(ctx, *db, limits); e != nil {
+			return e
+		}
 		report, e := executor.Replay(ctx, *db, limits)
 		if e != nil {
 			return e

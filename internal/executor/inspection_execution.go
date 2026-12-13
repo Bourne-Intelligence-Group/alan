@@ -53,6 +53,8 @@ type InspectionFeatures struct {
 	RequestAuthority                           bool `json:",omitempty"`
 	Composition, ReceiptReads, ConflictJournal bool
 	DispatchAdmissions                         bool `json:",omitempty"`
+	// AdmissionLog reports a store in an admission-log format (110-119).
+	AdmissionLog bool `json:",omitempty"`
 }
 
 // ExecutionRun describes a logical generation, its current subject authority,
@@ -91,8 +93,10 @@ type ExecutionDeployment struct {
 // ExecutionSnapshot is detached from its database. Treat its caller-owned
 // slices and pointed-to values as immutable when sharing it between readers.
 type ExecutionSnapshot struct {
-	Features           InspectionFeatures
-	Namespace          string
+	Features  InspectionFeatures
+	Namespace string
+	// StorageVersion is the store format number on disk, admission log
+	// included (110-119 for an admission-log store).
 	StorageVersion     int
 	Runs               []*ExecutionRun
 	Invocations        []*InvocationView
@@ -123,6 +127,7 @@ type ExecutionSnapshot struct {
 	observationIndex map[string]*ObservationView
 	assetIndex       map[string]*effects.Asset
 	history          []ExecutionStep
+	body             int // StorageVersion without its admission log
 }
 
 // Run looks up one original logical generation.
@@ -259,20 +264,22 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 	if s.Namespace, err = readNamespace(ctx, tx); err != nil {
 		return nil, err
 	}
-	if s.StorageVersion, err = storedSchemaNumber(ctx, tx); err != nil {
+	if s.StorageVersion, err = physicalSchemaNumber(ctx, tx); err != nil {
 		return nil, err
 	}
-	base := protocolSchemaNumber(s.StorageVersion)
+	s.body = formatBody(s.StorageVersion)
+	base := protocolSchemaNumber(s.body)
 
 	s.Features = InspectionFeatures{
 		Composition:        isCompositionSchema(base),
 		ReceiptReads:       base == reconciliationSchemaVersion,
-		ConflictJournal:    hasReceiptConflictSchema(s.StorageVersion),
-		DispatchAdmissions: hasDispatchAdmissionSchema(s.StorageVersion),
-		RequestAuthority:   hasRequestAuthoritySchema(s.StorageVersion),
+		ConflictJournal:    hasReceiptConflictSchema(s.body),
+		DispatchAdmissions: hasDispatchAdmissionSchema(s.body),
+		RequestAuthority:   hasRequestAuthoritySchema(s.body),
+		AdmissionLog:       hasAdmissionLog(s.StorageVersion),
 	}
-	tables := protocolTables(s.StorageVersion)
-	if err := checkProtocolTables(ctx, tx, s.StorageVersion); err != nil {
+	tables := protocolTables(s.body)
+	if err := checkProtocolTables(ctx, tx, s.body); err != nil {
 		return nil, err
 	}
 	if err := checkForeignKeys(ctx, tx); err != nil {
@@ -306,14 +313,14 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 		}
 		b.authorityValidated = true
 	}
-	if isReleaseFormat(s.StorageVersion) {
+	if isReleaseFormat(s.body) {
 		// Each release is checked against its gate and its run here; the
 		// causality builder then explains the release observation by its row.
 		if _, err = validateReleases(ctx, tx, limits); err != nil {
 			return nil, err
 		}
 	}
-	if isTemplateAdmissionFormat(s.StorageVersion) {
+	if isTemplateAdmissionFormat(s.body) {
 		// The F7 check recomputes every admission and every spawn over an
 		// edge the provisioned catalogue did not approve. The builders below
 		// then accept exactly the admitted templates, admission intents and
@@ -405,7 +412,7 @@ func (b *inspectionBuilder) buildRuns() error {
 		if programHash([]byte(raw)) != id || decode([]byte(raw), &p) != nil || p.Semantics != r["semantics"] {
 			return corrupt("invalid retained program %s", id)
 		}
-		if err := validateRequestAuthorityProgram(p, requestAuthorityVersionForSchema(b.snap.StorageVersion)); err != nil {
+		if err := validateRequestAuthorityProgram(p, requestAuthorityVersionForSchema(b.snap.body)); err != nil {
 			return err
 		}
 		if err := validateProgram(p); err != nil {
@@ -469,7 +476,7 @@ func (b *inspectionBuilder) buildRuns() error {
 		return corrupt("invalid retained assets: %v", err)
 	}
 	slices.SortFunc(b.snap.Assets, func(a, c effects.Asset) int { return strings.Compare(a.ID, c.ID) })
-	if hasAssetScopeFormat(b.snap.StorageVersion) {
+	if hasAssetScopeFormat(b.snap.body) {
 		rows := b.tables["capability_asset_scopes"]
 		if len(rows) != 1 || inspectInt(rows[0], "singleton") != 1 {
 			return corrupt("asset scope manifest row")

@@ -74,7 +74,29 @@ type Provision struct {
 	// admissions, continuations or request authority, and excludes
 	// reconciliation and release.
 	TemplateAdmission bool `json:",omitempty"`
+	// WithoutAdmissionLog creates the format without an admission log. By
+	// default Create gives the ordinary line (3, 17) and composition drain v2
+	// (31, 35) and its reconciliation form (32) an admission log (formats
+	// 110-119), so Replay detects out-of-band edits of observations, run
+	// bindings and history. Other lines have no log form and ignore this.
+	WithoutAdmissionLog bool `json:",omitempty"`
 }
+
+// testWithoutAdmissionLog is false in every production binary. The executor's
+// own tests predate the admission log and assert the formats without it, so
+// they set it in an init function; admission-log tests opt back in through
+// the context (withAdmissionLogForTest).
+var testWithoutAdmissionLog bool
+
+type admissionLogTestKey struct{}
+
+func admissionLogRequested(ctx context.Context, p Provision) bool {
+	if p.WithoutAdmissionLog {
+		return false
+	}
+	return !testWithoutAdmissionLog || ctx.Value(admissionLogTestKey{}) != nil
+}
+
 type Authority struct {
 	Run                       RunID
 	Epoch, Sequence, Revision int64
@@ -578,10 +600,21 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 	} else if scoped {
 		version += assetScopeFormatOffset
 	}
+	body := version
+	if admissionLogRequested(ctx, p) {
+		if logged, ok := admissionLogFor(body); ok {
+			version = logged
+		}
+	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO metadata VALUES(1,?,?,?,?)", version, SemanticVersion, ExternalKeyVersion, s.namespace); err != nil {
 		return err
 	}
-	if hasAssetScopeFormat(version) {
+	if hasAdmissionLog(version) {
+		if err = createAdmissionTables(ctx, tx, version); err != nil {
+			return err
+		}
+	}
+	if hasAssetScopeFormat(body) {
 		if err = writeAssetScopes(ctx, tx, p); err != nil {
 			return err
 		}
@@ -704,6 +737,19 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		if err != nil {
 			return err
 		}
+	}
+	// The store record binds the profiles, so the log is written after them.
+	if hasAdmissionLog(version) {
+		if err = createAdmissionLog(ctx, tx, version, s.namespace); err != nil {
+			return err
+		}
+		for _, v := range p.Runs {
+			if err = appendAdmission(ctx, tx, "run", admissionRef(v.ID.Subject, v.ID.Generation)); err != nil {
+				return err
+			}
+		}
+	}
+	if composition != nil {
 		_, err = validateCompositionStore(ctx, tx, limits)
 	} else {
 		_, err = validateLedger(ctx, tx, limits)
@@ -1059,7 +1105,7 @@ func insertObservation(ctx context.Context, tx *sql.Tx, o Observation, limits Li
 	if _, err = tx.ExecContext(ctx, "INSERT INTO observations(id,subject,generation,descriptor) VALUES(?,?,?,?)", o.ID, o.Run.Subject, o.Run.Generation, b); err != nil {
 		return err
 	}
-	return nil
+	return appendAdmission(ctx, tx, "observation", admissionRef(o.ID))
 }
 
 // Commit selects at most one retained observation and evaluates inside the same
@@ -1165,6 +1211,9 @@ func (s *Store) Commit(ctx context.Context, a Authority, selected string) (RunSt
 	if _, err = tx.ExecContext(ctx, "INSERT INTO history VALUES(?,?,?,?,?,?,?,?)", r.ID.Subject, r.ID.Generation, r.Sequence, r.Epoch, r.Revision, selectedArg, successor, intents); err != nil {
 		return RunState{}, err
 	}
+	if err = appendAdmission(ctx, tx, "commit", admissionRef(r.ID.Subject, r.ID.Generation, r.Sequence)); err != nil {
+		return RunState{}, err
+	}
 	for _, intent := range reduction.Intents {
 		if err = validateRequestAuthorityIntent(ctx, tx, intent, r.Revision); err != nil {
 			return RunState{}, err
@@ -1252,6 +1301,9 @@ func ExternalKey(namespace, intentID string) string {
 // Read version fields first so version-1 metadata is rejected without querying
 // columns that did not exist in that schema. No migration or historical rekey occurs.
 func readNamespace(ctx context.Context, q queryer) (string, error) {
+	if err := admissionGate(ctx, q); err != nil {
+		return "", err
+	}
 	var schemaVersion, userVersion int
 	var semantics string
 	if err := q.QueryRowContext(ctx, "SELECT schema_version,semantics FROM metadata WHERE singleton=1").Scan(&schemaVersion, &semantics); err != nil {
@@ -1260,7 +1312,7 @@ func readNamespace(ctx context.Context, q queryer) (string, error) {
 	if err := q.QueryRowContext(ctx, "PRAGMA user_version").Scan(&userVersion); err != nil {
 		return "", err
 	}
-	protocol := protocolSchemaNumber(schemaVersion)
+	protocol := protocolSchemaNumber(formatBody(schemaVersion))
 	if (protocol != SchemaVersion && !isCompositionSchema(protocol)) || userVersion != schemaVersion || semantics != SemanticVersion {
 		return "", ErrVersion
 	}

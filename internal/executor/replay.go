@@ -19,6 +19,9 @@ type ReplayReport struct {
 	Runs                      []RunState
 	Roots                     []RootCompletion
 	ReceiptEvidence           []ReceiptEvidence `json:",omitempty"`
+	// AdmissionLog is the verified admission log, present only for a store in an
+	// admission-log format (110-119).
+	AdmissionLog *AdmissionLogReport `json:",omitempty"`
 }
 
 func Replay(ctx context.Context, path string, limits Limits) (report ReplayReport, err error) {
@@ -114,6 +117,9 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 		return report, err
 	}
 	report.Namespace = namespace
+	if report.AdmissionLog, err = validateAdmissionLog(ctx, q, namespace); err != nil {
+		return report, err
+	}
 	if err := validateAdapters(ctx, q, limits); err != nil {
 		return report, err
 	}
@@ -263,6 +269,9 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 		return report, err
 	}
 	report.ReceiptEvidence, err = readReceiptEvidence(ctx, q, limits)
+	if err == nil && report.AdmissionLog != nil {
+		report.AdmissionLog.UnconsumedClosed, err = countUnconsumedClosed(ctx, q, report.Runs)
+	}
 	return report, err
 }
 func stringList(ctx context.Context, q queryer, query string) ([]string, error) {

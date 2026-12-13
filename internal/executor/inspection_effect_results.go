@@ -21,14 +21,14 @@ func (c *effectCut) readResults() error {
 		if err := validateAdapterResult(*x.AdapterAttempt, r, c.limits); err != nil {
 			return err
 		}
-		if (r.Read != nil || r.Reconciled != nil) && protocolSchemaNumber(c.snap.StorageVersion) != reconciliationSchemaVersion {
+		if (r.Read != nil || r.Reconciled != nil) && protocolSchemaNumber(c.snap.body) != reconciliationSchemaVersion {
 			return corrupt("reconciliation evidence in incompatible format")
 		}
 		x.AdapterResult = &r
 		x.State = EffectResultUnsettled
 		x.ResultDisposition = r.Disposition
 		x.Usage = r.Candidate.Usage
-		if x.AdapterAttempt.Allowed && r.Reconciled == nil && !(x.Capability == receiptReadCapability && protocolSchemaNumber(c.snap.StorageVersion) == reconciliationSchemaVersion) {
+		if x.AdapterAttempt.Allowed && r.Reconciled == nil && !(x.Capability == receiptReadCapability && protocolSchemaNumber(c.snap.body) == reconciliationSchemaVersion) {
 			x.Dispatch.Minimum = 1
 		}
 		if r.Disposition == "validated" {
@@ -146,7 +146,7 @@ func (c *effectCut) readSettlements() error {
 
 func (c *effectCut) readAdditionalReceipts() error {
 	rows := c.tables["receipt_conflicts"]
-	if hasReceiptConflictSchema(c.snap.StorageVersion) != (len(rows) > 0) {
+	if hasReceiptConflictSchema(c.snap.body) != (len(rows) > 0) {
 		return corrupt("receipt evidence inconsistent with storage format")
 	}
 	seen := map[[2]string]bool{}

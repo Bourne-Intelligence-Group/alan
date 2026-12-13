@@ -60,7 +60,7 @@ func protocolSchemaNumber(version int) int {
 }
 
 func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
-	version, err := storedSchemaNumber(ctx, tx)
+	physical, err := physicalSchemaNumber(ctx, tx)
 	if err != nil {
 		return err
 	}
@@ -68,9 +68,10 @@ func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
 	if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&userVersion); err != nil {
 		return err
 	}
-	if userVersion != version {
+	if userVersion != physical {
 		return ErrVersion
 	}
+	version := formatBody(physical)
 	if hasReceiptConflictSchema(version) {
 		return nil
 	}
@@ -107,18 +108,36 @@ func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
 		version += receiptConflictSchemaOffset
 	}
 	version += offset
+	// An admission-log store promotes to the log form of the promoted body,
+	// looked up in its table row, and logs the promotion.
+	logged := hasAdmissionLog(physical)
+	if logged {
+		line := admissionLines[physical]
+		if line.promoted == 0 || admissionLines[line.promoted].body != version {
+			return corrupt("admission-log format %d has no promotion to %d", physical, version)
+		}
+		version = line.promoted
+	}
 	if _, err = tx.ExecContext(ctx, "UPDATE metadata SET schema_version=? WHERE singleton=1", version); err != nil {
 		return err
 	}
-	promoted, err := storedSchemaNumber(ctx, tx)
+	promoted, err := physicalSchemaNumber(ctx, tx)
 	if err != nil {
 		return err
 	}
 	if promoted != version {
 		return corrupt("receipt evidence schema promotion was not retained")
 	}
-	_, err = tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version=%d", version))
-	return err
+	if _, err = tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version=%d", version)); err != nil {
+		return err
+	}
+	if !logged {
+		return nil
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE metadata SET lineage=? WHERE singleton=1", admissionLines[version].lineage); err != nil {
+		return err
+	}
+	return appendAdmissionRecord(ctx, tx, "format", admissionRef(physical, version), "admitted", 0)
 }
 
 // Under the store's single-owner exclusion, bind the exact validated offer

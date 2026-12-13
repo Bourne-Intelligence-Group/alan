@@ -80,6 +80,16 @@ type Provision struct {
 	// combined with Reconciliation or UnknownRelease (ErrVersion). Programs
 	// that declare Admissions or DynamicInvocations need it.
 	TemplateAdmission bool `json:",omitempty"`
+	// WithoutAdmissionLog creates the store without an admission log. By
+	// default, a new ordinary store (format 110, or 116 with asset scopes)
+	// and a new alan/composition/v2 composition (111, or 118 with asset
+	// scopes) or reconciliation (112) keep a hash-chained admission log, so
+	// Replay detects an out-of-band edit of a stored observation, a run's
+	// program binding or initial projection, or a history row. Set it to
+	// create the format without a log (3, 17, 31, 35 or 32), for example to
+	// keep a store readable by alan v0.2 or earlier. Stores of every other
+	// line have no log form and are unaffected. See docs/admission-log.md.
+	WithoutAdmissionLog bool `json:",omitempty"`
 }
 
 // Subject is a retained agent identity. Generation, Owner and Revision identify
@@ -197,6 +207,10 @@ type Inspection = executor.Inspection
 // ReplayReport gives reconstructed Runs, Roots, HistoryCount, and IntentCount
 // together with the store namespace, SQLite identity, and any conflicting receipts.
 type ReplayReport = executor.ReplayReport
+
+// AdmissionLogReport describes the verified admission log of a store in an
+// admission-log format, as ReplayReport.AdmissionLog. See docs/admission-log.md.
+type AdmissionLogReport = executor.AdmissionLogReport
 
 // ReceiptEvidence summarizes an original effect that has at least one additional
 // retained receipt, as listed in ReplayReport. State "known" names its one
@@ -345,6 +359,25 @@ func Inspect(ctx context.Context, path string, l Limits) (Inspection, error) {
 func Replay(ctx context.Context, path string, l Limits) (ReplayReport, error) {
 	return executor.Replay(ctx, path, executor.Limits(l))
 }
+
+// MigrateAdmissionLog adds an admission log to an existing store, in one
+// transaction, so that Replay detects later out-of-band edits. It applies to
+// the formats that have a log form: 3, 6, 17, 20, 31, 32, 33, 34, 35 and 37;
+// any other format returns ErrVersion, and a store that already has a log
+// returns ErrAlreadyMigrated. It first replays the store and refuses one that
+// fails. It needs exclusive ownership (ErrLocked while another process has the
+// store open), never dispatches, and does not happen on Open. Back up the
+// database first: an alan release before v0.3 cannot open the migrated store.
+// Rows that existed before migration are bound as they were then, so the
+// log protects them only from later edits; Replay reports that prefix as
+// AdmissionLogReport.MigrationBoundary.
+func MigrateAdmissionLog(ctx context.Context, path string, l Limits) error {
+	return executor.MigrateAdmissionLog(ctx, path, executor.Limits(l))
+}
+
+// ErrAlreadyMigrated means MigrateAdmissionLog found a store that already has
+// an admission log. The store is unchanged.
+var ErrAlreadyMigrated = executor.ErrAlreadyMigrated
 
 // BlockedRuns reports the open runs that cannot progress without operator or
 // host input, each with the chain of runs it waits on (Phase 4G). It is

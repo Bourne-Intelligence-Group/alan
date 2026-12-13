@@ -51,7 +51,7 @@ func (b *inspectionBuilder) buildDeployment() error {
 			return corrupt("unknown run origin")
 		}
 	}
-	if !isCompositionSchema(protocolSchemaNumber(b.snap.StorageVersion)) {
+	if !isCompositionSchema(protocolSchemaNumber(b.snap.body)) {
 		for _, run := range b.snap.Runs {
 			if run.Origin == "" {
 				return corrupt("missing origin for %+v", run.ID)
@@ -71,11 +71,11 @@ func (b *inspectionBuilder) buildDeployment() error {
 	if err != nil {
 		return err
 	}
-	if profile.RequestAuthority != requestAuthorityVersionForSchema(b.snap.StorageVersion) || profile.RequestAuthority != "" && (!supportedRequestAuthority(profile.RequestAuthority) || len(profile.Templates) != 0 || len(profile.Continuations) != 0 || profile.RecordDispatchAdmissions) {
+	if profile.RequestAuthority != requestAuthorityVersionForSchema(b.snap.body) || profile.RequestAuthority != "" && (!supportedRequestAuthority(profile.RequestAuthority) || len(profile.Templates) != 0 || len(profile.Continuations) != 0 || profile.RecordDispatchAdmissions) {
 		return ErrVersion
 	}
-	if !invocationProtocolVersion(profile.Version) || profiles[0]["version"] != profile.Version || (profile.Version == compositionDrainProtocolVersion) != isDrainFormat(b.snap.StorageVersion) || profile.RecordDispatchAdmissions != b.snap.Features.DispatchAdmissions ||
-		(len(profile.Continuations) != 0) != hasContinuationSchema(b.snap.StorageVersion) {
+	if !invocationProtocolVersion(profile.Version) || profiles[0]["version"] != profile.Version || (profile.Version == compositionDrainProtocolVersion) != isDrainFormat(b.snap.body) || profile.RecordDispatchAdmissions != b.snap.Features.DispatchAdmissions ||
+		(len(profile.Continuations) != 0) != hasContinuationSchema(b.snap.body) {
 		return ErrVersion
 	}
 	if len(profile.Roots) == 0 || validateCompositionEncoding(profile) != nil {

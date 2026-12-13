@@ -19,9 +19,11 @@ import (
 // These cases make out-of-band, canonical edits that leave every
 // replayed result unchanged. They assert the CURRENT behavior: Replay
 // accepts the edited store and returns an identical report. They are
-// retained as evidence of the gap. A fix that records an observation
-// digest in History is expected to make them fail; that fix must then
-// invert these assertions rather than delete the cases.
+// retained as evidence of the gap in formats without an admission log
+// (newStore creates format 3 in this package's tests). The admission log
+// (formats 110-119, alan#75) closes it: the inverted cases are
+// TestAdmissionLogInvertedWitnessObservationEdit, where the same edits fail
+// Replay.
 func TestWitnessReplayAcceptsUndetectableObservationEdit(t *testing.T) {
 	cases := []struct {
 		name     string

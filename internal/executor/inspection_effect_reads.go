@@ -15,7 +15,7 @@ type readGrantKey struct {
 }
 
 func (c *effectCut) readQueries() error {
-	if protocolSchemaNumber(c.snap.StorageVersion) != reconciliationSchemaVersion {
+	if protocolSchemaNumber(c.snap.body) != reconciliationSchemaVersion {
 		return nil
 	}
 	rows := c.tables["reconciliation_profile"]
