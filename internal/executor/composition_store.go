@@ -42,10 +42,12 @@ func schemaNumber(ctx context.Context, q queryer) (int, error) {
 	return protocolSchemaNumber(stored), err
 }
 
+// storedSchemaNumber is the stored format without its admission log (see
+// formatBody): every reader below the log reads a log store as its body.
+// physicalSchemaNumber is the number on disk.
 func storedSchemaNumber(ctx context.Context, q queryer) (int, error) {
-	var n int
-	err := q.QueryRowContext(ctx, "SELECT schema_version FROM metadata WHERE singleton=1").Scan(&n)
-	return n, err
+	n, err := physicalSchemaNumber(ctx, q)
+	return formatBody(n), err
 }
 func retainCompositionProfile(ctx context.Context, q queryer, namespace string, c compositionProvision, l Limits) (*compositionProfile, error) {
 	if err := validateCompositionEncoding(c); err != nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
 	"os"
 	"path/filepath"
@@ -111,5 +112,57 @@ func TestCLINestedDemoExecutesOrdinaryPrograms(t *testing.T) {
 	}
 	if !report.Quiescent || len(report.OpenRuns) != 0 || len(report.UnresolvedIntents) != 0 {
 		t.Fatalf("demo incomplete %+v", report)
+	}
+}
+
+// init gives a new ordinary store its admission log (format 110); migrate-log
+// adds one to a store created without it, and refuses a store that has one.
+func TestCLIAdmissionLog(t *testing.T) {
+	dir := t.TempDir()
+	execute := func(args ...string) ([]byte, error) {
+		var out bytes.Buffer
+		err := runCLI(t.Context(), args, &out)
+		return out.Bytes(), err
+	}
+	replayLog := func(db string) *executor.AdmissionLogReport {
+		raw, err := execute("replay", "--db", db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var report executor.ReplayReport
+		if err := json.Unmarshal(raw, &report); err != nil {
+			t.Fatal(err)
+		}
+		return report.AdmissionLog
+	}
+	logged := filepath.Join(dir, "logged.sqlite")
+	provision := filepath.Join(dir, "p.json")
+	writeJSON(t, provision, cliProvision(t))
+	if _, err := execute("init", "--db", logged, "--provision", provision); err != nil {
+		t.Fatal(err)
+	}
+	if a := replayLog(logged); a == nil || a.Length == 0 || a.MigrationBoundary != 0 {
+		t.Fatalf("new store's admission log %+v", a)
+	}
+	if _, err := execute("migrate-log", "--db", logged); !errors.Is(err, executor.ErrAlreadyMigrated) {
+		t.Fatalf("migrate-log on a logged store: %v", err)
+	}
+	plain := filepath.Join(dir, "plain.sqlite")
+	p := cliProvision(t)
+	p.WithoutAdmissionLog = true
+	writeJSON(t, provision, p)
+	if _, err := execute("init", "--db", plain, "--provision", provision); err != nil {
+		t.Fatal(err)
+	}
+	if a := replayLog(plain); a != nil {
+		t.Fatalf("store created without a log reports %+v", a)
+	}
+	raw, err := execute("migrate-log", "--db", plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report executor.ReplayReport
+	if err = json.Unmarshal(raw, &report); err != nil || report.AdmissionLog == nil || report.AdmissionLog.MigrationBoundary != report.AdmissionLog.Length {
+		t.Fatalf("migrate-log report %+v %v", report.AdmissionLog, err)
 	}
 }

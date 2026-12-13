@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-func fixture(t *testing.T, receive bool) Provision {
+func fixture(t testing.TB, receive bool) Provision {
 	t.Helper()
 	first := Instruction{Op: "emit", Dst: "pending", Effect: &Effect{Kind: "mutation", Target: Lit(Text("endpoint")), Generation: Lit(Int(1)), Obligation: Lit(Text("ob")), Payload: map[string]Operand{"amount": Lit(Int(700))}}, Updates: map[string]Operand{"spent": Lit(Int(1))}}
 	if receive {

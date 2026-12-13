@@ -215,7 +215,7 @@ func (c *effectCut) checkEffectOrder() error {
 			if e == nil || c.resultOrder[id] != f.Order || res == 0 || res >= f.Order {
 				return corrupt("result before original reservation")
 			}
-			if e.Capability == receiptReadCapability && protocolSchemaNumber(c.snap.StorageVersion) == reconciliationSchemaVersion &&
+			if e.Capability == receiptReadCapability && protocolSchemaNumber(c.snap.body) == reconciliationSchemaVersion &&
 				e.AdapterAttempt != nil && e.AdapterAttempt.Allowed && e.AdapterResult.Read == nil {
 				if err := p.checkReadRefusal(e, f.Order); err != nil {
 					return err
@@ -265,7 +265,7 @@ func (p *effectPrefix) indexScopeEnds() error {
 	// Under composition drain (v2) a root's own success closes only the
 	// static members of its scope. Accepted descendants stay open until a
 	// freeze, closure or publication ends their path.
-	drain := isDrainFormat(p.snap.StorageVersion)
+	drain := isDrainFormat(p.snap.body)
 	staticEnds := map[string]int64{}
 	set := func(scope string, n int64) {
 		if n > 0 && (ends[scope] == 0 || n < ends[scope]) {

@@ -336,6 +336,9 @@ func (s *Store) DecideLifecycle(ctx context.Context, request LifecycleRequest) (
 			if _, err = tx.ExecContext(ctx, "INSERT INTO run_origins VALUES(?,?,'retry',?,?,?)", subject.ID, result.Successor, request.Intent.ID, before.Run.Generation, rootRaw); err != nil {
 				return result, err
 			}
+			if err = appendAdmission(ctx, tx, "run", admissionRef(subject.ID, result.Successor)); err != nil {
+				return result, err
+			}
 			if _, err = tx.ExecContext(ctx, "UPDATE subjects SET generation=? WHERE id=?", result.Successor, subject.ID); err != nil {
 				return result, err
 			}

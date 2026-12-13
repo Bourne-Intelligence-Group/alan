@@ -1,0 +1,80 @@
+# Admission log: detecting edits to a stored history
+
+`Replay` recomputes every committed decision from the store. On its own that only protects the data a decision reads back. A stored observation that no step consumed, or a payload field that no instruction binds, could be edited out of band and `Replay` would still pass. A run's program binding and initial projection had the same gap.
+
+From v0.3, a new store keeps an **admission log**: a SHA-256 hash chain, written in the same transaction as each write it covers, over
+
+- every observation, consumed or not;
+- every run's program binding, initial projection, origin and composition membership;
+- every committed history row;
+- every composition binding;
+- the store's own profile: namespace, format, composition and reconciliation profiles, and for an asset-scoped store the digest of its asset scopes;
+- every receipt-conflict promotion of the format.
+
+`Replay` and `Open` recompute every record from the rows it covers (so does `Inspect` for a composition store). An edit, deletion or insertion of covered data that leaves the log alone fails with `ErrCorrupt`, and the message names the row or log position.
+
+## What you get by default
+
+Nothing to configure. `runtime.Create` gives these lines their log form:
+
+| Store you create | Without a log | With a log (default) |
+| --- | --- | --- |
+| Ordinary | 3 | 110 |
+| Ordinary with assets or `AssetScopes` | 17 | 116 |
+| Composition (`alan/composition/v2`, the default) | 31 | 111 |
+| Composition with assets or `AssetScopes` | 35 | 118 |
+| Composition with reconciliation | 32 | 112 |
+
+A receipt-conflict promotion keeps the log: 110→113, 111→114, 112→115, 116→117, 118→119.
+
+Every other line has no log form yet and is created as before: `alan/composition/v1` (4, 5), dispatch admissions and continuations (9–12, 39–46), request authority (13–16), asset-scoped reconciliation drain (36), `UnknownRelease` (47–50) and `TemplateAdmission` (57–60).
+
+`ReplayReport.AdmissionLog` is non-nil exactly when the store has a log:
+
+```go
+report, err := runtime.Replay(ctx, path, runtime.DefaultLimits())
+if err != nil {
+	return err // errors.Is(err, runtime.ErrCorrupt) for a detected edit
+}
+if report.AdmissionLog != nil {
+	fmt.Println("log records:", report.AdmissionLog.Length)
+}
+```
+
+`ExecutionSnapshot.Features.AdmissionLog` reports the same in `InspectExecution`, and `StorageVersion` is the number on disk (110–119).
+
+To create a store without the log, set `Provision.WithoutAdmissionLog`. Do that only if the store must stay readable by alan v0.2 or earlier, which reject formats 110–119 with `ErrVersion`.
+
+## Adding a log to an existing store
+
+```go
+err := runtime.MigrateAdmissionLog(ctx, path, runtime.DefaultLimits())
+```
+
+or `alan migrate-log --db path`, which prints the replay report afterwards.
+
+- It maps 3→110, 6→113, 17→116, 20→117, 31→111, 33→114, 32→112, 34→115, 35→118 and 37→119. Any other format returns `ErrVersion`. A store that already has a log returns `ErrAlreadyMigrated`. Neither changes the store.
+- It replays the store first and refuses one that fails. It never seals corrupt state into the log.
+- It runs in one transaction under the store's exclusive lock (`ErrLocked` while another process has it open). A crash leaves the old format. It never dispatches anything and never happens on `Open`.
+- Back up the database and its WAL first. alan v0.2 cannot open the migrated store.
+- Rows that existed before migration are bound as they were at migration time. The log protects them from later edits, not earlier ones. `AdmissionLogReport.MigrationBoundary` is the number of such records; 0 means the store was created with its log.
+
+## What the log does not detect
+
+The log lives in the same SQLite file it protects. It assumes that nothing except the runtime rewrites the log itself. It is detection, not tamper-proofing. In particular it does not detect:
+
+- **a consistent rewrite**: an edit to a row together with its record, every later chain value and the head;
+- **a rollback**: the whole store, log included, replaced by an earlier copy of itself;
+- **a downgrade**: the log tables and lineage column dropped and the format number set back to 3, 31 and so on.
+
+Each of these has a test that shows `Replay` accepting it (`TestAdmissionLogBoundary…`, `internal/executor/admission_log_test.go`). An external anchor, which would publish the head outside the file, is designed for (the `admission_anchors` table) but not implemented: anchor rows are retained and counted in `AdmissionLogReport.Anchors`, and not verified.
+
+`AdmissionLogReport.UnconsumedClosed` counts observations addressed to a closed run that no step consumed. They are logged and verified, but no decision ever read them.
+
+## Cost
+
+Measured once with `BenchmarkAdmissionCost` (`internal/executor/admission_cost_bench_test.go`) on one fixture: admitting 100 or 1,000 observations took about 1.8 to 1.9 times as long with the log, the store was 18% to 35% larger, and `Replay` took 1.05 to 1.2 times as long. These are descriptive figures from one machine, not a bound.
+
+## Where it comes from
+
+The design and its qualification are alan-research Phase 2E. The port, with the regression cases and the independent checker, is described in [research-ports/admission-log.md](research-ports/admission-log.md). The format numbers are in the [format registry](releases/format-registry.md#admission-log-110119-assigned-2026-12-13-aln-81).

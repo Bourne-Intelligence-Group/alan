@@ -142,7 +142,7 @@ func (b *inspectionBuilder) buildEffects() error {
 	}
 	for _, x := range c.effects {
 		switch {
-		case x.Capability == receiptReadCapability && protocolSchemaNumber(b.snap.StorageVersion) == reconciliationSchemaVersion:
+		case x.Capability == receiptReadCapability && protocolSchemaNumber(b.snap.body) == reconciliationSchemaVersion:
 			x.Consequence = ConsequenceReadOnly
 		case x.Dispatch.Maximum != nil && *x.Dispatch.Maximum == 0:
 			x.Consequence = ConsequenceNoDispatch

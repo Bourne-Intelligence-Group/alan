@@ -1,5 +1,6 @@
 runtime.AdapterAttempt = executor.AdapterAttempt
 runtime.AdapterResult = executor.AdapterResult
+runtime.AdmissionLogReport = executor.AdmissionLogReport
 runtime.AdmissionResult = executor.AdmissionResult
 runtime.AdmissionView = executor.AdmissionView
 runtime.Artifact = executor.Artifact
@@ -153,6 +154,12 @@ executor.AdapterResult: struct
 	field Candidate effects.Candidate
 	field Values map[string]schema.Value
 	field Disposition string
+
+executor.AdmissionLogReport: struct
+	field Length int64
+	field MigrationBoundary int64
+	field Anchors int
+	field UnconsumedClosed int
 
 executor.AdmissionResult: struct
 	field TransportID string
@@ -431,6 +438,7 @@ executor.InspectionFeatures: struct
 	field ReceiptReads bool
 	field ConflictJournal bool
 	field DispatchAdmissions bool `json:",omitempty"`
+	field AdmissionLog bool `json:",omitempty"`
 
 executor.Intent: struct
 	field Authority *executor.AuthorityUse `json:",omitempty"`
@@ -594,6 +602,7 @@ executor.ReplayReport: struct
 	field Runs []executor.RunState
 	field Roots []executor.RootCompletion
 	field ReceiptEvidence []executor.ReceiptEvidence `json:",omitempty"`
+	field AdmissionLog *executor.AdmissionLogReport `json:",omitempty"`
 
 executor.RevocationClaim: struct
 	field Version string
@@ -915,6 +924,7 @@ runtime.Provision: struct
 	field Permissions []executor.Permission
 	field UnknownRelease bool `json:",omitempty"`
 	field TemplateAdmission bool `json:",omitempty"`
+	field WithoutAdmissionLog bool `json:",omitempty"`
 
 runtime.RunOptions: struct
 	field Adapters map[string]effects.Adapter

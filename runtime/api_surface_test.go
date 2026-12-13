@@ -22,6 +22,7 @@ var updateSurface = flag.Bool("update-api-surface", false, "rewrite testdata/api
 var publicTypes = map[string]reflect.Type{
 	"AdapterAttempt":        reflect.TypeFor[AdapterAttempt](),
 	"AdapterResult":         reflect.TypeFor[AdapterResult](),
+	"AdmissionLogReport":    reflect.TypeFor[AdmissionLogReport](),
 	"AdmissionResult":       reflect.TypeFor[AdmissionResult](),
 	"AdmissionView":         reflect.TypeFor[AdmissionView](),
 	"Artifact":              reflect.TypeFor[Artifact](),
