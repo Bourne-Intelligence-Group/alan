@@ -18,4 +18,4 @@ ALAN's documented guarantees are narrow, and a report is most useful when it bre
 - a revoked or missing grant still lets a call reach an adapter;
 - opening or replaying a store changes its format.
 
-The [Guarantees and limits](README.md#guarantees-and-limits) section lists what is outside the fault model. Power loss, network filesystems, multiple concurrent writers and an untrusted writer with direct access to the SQLite file are known limits, not vulnerabilities. Out-of-band edits to stored observations are tracked publicly in [issue 36](https://github.com/Bourne-Intelligence-Group/alan/issues/36).
+The [Guarantees and limits](README.md#guarantees-and-limits) section lists what is outside the fault model. Power loss, network filesystems, multiple concurrent writers and an untrusted writer with direct access to the SQLite file are known limits, not vulnerabilities. Out-of-band edits to stored observations are tracked publicly in [issue 75](https://github.com/Bourne-Intelligence-Group/alan/issues/75).

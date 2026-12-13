@@ -15,13 +15,22 @@ import (
 const AdmissionSemanticVersion = executor.AdmissionSemanticVersion
 const AdmissionCompilerVersion = executor.AdmissionCompilerVersion
 
-// AdmissionRecord is the record AwaitAdmission binds from. template is the
-// admitted template's ID, empty when refused; reason names a refusal.
-var AdmissionRecord = schema.Record{
-	"accepted": {Kind: "bool"},
-	"reason":   {Kind: "string", MaxBytes: 64},
-	"template": {Kind: "string", MaxBytes: 64},
+// NewAdmissionRecord returns the record AwaitAdmission binds from. template
+// is the admitted template's ID, empty when refused; reason names a refusal.
+// Each call returns a new map, and Compile does not read it.
+func NewAdmissionRecord() schema.Record {
+	return schema.Record{
+		"accepted": {Kind: "bool"},
+		"reason":   {Kind: "string", MaxBytes: 64},
+		"template": {Kind: "string", MaxBytes: 64},
+	}
 }
+
+// AdmissionRecord is a copy of NewAdmissionRecord's record.
+//
+// Deprecated: Use NewAdmissionRecord. Compile no longer reads this variable,
+// so writing to it changes nothing; it will be removed in a later minor release.
+var AdmissionRecord = NewAdmissionRecord()
 
 // admissionPayload is the record Admit sends.
 var admissionPayload = schema.Record{"template": {Kind: "string", MaxBytes: schema.MaxStringBytes}}
@@ -38,7 +47,7 @@ func Admit(request, admission string, bundle Expr) Step {
 }
 
 // AwaitAdmission waits for the decision on request and binds fields of
-// AdmissionRecord.
+// NewAdmissionRecord.
 func AwaitAdmission(admission, request string, bindings map[string]string) Step {
 	return Step{kind: "await-admission", declaration: admission, request: request, bindings: bindings}
 }

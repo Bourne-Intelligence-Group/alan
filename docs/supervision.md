@@ -39,9 +39,9 @@ The worker is any `author` program of the same `Application` whose port names th
 | Piece | What it does |
 | --- | --- |
 | `Definition.Supervises` | Declares each supervised worker: its component name, the obligation its terminal outcomes arrive on, and the lifecycle operations the supervisor may request (`Retry`, `CancelRun`, `RetireSubject`). With no operations the worker is observed only. A definition with any entry compiles to `alan/1h/v1` (compiler `alan/author/v3`); one without compiles exactly as before. |
-| `AwaitTerminal` | Waits for one generation's terminal outcome and binds `outcome` from `author.TerminalRecord`: `succeeded`, `failed`, `cancelled` or `abandoned`. |
+| `AwaitTerminal` | Waits for one generation's terminal outcome and binds `outcome` from `author.NewTerminalRecord()`: `succeeded`, `failed`, `cancelled` or `abandoned`. |
 | `RequestLifecycle` | Requests a declared operation for one generation and stores the request identity. Its updates commit with the request. |
-| `AwaitLifecycle` | Waits for the decision and binds from `author.LifecycleRecord`: `accepted`, `reason`, `successor` (the new generation after an accepted `Retry`) and `disposition`. |
+| `AwaitLifecycle` | Waits for the decision and binds from `author.NewLifecycleRecord()`: `accepted`, `reason`, `successor` (the new generation after an accepted `Retry`) and `disposition`. |
 | `SendTo` | Sends on a port to a given generation of a supervised worker. A retried worker is a new generation and needs its own message. With `FollowGenerations` it can also reply to any generation of a declared peer. |
 | `Definition.FollowGenerations` | Makes every peer `Receive` admit and match a message from any generation of its declared peer, so a peer that was retried can still reach this program. Binding `author.SourceGeneration` in the `Receive` gives the generation that sent the request; reply to it with `SendTo`. A definition with it compiles to `alan/1j/v1` (compiler `alan/author/v5`), with or without `Supervises`. |
 

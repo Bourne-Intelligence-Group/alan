@@ -395,14 +395,15 @@ func (c *compiler) step(s Step, name string) error {
 		worker, obligation := executor.Lit(executor.Text(d.Worker)), executor.Lit(executor.Text(d.Obligation))
 		switch s.kind {
 		case "await-terminal":
-			retained, err := TerminalRecord.Retain()
+			record := NewTerminalRecord()
+			retained, err := record.Retain()
 			if err != nil {
 				return err
 			}
 			in.Op = "receive"
 			in.Match = &executor.Match{Kind: "terminal", Provenance: "runtime-terminal", Source: worker, Generation: s.a.operand, Obligation: obligation, Operation: executor.Lit(executor.Text(""))}
 			in.Bind = maps.Clone(s.bindings)
-			c.records[pc] = TerminalRecord
+			c.records[pc] = record
 			c.program.Author.Receives[pc] = retained
 		case "request-lifecycle":
 			if s.destination == "" {
@@ -418,14 +419,15 @@ func (c *compiler) step(s Step, name string) error {
 			c.records[pc] = schema.Record{"operation": {Kind: "string", MaxBytes: 16}, "revision": {Kind: "int"}}
 			c.requests[pc] = "lifecycle:" + s.declaration
 		default:
-			retained, err := LifecycleRecord.Retain()
+			record := NewLifecycleRecord()
+			retained, err := record.Retain()
 			if err != nil {
 				return err
 			}
 			in.Op = "receive"
 			in.Match = &executor.Match{Kind: "lifecycle", Provenance: "runtime-lifecycle", Source: worker, Generation: s.a.operand, Obligation: obligation, Operation: executor.Ref(s.request)}
 			in.Bind = maps.Clone(s.bindings)
-			c.records[pc] = LifecycleRecord
+			c.records[pc] = record
 			c.program.Author.Receives[pc] = retained
 			c.await[pc] = "lifecycle:" + s.declaration
 		}
@@ -480,11 +482,12 @@ func (c *compiler) step(s Step, name string) error {
 			in.Op = "receive"
 			in.Match = &executor.Match{Kind: "admission", Provenance: "runtime-admission", Source: executor.Lit(executor.Text(executor.AdmissionTarget)), Generation: executor.Lit(executor.Int(1)), Obligation: obligation, Operation: executor.Ref(s.request)}
 			in.Bind = maps.Clone(s.bindings)
-			retained, err := AdmissionRecord.Retain()
+			record := NewAdmissionRecord()
+			retained, err := record.Retain()
 			if err != nil {
 				return err
 			}
-			c.records[pc] = AdmissionRecord
+			c.records[pc] = record
 			c.program.Author.Receives[pc] = retained
 			c.await[pc] = "admission:" + s.declaration
 		}

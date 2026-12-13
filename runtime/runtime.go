@@ -147,7 +147,10 @@ type RunOptions struct {
 	// MaxSteps caps committed reductions. MaxDispatch caps charged work,
 	// including deliveries and settlements as well as external dispatch.
 	MaxSteps, MaxDispatch int
-	// MaxInFlight bounds concurrent calls per runner. Zero selects two.
+	// MaxInFlight bounds concurrent calls within one Run. Zero selects two.
+	// An adapter call abandoned after ignoring cancellation (ErrAdapterAbandoned)
+	// no longer counts against it, so a caller that keeps calling Run against
+	// such an adapter can have more calls running than MaxInFlight.
 	MaxInFlight int
 	// ExternalTimeout bounds each external call. Zero selects two seconds.
 	// A negative timeout or concurrency bound returns ErrLimit. Two seconds

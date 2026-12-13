@@ -62,7 +62,10 @@
 // returns ErrLocked until then. This keeps a later owner from releasing an
 // operation that can still be sent (ReleaseUnknown). A result the abandoned
 // call returns before Close is recorded, and the next Run settles it. A result
-// returned after Close is not kept, so the operation stays unknown.
+// returned after Close is not kept, so the operation stays unknown. An
+// abandoned call does not count against a later Run's MaxInFlight: each Run
+// that abandons calls can leave up to MaxInFlight more of them running, so stop
+// calling Run, or fix the adapter, after ErrAdapterAbandoned.
 //
 // ErrOwnershipLost means the store's .lock file was unlinked or replaced while
 // this Store held it, so a second owner may have opened the database. The

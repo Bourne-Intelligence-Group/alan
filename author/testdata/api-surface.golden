@@ -1,0 +1,86 @@
+author.EffectMetadata = executor.EffectDeclaration
+author.Metadata = executor.ProgramMetadata
+author.PortMetadata = executor.PortDeclaration
+
+executor.EffectDeclaration: struct
+	field Capability string
+	field Input schema.Retained
+	field Output schema.Retained
+
+executor.InvocationDeclaration: struct
+	field TemplateID string
+	field Input schema.Retained
+	field Output schema.Retained
+	field Dynamic bool `json:",omitempty"`
+
+executor.PortDeclaration: struct
+	field Peer string
+	field Obligation string
+	field Send schema.Retained
+	field Receive schema.Retained
+	field Local bool
+	field SendUsed bool
+	field ReceiveUsed bool
+
+executor.ProgramMetadata: struct
+	field Compiler string
+	field Invocations map[string]executor.InvocationDeclaration `json:",omitempty"`
+	field Name string
+	field Inputs schema.Retained
+	field Outputs schema.Retained
+	field Templates map[string]string
+	field Positions []string
+	field Labels map[string]int
+	field Effects map[string]executor.EffectDeclaration
+	field Ports map[string]executor.PortDeclaration
+	field Collections map[string]schema.Field `json:",omitempty"`
+	field Receives map[int]schema.Retained
+	field Supervises map[string]executor.SupervisionDeclaration `json:",omitempty"`
+	field Admissions []string `json:",omitempty"`
+
+executor.SupervisionDeclaration: struct
+	field Worker string
+	field Obligation string
+	field Operations []string
+
+schema.Field: struct
+	field Kind string
+	field MaxBytes int
+	field Enum []string
+	field Element schema.Record `json:",omitempty"`
+	field MaxItems int `json:",omitempty"`
+	field UniqueKey string `json:",omitempty"`
+	method (*) Append func(schema.Value, map[string]schema.Value) (schema.Value, error)
+	method (*) MarshalJSON func() ([]uint8, error)
+	method (*) Retain func() (schema.Field, error)
+	method (*) Validate func(schema.Value) (error)
+
+schema.ListData: struct
+	method (*) MarshalJSON func() ([]uint8, error)
+	method (*) UnmarshalJSON func([]uint8) (error)
+
+schema.Record: map
+	underlying map
+	method (*) Check func() (error)
+	method (*) HasCollections func() (bool)
+	method (*) Retain func() (schema.Retained, error)
+	method (*) Validate func(map[string]schema.Value) (error)
+
+schema.Retained: struct
+	field ID string
+	field Record schema.Record
+	method (*) Check func() (error)
+
+schema.Value: struct
+	field Kind string
+	field Number int64
+	field Text string
+	field Flag bool
+	field List *schema.ListData `json:",omitempty"`
+	method (*) At func(int) (map[string]schema.Value, error)
+	method (*) Clone func() (schema.Value)
+	method (*) Equal func(schema.Value) (bool)
+	method (*) Len func() (int, error)
+	method (*) Records func() ([]map[string]schema.Value, error)
+	method (*) UnmarshalJSON func([]uint8) (error)
+	method (*) Valid func() (bool)
