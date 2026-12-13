@@ -72,19 +72,37 @@ type Supervision struct {
 	Operations         []string
 }
 
-// TerminalRecord is the record AwaitTerminal binds from: the worker
+// NewTerminalRecord returns the record AwaitTerminal binds from: the worker
 // generation's final status ("succeeded", "failed", "cancelled" or "abandoned").
-var TerminalRecord = schema.Record{"outcome": {Kind: "string", MaxBytes: 32}}
-
-// LifecycleRecord is the record AwaitLifecycle binds from. accepted reports
-// the decision; successor is the new generation after an accepted Retry and 0
-// otherwise; reason and disposition explain a refusal.
-var LifecycleRecord = schema.Record{
-	"accepted":    {Kind: "bool"},
-	"reason":      {Kind: "string", MaxBytes: 256},
-	"successor":   {Kind: "int"},
-	"disposition": {Kind: "string", MaxBytes: 64},
+// Each call returns a new map, and Compile does not read it.
+func NewTerminalRecord() schema.Record {
+	return schema.Record{"outcome": {Kind: "string", MaxBytes: 32}}
 }
+
+// NewLifecycleRecord returns the record AwaitLifecycle binds from. accepted
+// reports the decision; successor is the new generation after an accepted
+// Retry and 0 otherwise; reason and disposition explain a refusal. Each call
+// returns a new map, and Compile does not read it.
+func NewLifecycleRecord() schema.Record {
+	return schema.Record{
+		"accepted":    {Kind: "bool"},
+		"reason":      {Kind: "string", MaxBytes: 256},
+		"successor":   {Kind: "int"},
+		"disposition": {Kind: "string", MaxBytes: 64},
+	}
+}
+
+// TerminalRecord is a copy of NewTerminalRecord's record.
+//
+// Deprecated: Use NewTerminalRecord. Compile no longer reads this variable, so
+// writing to it changes nothing; it will be removed in a later minor release.
+var TerminalRecord = NewTerminalRecord()
+
+// LifecycleRecord is a copy of NewLifecycleRecord's record.
+//
+// Deprecated: Use NewLifecycleRecord. Compile no longer reads this variable,
+// so writing to it changes nothing; it will be removed in a later minor release.
+var LifecycleRecord = NewLifecycleRecord()
 
 // Effect names one deployment capability and its complete request/result records.
 // Transport execution is supplied separately by the runtime adapter registry.
@@ -151,7 +169,7 @@ func SendTo(port string, generation Expr, values map[string]Expr) Step {
 }
 
 // AwaitTerminal waits for the terminal outcome of the given generation of a
-// supervised worker and binds fields of TerminalRecord. A process restart is
+// supervised worker and binds fields of NewTerminalRecord(). A process restart is
 // not a terminal outcome: a recovered worker continues and sends none.
 func AwaitTerminal(supervision string, generation Expr, bindings map[string]string) Step {
 	return Step{kind: "await-terminal", declaration: supervision, a: generation, bindings: bindings, generation: true}
@@ -166,7 +184,7 @@ func RequestLifecycle(request, supervision, operation string, generation Expr, u
 }
 
 // AwaitLifecycle waits for the decision on request and binds fields of
-// LifecycleRecord. generation must equal the one passed to RequestLifecycle.
+// NewLifecycleRecord(). generation must equal the one passed to RequestLifecycle.
 func AwaitLifecycle(supervision, request string, generation Expr, bindings map[string]string) Step {
 	return Step{kind: "await-lifecycle", declaration: supervision, request: request, a: generation, bindings: bindings, generation: true}
 }

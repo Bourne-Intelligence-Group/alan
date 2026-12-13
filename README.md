@@ -27,7 +27,7 @@ The minimum Go version is 1.27.5, and `go.mod` requires it. Go 1.27.4 carries se
 
 **The module path is `github.com/Bourne-Intelligence-Group/alan`.** The repository moved from `JakeFAU/alan` on 2026-12-10, so pre-release code that imports `github.com/JakeFAU/alan/...` must change its imports.
 
-**The latest release is [v0.1.0](docs/releases/v0.1.0.md).** This README describes `main`, which the next release, v0.2.0, will ship. v0.1.0 has no `host` package, and its ticket router uses the `start`, `resume`, `inspect` and `replay` commands in [its README](https://github.com/Bourne-Intelligence-Group/alan/blob/v0.1.0/README.md). Until v0.2.0 is tagged, `go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.2.0` fails. Build the example from a checkout instead (`go build -o triage ./examples/ticket-routing`) and run the same `./triage` commands, or build the exact candidate with the [packaged-module qualification](docs/releases/consumer.md). [Unreleased changes](docs/releases/v0.2.0.md)
+**The latest release is [v0.2.0](docs/releases/v0.2.0.md).** Install it with the `go get` command below. This README describes `main`; changes since v0.2.0 are in the [unreleased notes](docs/releases/v0.3.0.md). v0.1.0 has no `host` package, and its ticket router uses the `start`, `resume`, `inspect` and `replay` commands in [its README](https://github.com/Bourne-Intelligence-Group/alan/blob/v0.1.0/README.md).
 
 <!-- consumer-commands -->
 ```sh

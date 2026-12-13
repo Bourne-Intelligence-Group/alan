@@ -41,7 +41,7 @@ An application built on [`host`](host.md) takes `run --events text STORE` or `ru
 go get github.com/Bourne-Intelligence-Group/alan/observe/otel@v0.2.0
 ```
 
-Until both v0.2.0 tags exist, that command fails, and so does `@latest`, which resolves to an untagged pseudo-version that cannot find package `observe`. To try it from a checkout before then, add `replace github.com/Bourne-Intelligence-Group/alan => /path/to/alan` and `replace github.com/Bourne-Intelligence-Group/alan/observe/otel => /path/to/alan/observe/otel` to your `go.mod`.
+Both v0.2.0 tags are on the same commit. To build it against an unreleased checkout instead, add `replace github.com/Bourne-Intelligence-Group/alan => /path/to/alan` and `replace github.com/Bourne-Intelligence-Group/alan/observe/otel => /path/to/alan/observe/otel` to your `go.mod`.
 
 It turns events into spans and metrics on the providers you configure:
 
