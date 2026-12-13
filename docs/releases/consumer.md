@@ -18,6 +18,22 @@ python3 tools/qualify_consumer.py --published /tmp/alan-v0.2.0-candidate.json --
 
 The published check confirms the Git tag’s commit before downloading that version from the public Go proxy with the public checksum database. It compares the module and go.mod sums, SQLite selection and content inventory from the integrated candidate, then records results from the same clean consumer. Preserve a published tag at its original commit. A correction requires a separately qualified patch version. Tag the commit recorded in the manifest. If the intended release commit changes during integration, qualify that revision and retain its manifest before publication. Creating a public tag is a separate maintainer action.
 
+## Release the OpenTelemetry module
+
+`observe/otel` is a nested module with its own tags, `observe/otel/vX.Y.Z`. A consumer's build ignores its `replace`, so it builds against the alan version its `go.mod` requires, and that version must contain package `observe` (v0.2.0 or later). Release both modules from the same commit:
+
+1. Before qualifying, the `require github.com/Bourne-Intelligence-Group/alan` line in `observe/otel/go.mod` names the version being released. The "OpenTelemetry adapter" CI job fails if it differs from `VERSION` in `tools/qualify_consumer.py`, so bump both together when starting the next release.
+2. Tag the root module, `vX.Y.Z`, at the qualified commit, as above.
+3. Tag the same commit `observe/otel/vX.Y.Z`. Never tag `observe/otel` at a commit whose require names an alan version that is not yet tagged.
+4. From an empty directory, check what a consumer gets:
+
+   ```sh
+   go mod init example.com/otelcheck
+   GOWORK=off GOFLAGS=-mod=mod go get github.com/Bourne-Intelligence-Group/alan/observe/otel@vX.Y.Z
+   printf 'package main\n\nimport _ "github.com/Bourne-Intelligence-Group/alan/observe/otel"\n\nfunc main() {}\n' > main.go
+   GOWORK=off go build .
+   ```
+
 ## Evidence distribution
 
 ### Reproduce the historical reader gates

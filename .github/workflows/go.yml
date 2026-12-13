@@ -185,6 +185,15 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: observe/otel/go.mod
+      - name: Required alan version is the next release
+        # Consumers ignore the replace, so the require is what they build
+        # against. It must name the release this module is tagged with
+        # (docs/releases/consumer.md, "Release the OpenTelemetry module").
+        run: |
+          want=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' ../../tools/qualify_consumer.py)
+          got=$(go list -m -f '{{if .Replace}}{{.Version}}{{end}}' github.com/Bourne-Intelligence-Group/alan)
+          echo "release $want, observe/otel requires alan $got"
+          [ -n "$want" ] && [ "$want" = "$got" ]
       - run: go mod verify
       - run: go mod tidy -diff
       - run: go build ./... && go vet ./...
