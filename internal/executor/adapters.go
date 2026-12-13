@@ -31,7 +31,9 @@ var ErrAdapterPanic = errors.New("adapter panicked")
 // abandon grace after its context ended. The runner stops waiting and the
 // operation stays unknown. If the call later returns a result while its
 // owner's store is still open, that result is recorded as the operation's
-// result (recordAbandonedResult); after Close it is lost to this process.
+// result (recordAbandonedResult); after Close it is lost to this process. The
+// abandoned goroutine keeps running and no longer counts against MaxInFlight,
+// which bounds one Run's own calls (CX-20261208-1).
 var ErrAdapterAbandoned = errors.New("adapter call abandoned after ignoring cancellation")
 
 // adapterAbandonGrace bounds how long a worker waits for Execute to return

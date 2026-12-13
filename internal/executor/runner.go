@@ -135,7 +135,8 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 		cancel()
 		// Admitted calls keep their own context here. Each worker returns within
 		// ExternalTimeout plus the abandon grace, even if its adapter ignores
-		// cancellation. Each claimed slot has exactly one buffered result; sends
+		// cancellation; the abandoned call's own goroutine keeps running outside
+		// MaxInFlight. Each claimed slot has exactly one buffered result; sends
 		// cannot block join.
 		workers.Wait()
 		stopCalls()
