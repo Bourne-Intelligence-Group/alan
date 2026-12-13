@@ -35,7 +35,15 @@ An application built on [`host`](host.md) takes `run --events text STORE` or `ru
 
 ## OpenTelemetry
 
-[`observe/otel`](../observe/otel/otel.go) is a separate Go module, `github.com/Bourne-Intelligence-Group/alan/observe/otel`, so the alan module itself gains no dependency. It turns events into spans and metrics on the providers you configure:
+[`observe/otel`](../observe/otel/otel.go) is a separate Go module, `github.com/Bourne-Intelligence-Group/alan/observe/otel`, so the alan module itself gains no dependency. It is versioned with alan: `observe/otel` v0.2.0 requires alan v0.2.0, the first release with package `observe`.
+
+```sh
+go get github.com/Bourne-Intelligence-Group/alan/observe/otel@v0.2.0
+```
+
+Until both v0.2.0 tags exist, that command fails, and so does `@latest`, which resolves to an untagged pseudo-version that cannot find package `observe`. To try it from a checkout before then, add `replace github.com/Bourne-Intelligence-Group/alan => /path/to/alan` and `replace github.com/Bourne-Intelligence-Group/alan/observe/otel => /path/to/alan/observe/otel` to your `go.mod`.
+
+It turns events into spans and metrics on the providers you configure:
 
 ```go
 o, err := otel.New(otel.Options{TracerProvider: tp, MeterProvider: mp}) // nil means the global providers
