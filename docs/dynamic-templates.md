@@ -32,6 +32,8 @@ planner, err := author.Compile(author.Definition{
 
 The store must be a `alan/composition/v2` composition created with `Provision.TemplateAdmission`, and the root's `ResourceLimits` must set `MaxAdmissions` and `MaxAdmissionBytes`. `Run` decides each admission and delivers the decision to `AwaitAdmission`.
 
+To have a model design the template, see [agents a model proposes](model-proposed-agents.md): the model answers with a small spec and operator code builds the template.
+
 ## What the runtime checks
 
 - **Identity (F2).** A template's ID is the digest of its canonical bytes, including its member programs and its children's IDs. The runtime recomputes it and refuses a bundle that claims another ID (`template_invalid`). The same bytes always name the same template, and no ID can be rebound.
