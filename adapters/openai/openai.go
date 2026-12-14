@@ -47,10 +47,17 @@ func New(c Config) (*Adapter, error) {
 	}
 	return &Adapter{config: c}, nil
 }
+
+// Prepare builds the exact Responses request body. The payload must hold an
+// "instructions" string and at least one other field. A lone "input" string
+// is the user turn; other fields are sent as one JSON object, with a list
+// field, such as a tool loop's transcript, as an array of objects. The output
+// record must be scalar; it becomes a strict JSON schema, and an enum field
+// restricts the model to its values.
 func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 	p := effects.Prepared{Request: effects.Copy(r), Protocol: "openai/responses/v1", Endpoint: a.config.Endpoint, Model: a.config.Model, MaxOutputTokens: a.config.MaxOutputTokens, MaxResponseBytes: a.config.MaxResponseBytes}
-	if r.Input.Record.HasCollections() || r.Output.Record.HasCollections() {
-		return p, errors.New("responses adapter supports scalar records only")
+	if r.Output.Record.HasCollections() {
+		return p, errors.New("responses adapter output must be a scalar record")
 	}
 	if e := r.Input.Check(); e != nil {
 		return p, e
@@ -71,14 +78,11 @@ func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 			if name == "instructions" {
 				continue
 			}
-			switch value.Kind {
-			case "string":
-				record[name] = value.Text
-			case "int":
-				record[name] = value.Number
-			case "bool":
-				record[name] = value.Flag
+			encoded, err := jsonValue(value)
+			if err != nil {
+				return p, err
 			}
+			record[name] = encoded
 		}
 		encoded, err := json.Marshal(record)
 		if err != nil {
@@ -345,4 +349,38 @@ func bounded(s string, max int) string {
 		end--
 	}
 	return s[:end]
+}
+
+// jsonValue maps a validated payload value to its JSON form. Scalars encode as
+// before list support, so a scalar request's wire bytes are unchanged. Lists,
+// such as a tool loop's transcript, become arrays of objects in their retained
+// row order; an empty list is an empty array.
+func jsonValue(v schema.Value) (any, error) {
+	switch v.Kind {
+	case "string":
+		return v.Text, nil
+	case "int":
+		return v.Number, nil
+	case "bool":
+		return v.Flag, nil
+	case "list":
+		rows, err := v.Records()
+		if err != nil {
+			return nil, errors.New("record input encoding failed")
+		}
+		out := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			obj := make(map[string]any, len(row))
+			for name, field := range row {
+				encoded, err := jsonValue(field)
+				if err != nil {
+					return nil, err
+				}
+				obj[name] = encoded
+			}
+			out = append(out, obj)
+		}
+		return out, nil
+	}
+	return nil, errors.New("record input encoding failed")
 }

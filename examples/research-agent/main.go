@@ -9,7 +9,7 @@
 // The host package supplies the commands:
 //
 //	research-agent init STORE CASE.json
-//	research-agent run STORE [--endpoint URL] [--model ID] [--live]
+//	research-agent run STORE [--endpoint URL] [--model ID] [--live [--provider anthropic|openai]]
 //	research-agent status STORE
 //	research-agent replay STORE
 package main
@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openai"
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/host"
@@ -198,8 +199,23 @@ func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	endpoint := fs.String("endpoint", FixtureEndpoint, "Messages endpoint")
 	model := fs.String("model", "controlled-fixture", "Claude model ID")
 	live := fs.Bool("live", false, "use the official endpoint with ANTHROPIC_API_KEY")
+	provider := fs.String("provider", "anthropic", "with --live: anthropic, or openai with OPENAI_API_KEY")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
+	}
+	tools := map[string]effects.Adapter{"corpus": corpus, "notebook": notebook(notesPath(store))}
+	if *live && *provider == "openai" {
+		if *model == "controlled-fixture" {
+			return nil, errors.New("--live needs --model")
+		}
+		gpt, err := openai.New(openai.Config{APIKey: os.Getenv("OPENAI_API_KEY"), Model: *model, MaxOutputTokens: 4096, MaxResponseBytes: 65536})
+		if err != nil {
+			return nil, err
+		}
+		tools["model"] = gpt
+		return tools, nil
+	} else if *provider != "anthropic" {
+		return nil, errors.New("--provider openai needs --live; the loopback fixture speaks the Messages protocol")
 	}
 	key := "fixture-key"
 	if *live {
@@ -212,7 +228,8 @@ func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]effects.Adapter{"model": claude, "corpus": corpus, "notebook": notebook(notesPath(store))}, nil
+	tools["model"] = claude
+	return tools, nil
 }
 
 func status(snap *runtime.ExecutionSnapshot, out io.Writer) error {

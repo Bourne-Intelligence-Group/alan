@@ -7,13 +7,16 @@ import (
 	"testing"
 )
 
+// TestPrepareRejectsUnsupportedCollections: a list output has no flat
+// provider schema, so it is refused. A list input has been accepted since
+// v0.3.0 (TestPrepareEncodesListInput); before, it was refused too.
 func TestPrepareRejectsUnsupportedCollections(t *testing.T) {
 	a, err := openai.New(openai.Config{APIKey: "controlled-secret", Model: "controlled-model", Endpoint: "http://127.0.0.1:1", MaxOutputTokens: 10, MaxResponseBytes: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
 	list := schema.Field{Kind: "list", MaxItems: 2, MaxBytes: 512, Element: schema.Record{"x": {Kind: "int"}}}
-	for _, side := range []string{"input", "output"} {
+	for _, side := range []string{"output"} {
 		t.Run(side, func(t *testing.T) {
 			in := schema.Record{"instructions": {Kind: "string", MaxBytes: 100}, "input": {Kind: "string", MaxBytes: 100}}
 			out := schema.Record{"answer": {Kind: "string", MaxBytes: 100}}

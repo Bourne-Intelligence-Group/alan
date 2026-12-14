@@ -14,6 +14,7 @@ go build -o "$work/first-agent" ./examples/first-agent
 ```
 
 `--offline` answers with a scripted model. With `ANTHROPIC_API_KEY` set, pass
-`--model MODEL_ID` to `run` instead to use Claude. `go test ./examples/first-agent`
+`--model MODEL_ID` to `run` instead to use Claude, or with `OPENAI_API_KEY` set,
+`--provider openai --model MODEL_ID` to use OpenAI. `go test ./examples/first-agent`
 restarts the agent after every committed step and checks that the tutorial
 matches this program.

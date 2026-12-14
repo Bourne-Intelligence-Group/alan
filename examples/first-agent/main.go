@@ -2,7 +2,7 @@
 // agent in which a model looks up an order and may refund it.
 //
 //	first-agent init   STORE TASK
-//	first-agent run    STORE [--offline | --model ID]
+//	first-agent run    STORE [--offline | [--provider anthropic|openai] --model ID]
 //	first-agent status STORE
 //	first-agent replay STORE
 package main
@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openai"
 	"github.com/Bourne-Intelligence-Group/alan/alantest"
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
@@ -126,7 +127,7 @@ func provision(args []string) (runtime.Provision, error) {
 // tutorial:end program
 
 // tutorial:begin adapters
-// offlineScript is what --offline answers in place of Claude.
+// offlineScript is what --offline answers in place of a provider's model.
 var offlineScript = []alantest.Proposal{
 	alantest.Call("lookup", map[string]schema.Value{"order": schema.Text("A-17")}),
 	alantest.Call("refund", map[string]schema.Value{"order": schema.Text("A-17")}),
@@ -136,26 +137,27 @@ var offlineScript = []alantest.Proposal{
 // adapters is run's hook: the trusted adapters for this process.
 func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	offline := fs.Bool("offline", false, "answer with a scripted model instead of Claude")
-	model := fs.String("model", "", "Claude model ID (needs ANTHROPIC_API_KEY)")
+	offline := fs.Bool("offline", false, "answer with a scripted model")
+	provider := fs.String("provider", "anthropic", "anthropic (ANTHROPIC_API_KEY) or openai (OPENAI_API_KEY)")
+	model := fs.String("model", "", "the provider's model ID")
 	if err := fs.Parse(args); err != nil {
 		return nil, host.ErrUsage
 	}
 	tools := map[string]effects.Adapter{"shop": shop, "payments": payments(store + ".refunds")}
-	if *offline {
+	var err error
+	switch {
+	case *offline:
 		tools["model"] = alantest.Model(offlineScript...)
-		return tools, nil
+	case *model == "":
+		return nil, errors.New("run needs --offline, or --model and the provider's API key")
+	case *provider == "anthropic":
+		tools["model"], err = anthropic.New(anthropic.Config{APIKey: os.Getenv("ANTHROPIC_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
+	case *provider == "openai":
+		tools["model"], err = openai.New(openai.Config{APIKey: os.Getenv("OPENAI_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
+	default:
+		return nil, host.ErrUsage
 	}
-	key := os.Getenv("ANTHROPIC_API_KEY")
-	if key == "" || *model == "" {
-		return nil, errors.New("run needs --offline, or --model and ANTHROPIC_API_KEY")
-	}
-	claude, err := anthropic.New(anthropic.Config{APIKey: key, Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
-	if err != nil {
-		return nil, err
-	}
-	tools["model"] = claude
-	return tools, nil
+	return tools, err
 }
 
 // tutorial:end adapters

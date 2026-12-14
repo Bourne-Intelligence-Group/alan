@@ -2,7 +2,7 @@
 
 ALAN (Agentic Lambda Abstraction Network) is a Go library for agents that can outlive the process running them. It retains the program, its next instruction, typed data, model proposals and tool requests in SQLite. A model can choose the next tool, but only the retained program decides what is requested, and a tool call whose outcome was lost is reported rather than sent again. An application can inspect the state, continue in a new process, or replay the recorded decisions offline. ALAN is for bounded agents on a single host.
 
-**New to ALAN?** [Build your first durable agent](docs/first-agent.md): from `go mod init` to a support agent that looks up an order and refunds it, with a test that restarts it after every step. It runs offline with a scripted model, or with Claude.
+**New to ALAN?** [Build your first durable agent](docs/first-agent.md): from `go mod init` to a support agent that looks up an order and refunds it, with a test that restarts it after every step. It runs offline with a scripted model, or with Claude or OpenAI.
 
 ## Run an agent that chooses its own tools
 
@@ -19,7 +19,7 @@ go build -o "$work/research-agent" ./examples/research-agent
 "$work/research-agent" replay "$work/agent.sqlite"
 ```
 
-`status` prints the transcript of proposals and tool results, and the answer. To use Claude, pass `--live --model MODEL` to `run` with `ANTHROPIC_API_KEY` set. `go test -tags integration ./examples/research-agent` kills the agent while Claude is answering, and again after a note was written but before its result was retained. In both cases the next run sends nothing twice.
+`status` prints the transcript of proposals and tool results, and the answer. To use Claude, pass `--live --model MODEL` to `run` with `ANTHROPIC_API_KEY` set; for OpenAI, add `--provider openai` with `OPENAI_API_KEY` set. `go test -tags integration ./examples/research-agent` kills the agent while Claude is answering, and again after a note was written but before its result was retained. In both cases the next run sends nothing twice.
 
 ## Build your own durable agent
 

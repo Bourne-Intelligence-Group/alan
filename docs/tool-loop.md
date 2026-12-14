@@ -24,8 +24,10 @@ The [research agent example](../examples/research-agent/README.md) is a complete
 
 Provision the artifact with an input `task` and register adapters for the model
 capability and each tool capability. The [Claude Messages adapter](../adapters/anthropic/anthropic.go)
-sends the task and the transcript as JSON in the user turn and the tool names as
-an enum in the output schema.
+and, since v0.3.0, the [OpenAI Responses adapter](../adapters/openai/openai.go)
+send the task and the transcript as JSON in the user turn and the tool names as
+an enum in the output schema. For tests, [`alantest.Model`](testing.md) is a
+scripted model.
 
 ## Writing a tool
 
