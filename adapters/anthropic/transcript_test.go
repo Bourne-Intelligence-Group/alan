@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
@@ -129,11 +130,14 @@ func TestTranscriptPrepareRejections(t *testing.T) {
 	if _, err := a.Prepare(bad); err == nil {
 		t.Fatal("row outside its element schema prepared")
 	}
+	// A list output has been accepted since v0.3.0 (ALN-98): it is sent as an
+	// array of closed objects. Before, it was refused.
 	r := proposalRequest(t)
 	listOut, _ := (schema.Record{"rows": transcriptField()}).Retain()
 	r.Output = listOut
-	if _, err := a.Prepare(r); err == nil {
-		t.Fatal("list output prepared")
+	p, err := a.Prepare(r)
+	if err != nil || !strings.Contains(p.Wire, `"rows":{"items":{"additionalProperties":false,`) || !strings.Contains(p.Wire, `"type":"array"`) {
+		t.Fatalf("list output: err %v wire %s", err, p.Wire)
 	}
 }
 

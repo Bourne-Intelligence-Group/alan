@@ -58,8 +58,18 @@ func TestToolLoopRejectsAmbiguousDeclarations(t *testing.T) {
 		"text over bound": func(o *author.ToolLoopOptions) {
 			o.Tools["fetch"] = author.Tool{Capability: "web", Output: schema.Record{"text": str(512)}}
 		},
-		"list argument": func(o *author.ToolLoopOptions) {
+		"list output": func(o *author.ToolLoopOptions) {
+			o.Tools["fetch"] = author.Tool{Capability: "web", Output: schema.Record{"text": str(8), "urls": {Kind: "list", MaxItems: 2, MaxBytes: 64, Element: schema.Record{"u": str(8)}}}}
+		},
+		"list element named turn": func(o *author.ToolLoopOptions) {
+			o.Tools["fetch"] = author.Tool{Capability: "web", Input: schema.Record{"urls": {Kind: "list", MaxItems: 2, MaxBytes: 64, Element: schema.Record{"turn": str(8)}}}, Output: schema.Record{"text": str(8)}}
+		},
+		"conflicting list args": func(o *author.ToolLoopOptions) {
 			o.Tools["fetch"] = author.Tool{Capability: "web", Input: schema.Record{"urls": {Kind: "list", MaxItems: 2, MaxBytes: 64, Element: schema.Record{"u": str(8)}}}, Output: schema.Record{"text": str(8)}}
+			o.Tools["crawl"] = author.Tool{Capability: "web", Input: schema.Record{"urls": {Kind: "list", MaxItems: 3, MaxBytes: 64, Element: schema.Record{"u": str(8)}}}, Output: schema.Record{"text": str(8)}}
+		},
+		"history over row limit": func(o *author.ToolLoopOptions) {
+			o.Tools["fetch"] = author.Tool{Capability: "web", Input: schema.Record{"urls": {Kind: "list", MaxItems: 5000, MaxBytes: 1 << 20, Element: schema.Record{"u": str(8)}}}, Output: schema.Record{"text": str(8)}}
 		},
 		"missing capability": func(o *author.ToolLoopOptions) { o.Tools["fetch"] = author.Tool{Output: schema.Record{"text": str(8)}} },
 	} {

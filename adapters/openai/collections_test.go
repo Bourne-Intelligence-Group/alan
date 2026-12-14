@@ -1,16 +1,18 @@
 package openai_test
 
 import (
+	"strings"
+	"testing"
+
 	"github.com/Bourne-Intelligence-Group/alan/adapters/openai"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/schema"
-	"testing"
 )
 
-// TestPrepareRejectsUnsupportedCollections: a list output has no flat
-// provider schema, so it is refused. A list input has been accepted since
-// v0.3.0 (TestPrepareEncodesListInput); before, it was refused too.
-func TestPrepareRejectsUnsupportedCollections(t *testing.T) {
+// TestPrepareSendsListOutput: since v0.3.0 a list output is sent in the strict
+// schema as an array of closed objects (ALN-98). Before, it was refused, as a
+// list input was before ALN-95 (TestPrepareEncodesListInput).
+func TestPrepareSendsListOutput(t *testing.T) {
 	a, err := openai.New(openai.Config{APIKey: "controlled-secret", Model: "controlled-model", Endpoint: "http://127.0.0.1:1", MaxOutputTokens: 10, MaxResponseBytes: 1000})
 	if err != nil {
 		t.Fatal(err)
@@ -35,8 +37,9 @@ func TestPrepareRejectsUnsupportedCollections(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = a.Prepare(effects.Request{Input: input, Output: output, Payload: payload}); err == nil {
-				t.Fatal("flat provider silently accepted list schema")
+			p, err := a.Prepare(effects.Request{Input: input, Output: output, Payload: payload})
+			if err != nil || !strings.Contains(p.Wire, `"items":{"items":{"additionalProperties":false,"properties":{"x":{"type":"integer"}},"required":["x"],"type":"object"},"type":"array"}`) {
+				t.Fatalf("list output: err %v wire %s", err, p.Wire)
 			}
 		})
 	}
