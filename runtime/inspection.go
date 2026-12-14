@@ -311,6 +311,11 @@ const (
 	ConsequenceConflictingReceipts = executor.ConsequenceConflictingReceipts
 	// ConsequenceReadOnly means the operation is a controlled receipt lookup.
 	ConsequenceReadOnly = executor.ConsequenceReadOnly
+	// ConsequencePeerAdopted means no receipt is retained, and a peer's
+	// stable answer for the call's key was adopted as its result
+	// (Store.AdoptPeerAnswer, Inspection.PeerAdoptions). The local stage
+	// stays reserved_unknown: the transport's own outcome is still unknown.
+	ConsequencePeerAdopted = executor.ConsequencePeerAdopted
 )
 
 // RunLocalState describes the outstanding local work for a run.

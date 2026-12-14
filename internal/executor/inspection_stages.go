@@ -37,6 +37,7 @@ const (
 	ConsequenceReceiptRetained     ExternalConsequence = "receipt_retained"
 	ConsequenceConflictingReceipts ExternalConsequence = "conflicting_receipts"
 	ConsequenceReadOnly            ExternalConsequence = "read_only"
+	ConsequencePeerAdopted         ExternalConsequence = "peer_adopted"
 )
 
 // RunLocalState describes the outstanding local work for a run.

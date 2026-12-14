@@ -95,7 +95,7 @@ func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
 	switch version {
 	case compositionDrainConflictSchema, reconciliationDrainConflictSchema, scopedCompositionDrainConflictSchema, scopedReconciliationDrainConflictSchema,
 		dispatchDrainConflictSchema, continuationDrainConflictSchema, scopedDispatchDrainConflictSchema, scopedContinuationDrainConflictSchema,
-		releaseConflictSchema, scopedReleaseConflictSchema:
+		releaseConflictSchema, scopedReleaseConflictSchema, peerSettlementConflictSchema, scopedPeerSettlementConflictSchema:
 	case requestAuthorityBindingSchema:
 		version = requestAuthorityBindingConflictSchema
 	case requestAuthoritySchema:

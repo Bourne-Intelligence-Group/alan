@@ -27,6 +27,11 @@ type Inspection struct {
 	// TemplateAdmissions lists Phase 4F template admissions (formats 57-60),
 	// each checked by the F7 replay check.
 	TemplateAdmissions []TemplateAdmission `json:",omitempty"`
+	// PeerAdoptions lists adoptions of peer answers (formats 51-54), each
+	// checked, with any conflicting answers and late results.
+	PeerAdoptions []PeerAdoptionStatus `json:",omitempty"`
+	// InputFences lists the input keys this store fenced (Store.FenceInput).
+	InputFences []InputFence `json:",omitempty"`
 }
 
 var inspectionTables = []string{"metadata", "programs", "subjects", "permissions", "runs", "history", "observations", "intents", "attempts", "admissions", "lifecycle_results", "settlements", "terminal_obligations", "message_acknowledgments", "run_origins", "external_attempts", "external_receipts", "corpus_assets", "adapter_attempts", "adapter_results"}
@@ -124,6 +129,17 @@ func Inspect(ctx context.Context, path string, limits Limits) (snapshot Inspecti
 		if snapshot.Releases, err = releaseStatuses(ctx, tx); err != nil {
 			return snapshot, err
 		}
+	}
+	if isPeerSettlementFormat(stored) {
+		if err = validatePeerAdoptions(ctx, tx, limits); err != nil {
+			return snapshot, err
+		}
+		if snapshot.PeerAdoptions, err = peerAdoptionStatuses(ctx, tx); err != nil {
+			return snapshot, err
+		}
+	}
+	if snapshot.InputFences, err = readInputFences(ctx, tx); err != nil {
+		return snapshot, err
 	}
 	if isTemplateAdmissionFormat(stored) {
 		// validateLedger has already run validateTemplateAdmissions.

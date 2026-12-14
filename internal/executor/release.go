@@ -170,10 +170,14 @@ func readReleases(ctx context.Context, q queryer) ([]retainedRelease, error) {
 	return out, rows.Err()
 }
 
-// releasedOperations maps each released operation to its release observation.
-// Only that observation can satisfy the operation's Await (R5, R7).
+// releasedOperations maps each released or adopted operation to its release
+// or adoption observation. Only that observation can satisfy the operation's
+// Await (R5, R7, and the same rule for adoptions).
 func releasedOperations(ctx context.Context, q queryer) (map[string]string, error) {
-	out := map[string]string{}
+	out, err := adoptedOperations(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	release, err := releaseFormatIn(ctx, q)
 	if err != nil || !release {
 		return out, err
@@ -194,7 +198,7 @@ func releasedOperations(ctx context.Context, q queryer) (map[string]string, erro
 }
 
 // supersededByRelease reports whether o is an adapter observation for a
-// released operation other than the release itself.
+// released or adopted operation other than the release or adoption itself.
 func supersededByRelease(released map[string]string, o Observation) bool {
 	if o.Kind != "adapter" {
 		return false
@@ -270,68 +274,12 @@ func (s *Store) ReleaseUnknown(ctx context.Context, basis ReleaseBasis, reason s
 	if !errors.Is(err, sql.ErrNoRows) {
 		return UnknownRelease{}, err
 	}
-	a, err := loadAdapterAttempt(ctx, tx, basis.Operation)
-	if errors.Is(err, sql.ErrNoRows) {
-		return refuse("not_gated")
-	}
+	_, run, o, why, err := checkUnknownAwait(ctx, tx, basis, s.limits, func(a AdapterAttempt) (Observation, error) { return releaseObservation(a), nil })
 	if err != nil {
 		return UnknownRelease{}, err
 	}
-	if !a.Allowed {
-		return refuse("not_gated")
-	}
-	var gateEpoch int64
-	if err = tx.QueryRowContext(ctx, "SELECT epoch FROM dispatch_gates WHERE intent_id=?", basis.Operation).Scan(&gateEpoch); errors.Is(err, sql.ErrNoRows) {
-		return UnknownRelease{}, corrupt("allowed adapter gate without its epoch")
-	} else if err != nil {
-		return UnknownRelease{}, err
-	}
-	if a.Intent.Run != basis.Run || a.Prepared.Digest != basis.PreparedDigest || gateEpoch != basis.GateEpoch {
-		return UnknownRelease{}, ErrStale
-	}
-	if _, err = loadAdapterResult(ctx, tx, basis.Operation); err == nil {
-		return UnknownRelease{}, ErrStale
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return UnknownRelease{}, err
-	}
-	run, err := loadRun(ctx, tx, a.Intent.Run)
-	if err != nil {
-		return UnknownRelease{}, err
-	}
-	// R6: no release on a closed run or a retired or replaced subject. The
-	// release line has no composition, so no scope can be closed.
-	var generation int64
-	var retired bool
-	if err = tx.QueryRowContext(ctx, "SELECT generation,retired FROM subjects WHERE id=?", run.ID.Subject).Scan(&generation, &retired); err != nil {
-		return UnknownRelease{}, err
-	}
-	switch {
-	case generation != run.ID.Generation:
-		return refuse("source_generation_changed")
-	case retired:
-		return refuse("source_retired")
-	case run.Projection.Status != "open":
-		return refuse("source_closed")
-	}
-	// R1: the gate's owner has ended. A later owner never sends gated work.
-	if gateEpoch >= run.Epoch {
-		return refuse("gate_owner_current")
-	}
-	if run.Sequence == math.MaxInt64 {
-		return UnknownRelease{}, ErrLimit
-	}
-	// The run must be waiting at this operation's Await now, so the release
-	// is consumed by its next step and by nothing else.
-	o := releaseObservation(a)
-	p, err := loadProgram(ctx, tx, run.ProgramID, s.limits)
-	if err != nil {
-		return UnknownRelease{}, err
-	}
-	if _, err = Reduce(p, run.Projection, &o, run.ID, run.Sequence+1, s.limits); err != nil {
-		if errors.Is(err, ErrIneligible) {
-			return refuse("not_awaiting")
-		}
-		return UnknownRelease{}, err
+	if why != "" {
+		return refuse(why)
 	}
 	var decision int64
 	if err = tx.QueryRowContext(ctx, "SELECT coalesce(max(decision),0)+1 FROM unknown_releases").Scan(&decision); err != nil {
@@ -357,6 +305,94 @@ func (s *Store) ReleaseUnknown(ctx context.Context, basis ReleaseBasis, reason s
 	return release, nil
 }
 
+// checkUnknownAwait checks, inside tx, that basis names a gated adapter
+// operation with no result and no operator disposition, whose gate owner has
+// ended (R1), on an open run of a current subject (R6) that is waiting at the
+// operation's Await now, so that observe(a) is consumed by the run's next step
+// and by nothing else. A refusal is returned as a reason, and so is an error
+// from observe; a changed basis, a result or an earlier disposition is
+// ErrStale (R2). Release and peer adoption share it (alan-research ALN-83).
+func checkUnknownAwait(ctx context.Context, tx *sql.Tx, basis ReleaseBasis, limits Limits, observe func(AdapterAttempt) (Observation, error)) (AdapterAttempt, RunState, Observation, string, error) {
+	var a AdapterAttempt
+	var run RunState
+	var o Observation
+	a, err := loadAdapterAttempt(ctx, tx, basis.Operation)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, run, o, "not_gated", nil
+	}
+	if err != nil {
+		return a, run, o, "", err
+	}
+	if !a.Allowed {
+		return a, run, o, "not_gated", nil
+	}
+	var gateEpoch int64
+	if err = tx.QueryRowContext(ctx, "SELECT epoch FROM dispatch_gates WHERE intent_id=?", basis.Operation).Scan(&gateEpoch); errors.Is(err, sql.ErrNoRows) {
+		return a, run, o, "", corrupt("allowed adapter gate without its epoch")
+	} else if err != nil {
+		return a, run, o, "", err
+	}
+	if a.Intent.Run != basis.Run || a.Prepared.Digest != basis.PreparedDigest || gateEpoch != basis.GateEpoch {
+		return a, run, o, "", ErrStale
+	}
+	if _, err = loadAdapterResult(ctx, tx, basis.Operation); err == nil {
+		return a, run, o, "", ErrStale
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return a, run, o, "", err
+	}
+	// One operator disposition per operation: a release and an adoption
+	// exclude each other.
+	disposed, err := releasedOperations(ctx, tx)
+	if err != nil {
+		return a, run, o, "", err
+	}
+	if _, ok := disposed[basis.Operation]; ok {
+		return a, run, o, "", ErrStale
+	}
+	run, err = loadRun(ctx, tx, a.Intent.Run)
+	if err != nil {
+		return a, run, o, "", err
+	}
+	// R6: no disposition on a closed run or a retired or replaced subject.
+	// These lines have no composition, so no scope can be closed.
+	var generation int64
+	var retired bool
+	if err = tx.QueryRowContext(ctx, "SELECT generation,retired FROM subjects WHERE id=?", run.ID.Subject).Scan(&generation, &retired); err != nil {
+		return a, run, o, "", err
+	}
+	switch {
+	case generation != run.ID.Generation:
+		return a, run, o, "source_generation_changed", nil
+	case retired:
+		return a, run, o, "source_retired", nil
+	case run.Projection.Status != "open":
+		return a, run, o, "source_closed", nil
+	}
+	// R1: the gate's owner has ended. A later owner never sends gated work.
+	if gateEpoch >= run.Epoch {
+		return a, run, o, "gate_owner_current", nil
+	}
+	if run.Sequence == math.MaxInt64 {
+		return a, run, o, "", ErrLimit
+	}
+	// The run must be waiting at this operation's Await now, so the
+	// disposition is consumed by its next step and by nothing else.
+	if o, err = observe(a); err != nil {
+		return a, run, o, err.Error(), nil
+	}
+	p, err := loadProgram(ctx, tx, run.ProgramID, limits)
+	if err != nil {
+		return a, run, o, "", err
+	}
+	if _, err = Reduce(p, run.Projection, &o, run.ID, run.Sequence+1, limits); err != nil {
+		if errors.Is(err, ErrIneligible) {
+			return a, run, o, "not_awaiting", nil
+		}
+		return a, run, o, "", err
+	}
+	return a, run, o, "", nil
+}
+
 // recordLateResult marks a result recorded after its operation's release, in
 // the result's own transaction (R5). Replay uses it to show that no result
 // preceded the release.
@@ -366,8 +402,11 @@ func recordLateResult(ctx context.Context, tx *sql.Tx, id string) error {
 		return err
 	}
 	var n int
-	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM unknown_releases WHERE intent_id=?", id).Scan(&n); err != nil || n == 0 {
+	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM unknown_releases WHERE intent_id=?", id).Scan(&n); err != nil {
 		return err
+	}
+	if n == 0 {
+		return recordPeerLateResult(ctx, tx, id)
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO late_results VALUES(?)", id)
 	return err
@@ -549,8 +588,15 @@ AND NOT EXISTS (SELECT 1 FROM unknown_releases u WHERE u.intent_id=g.intent_id) 
 	if err != nil {
 		return nil, err
 	}
+	adopted, err := adoptedOperations(ctx, s.conn)
+	if err != nil {
+		return nil, err
+	}
 	out := []ReleaseBasis{}
 	for _, id := range ids {
+		if _, ok := adopted[id]; ok {
+			continue
+		}
 		a, err := loadAdapterAttempt(ctx, s.conn, id)
 		if err != nil {
 			return nil, err

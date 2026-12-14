@@ -320,6 +320,13 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 			return nil, err
 		}
 	}
+	if isPeerSettlementFormat(s.body) {
+		// Likewise for each adoption; the causality builder explains the
+		// adoption observation by its row.
+		if err = validatePeerAdoptions(ctx, tx, limits); err != nil {
+			return nil, err
+		}
+	}
 	if isTemplateAdmissionFormat(s.body) {
 		// The F7 check recomputes every admission and every spawn over an
 		// edge the provisioned catalogue did not approve. The builders below
@@ -530,6 +537,9 @@ func protocolTables(stored int) []string {
 	if isReleaseFormat(stored) {
 		tables = append(tables, releaseTables...)
 	}
+	if isPeerSettlementFormat(stored) {
+		tables = append(tables, peerSettlementTables...)
+	}
 	if isTemplateAdmissionFormat(stored) {
 		tables = append(tables, templateAdmissionTables...)
 	}
@@ -589,7 +599,7 @@ func checkProtocolTables(ctx context.Context, q queryer, version int) error {
 			return ErrVersion
 		}
 	}
-	for _, group := range [][]string{compositionInspectionTables, {"reconciliation_profile", "receipt_read_ordinals", "receipt_conflicts", "adapter_dispatch_admissions", "capability_asset_scopes"}, releaseTables, templateAdmissionTables} {
+	for _, group := range [][]string{compositionInspectionTables, {"reconciliation_profile", "receipt_read_ordinals", "receipt_conflicts", "adapter_dispatch_admissions", "capability_asset_scopes"}, releaseTables, peerSettlementTables, templateAdmissionTables} {
 		for _, name := range group {
 			if _, exists := have[name]; exists && !required[name] {
 				return ErrVersion

@@ -40,6 +40,7 @@ runtime.ExternalRequest = externalwire.Request
 runtime.HistoryPage = executor.HistoryPage
 runtime.InitialRun = executor.InitialRun
 runtime.Input = runtime.Input
+runtime.InputFence = executor.InputFence
 runtime.Inspection = executor.Inspection
 runtime.InspectionFeatures = executor.InspectionFeatures
 runtime.Intent = executor.Intent
@@ -58,6 +59,9 @@ runtime.LifecycleResult = executor.LifecycleResult
 runtime.Limits = runtime.Limits
 runtime.Observation = executor.Observation
 runtime.ObservationView = executor.ObservationView
+runtime.PeerAdoption = executor.PeerAdoption
+runtime.PeerAdoptionStatus = executor.PeerAdoptionStatus
+runtime.PeerEvidence = executor.PeerEvidence
 runtime.PendingObligation = executor.PendingObligation
 runtime.Permission = executor.Permission
 runtime.Projection = executor.Projection
@@ -422,6 +426,11 @@ executor.InitialRun: struct
 	field ProgramID string
 	field Projection executor.Projection
 
+executor.InputFence: struct
+	field TransportID string
+	field State string
+	field Reason string
+
 executor.Inspection: struct
 	field Namespace string
 	field KeyVersion int
@@ -431,6 +440,8 @@ executor.Inspection: struct
 	field ReceiptEvidence []executor.ReceiptEvidence `json:",omitempty"`
 	field Releases []executor.ReleaseStatus `json:",omitempty"`
 	field TemplateAdmissions []executor.TemplateAdmission `json:",omitempty"`
+	field PeerAdoptions []executor.PeerAdoptionStatus `json:",omitempty"`
+	field InputFences []executor.InputFence `json:",omitempty"`
 
 executor.InspectionFeatures: struct
 	field RequestAuthority bool `json:",omitempty"`
@@ -527,6 +538,26 @@ executor.ObservationView: struct
 	field SourceOperationID string
 	field Admissions []string
 	field SelectedAt *executor.ReductionRef
+
+executor.PeerAdoption: struct
+	field Basis executor.ReleaseBasis
+	field Evidence executor.PeerEvidence
+	field Epoch int64
+	field RunSequence int64
+	field ObservationID string
+	method (*) Applied func() (bool)
+
+executor.PeerAdoptionStatus: struct
+	field Adoption executor.PeerAdoption
+	field Consumed bool
+	field Conflicts []executor.PeerEvidence
+	field LateResult bool
+
+executor.PeerEvidence: struct
+	field Key string
+	field Answer string
+	field Payload map[string]schema.Value `json:",omitempty"`
+	field Receipt string `json:",omitempty"`
 
 executor.PendingObligation: struct
 	field Kind string
@@ -923,6 +954,7 @@ runtime.Provision: struct
 	field Runs []executor.InitialRun
 	field Permissions []executor.Permission
 	field UnknownRelease bool `json:",omitempty"`
+	field PeerSettlement bool `json:",omitempty"`
 	field TemplateAdmission bool `json:",omitempty"`
 	field WithoutAdmissionLog bool `json:",omitempty"`
 
@@ -956,6 +988,7 @@ runtime.Store: struct
 	method (*) AcknowledgeTerminal func(context.Context, executor.RunID, executor.TerminalDestination, string) (error)
 	method (*) AdmitInput func(context.Context, runtime.Input) (executor.AdmissionResult, error)
 	method (*) AdmitInvocation func(context.Context, string) (executor.compositionAdmission, error)
+	method (*) AdoptPeerAnswer func(context.Context, executor.ReleaseBasis, executor.PeerEvidence) (executor.PeerAdoption, error)
 	method (*) ApproveContinuation func(context.Context, executor.ContinuationBasis, string) (executor.AdmissionResult, error)
 	method (*) AuthorizeIntent func(context.Context, string) (executor.Authorization, error)
 	method (*) AwaitDispatchQuiescence func(context.Context, executor.DispatchAuthority) (error)
@@ -966,6 +999,7 @@ runtime.Store: struct
 	method (*) DeliverMessage func(context.Context, string, string) (executor.AdmissionResult, error)
 	method (*) DeliverTerminal func(context.Context, executor.RunID, executor.TerminalDestination, string) (executor.AdmissionResult, error)
 	method (*) DispatchExternal func(context.Context, string) (bool, error)
+	method (*) FenceInput func(context.Context, string) (executor.InputFence, error)
 	method (*) LoadLifecycleRequest func(context.Context, string) (executor.LifecycleRequest, error)
 	method (*) Namespace func() (string)
 	method (*) PrepareInvocation func(context.Context, string) (executor.InvocationPreparation, error)

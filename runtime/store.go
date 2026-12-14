@@ -105,7 +105,7 @@ func (s *Store) UnknownBasis(ctx context.Context, operation string) (ReleaseBasi
 }
 
 // UnknownBases lists the release basis of every gated adapter operation that
-// has no retained result and no release.
+// has no retained result, no release and no adoption.
 func (s *Store) UnknownBases(ctx context.Context) ([]ReleaseBasis, error) {
 	if err := s.owned(); err != nil {
 		return nil, err
@@ -126,6 +126,41 @@ func (s *Store) ReleaseUnknown(ctx context.Context, basis ReleaseBasis, reason s
 		return UnknownRelease{}, err
 	}
 	return s.owner.ReleaseUnknown(ctx, basis, reason)
+}
+
+// AdoptPeerAnswer records a peer's stable answer as the result of one adapter
+// send whose outcome is unknown. basis comes from UnknownBasis or
+// UnknownBases. The answer must be for the send's own key. PeerAdmitted binds
+// a validated result whose fields are evidence.Payload, which must satisfy
+// the effect's output schema; PeerFenced and PeerRefused bind a known
+// not-applied result (valid=false, disposition peer_not_applied), after which
+// a byte-identical retry is allowed. The rules of ReleaseUnknown apply: a
+// later owner than the one that gated the call, an open run waiting at the
+// call's Await, and no result or release yet. The first adopted answer wins:
+// a different answer later is retained as a conflict and returns the original
+// adoption with ErrAdoptionConflict. The Store does not contact the peer and
+// cannot check that the answer is true. Stores created without
+// Provision.PeerSettlement return ErrVersion.
+func (s *Store) AdoptPeerAnswer(ctx context.Context, basis ReleaseBasis, evidence PeerEvidence) (PeerAdoption, error) {
+	if err := s.owned(); err != nil {
+		return PeerAdoption{}, err
+	}
+	return s.owner.AdoptPeerAnswer(ctx, basis, evidence)
+}
+
+// FenceInput is fence-if-absent for one input key, for a store that receives
+// another store's sends. If the store holds an input admission under
+// transportID, it reports it as PeerAdmitted or PeerRefused. Otherwise it
+// retains a fence in the key's admission slot, in one transaction, and
+// reports PeerFenced; a later AdmitInput under the key returns
+// ErrInputFenced. The answer for a key never changes afterwards, so a sender
+// can adopt it. A fence is exactly as durable as the store: restoring the
+// store from a backup that predates the fence removes it.
+func (s *Store) FenceInput(ctx context.Context, transportID string) (InputFence, error) {
+	if err := s.owned(); err != nil {
+		return InputFence{}, err
+	}
+	return s.owner.FenceInput(ctx, transportID)
 }
 
 // AwaitDispatchQuiescence waits for covered local dispatches and their

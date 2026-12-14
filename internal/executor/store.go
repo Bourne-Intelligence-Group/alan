@@ -68,6 +68,10 @@ type Provision struct {
 	// (Store.ReleaseUnknown). It cannot be combined with composition or
 	// reconciliation.
 	UnknownRelease bool `json:",omitempty"`
+	// PeerSettlement creates a peer settlement store (formats 51 and 53): the
+	// release line of UnknownRelease plus adoption of a peer's stable answer
+	// for an unknown send (Store.AdoptPeerAnswer). It implies UnknownRelease.
+	PeerSettlement bool `json:",omitempty"`
 	// TemplateAdmission creates a template-admission store (formats 57 and
 	// 59): composition drain v2 plus Phase 4F template admission
 	// (AdmitTemplate). It needs a v2 Composition without dispatch
@@ -144,7 +148,8 @@ type Store struct {
 	execution          *staticExecution
 	executionFallbacks uint64
 	dispatchAdmissions bool // scoped ordinary adapter admissions are journaled in this format
-	release            bool // formats 47-50 (Phase 4E release)
+	release            bool // formats 47-54 (Phase 4E release)
+	peerSettlement     bool // formats 51-54 (peer adoption)
 	templateAdmission  bool // formats 57-60 (Phase 4F template admission)
 }
 
@@ -564,7 +569,7 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 	}
 	scoped := len(p.Assets) > 0 || p.AssetScopes != nil
 	if p.TemplateAdmission {
-		if composition == nil || composition.Version != compositionDrainProtocolVersion || p.Reconciliation != nil || p.UnknownRelease ||
+		if composition == nil || composition.Version != compositionDrainProtocolVersion || p.Reconciliation != nil || p.UnknownRelease || p.PeerSettlement ||
 			composition.RecordDispatchAdmissions || len(composition.Continuations) != 0 || composition.RequestAuthority != "" {
 			return ErrVersion
 		}
@@ -583,7 +588,7 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			}
 		}
 	}
-	if p.UnknownRelease {
+	if p.UnknownRelease || p.PeerSettlement {
 		if composition != nil || p.Reconciliation != nil {
 			return ErrVersion
 		}
@@ -592,6 +597,13 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		}
 		s.release = true
 		version = releaseCreationFormat(scoped)
+		if p.PeerSettlement {
+			if _, err = tx.ExecContext(ctx, peerSettlementDDL); err != nil {
+				return err
+			}
+			s.peerSettlement = true
+			version = peerSettlementCreationFormat(scoped)
+		}
 	} else if composition != nil && composition.Version == compositionDrainProtocolVersion {
 		version = drainCreationFormat(p.Reconciliation != nil, scoped, composition.RecordDispatchAdmissions, len(composition.Continuations) != 0)
 		if p.TemplateAdmission {
@@ -654,6 +666,9 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 	for _, v := range p.Subjects {
 		if v.ID == "" || v.Owner == "" || v.Generation <= 0 || v.Revision <= 0 || v.Retired {
 			return fmt.Errorf("invalid initial subject")
+		}
+		if v.ID == InputFenceTarget {
+			return fmt.Errorf("subject %s is reserved for input fences", InputFenceTarget)
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO subjects VALUES(?,?,?,?,?,?)", v.ID, v.Generation, v.Owner, v.Revision, v.Retired, v.RetryCancelled); err != nil {
 			return err
@@ -914,6 +929,7 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 	s.reconciliation = protocolSchemaNumber(stored) == reconciliationSchemaVersion
 	s.dispatchAdmissions = hasDispatchAdmissionSchema(stored)
 	s.release = isReleaseFormat(stored)
+	s.peerSettlement = isPeerSettlementFormat(stored)
 	s.templateAdmission = isTemplateAdmissionFormat(stored)
 	s.namespace = report.Namespace
 	for _, r := range report.Runs {
