@@ -1,5 +1,24 @@
 // Package author compiles provisional declarative definitions into durable ALAN programs.
 // Builders run only at authoring time. No callback or Go stack is retained at runtime.
+//
+// # Where to start
+//
+// A program is a [Definition]: named inputs and outputs, the effects it may
+// request, the ports it receives on, and a list of [Step] values built with
+// functions such as [Set], [Request], [Await], [IfEqual], [Receive], [Success]
+// and [Failure]. [Compile] turns it into an immutable [Artifact], and
+// [Application.Provision] binds named instances of artifacts into a
+// runtime.Provision for runtime.Create.
+//
+// For an agent in which a model chooses the next tool, [ToolLoop] builds the
+// whole definition from a list of tools; see the ToolLoop example. For a
+// supervisor, a bounded series of observations or a collection, see
+// [Definition.Supervises], [BoundedSeries] and package compose.
+//
+// The retained program, not the model, decides what is requested: a model's
+// reply is an ordinary adapter result that the program checks before it uses
+// it. Effects are performed by trusted adapters (package effects) that the
+// application registers at run time.
 package author
 
 import (

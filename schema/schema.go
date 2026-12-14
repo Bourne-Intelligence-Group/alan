@@ -1,4 +1,11 @@
 // Package schema defines closed typed records shared by authoring and effects.
+//
+// A [Record] maps field names to a [Field]: "int" (int64), "string" (bounded
+// UTF-8, optionally an enum), "bool", or a bounded "list" of flat records.
+// Every input, output, message and effect payload is declared as a Record and
+// carried as a map of [Value]. Build values with [Int], [Text], [Bool] and
+// [List]. Records are closed: a payload with a missing, extra or over-bound
+// field is refused.
 package schema
 
 import (

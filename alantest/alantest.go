@@ -9,6 +9,25 @@
 // test unless both end the same way, Replay accepts both stores, and no
 // adapter call was executed twice.
 //
+//	func TestAgent(t *testing.T) {
+//		snap := alantest.CheckRestarts(t, alantest.Agent{
+//			Provision: provision, // the application's runtime.Provision
+//			Adapters: func() map[string]effects.Adapter {
+//				return map[string]effects.Adapter{
+//					"model": alantest.Model(
+//						alantest.Call("search", map[string]schema.Value{"query": schema.Text("hours")}),
+//						alantest.Finish("Monday at 9:00."),
+//					),
+//					"corpus": corpus,
+//				}
+//			},
+//		})
+//		r, _ := snap.Run(runtime.RunID{Subject: "agent", Generation: 1})
+//		if r.Projection.Status != "succeeded" {
+//			t.Fatal(r.Projection.Status)
+//		}
+//	}
+//
 // What CheckRestarts covers: a clean stop of the owner between any two
 // commits, followed by a new owner. It does not kill a process while an
 // adapter call is in flight; the runtime's own crash tests cover that, and a
