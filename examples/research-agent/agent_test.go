@@ -12,7 +12,7 @@ import (
 )
 
 // script is the fixture conversation of testdata/messages.py, without HTTP.
-func script() []alantest.Proposal {
+func fixtureScript() []alantest.Proposal {
 	return []alantest.Proposal{
 		alantest.Call("search", map[string]schema.Value{"query": schema.Text("reading room reopens")}),
 		alantest.Call("read", map[string]schema.Value{"document": schema.Text("access")}),
@@ -36,7 +36,7 @@ func TestAgentSurvivesARestartAfterEveryStep(t *testing.T) {
 		Adapters: func() map[string]effects.Adapter {
 			path := filepath.Join(t.TempDir(), "notes")
 			notes = append(notes, path)
-			return map[string]effects.Adapter{"model": alantest.Model(script()...), "corpus": corpus, "notebook": notebook(path)}
+			return map[string]effects.Adapter{"model": alantest.Model(fixtureScript()...), "corpus": corpus, "notebook": notebook(path)}
 		},
 	})
 	r, ok := snap.Run(agentRun)

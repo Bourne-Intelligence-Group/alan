@@ -2,6 +2,8 @@
 
 ALAN (Agentic Lambda Abstraction Network) is a Go library for agents that can outlive the process running them. It retains the program, its next instruction, typed data, model proposals and tool requests in SQLite. A model can choose the next tool, but only the retained program decides what is requested, and a tool call whose outcome was lost is reported rather than sent again. An application can inspect the state, continue in a new process, or replay the recorded decisions offline. ALAN is for bounded agents on a single host.
 
+**New to ALAN?** [Build your first durable agent](docs/first-agent.md): from `go mod init` to a support agent that looks up an order and refunds it, with a test that restarts it after every step. It runs offline with a scripted model, or with Claude.
+
 ## Run an agent that chooses its own tools
 
 In the [research agent](examples/research-agent/README.md), Claude answers a question from a small document collection. Each turn it proposes `search`, `read`, `note` or `finish`. The program, built with [`author.ToolLoop`](docs/tool-loop.md), checks each proposal against the declared tools and their arguments before requesting anything. Refusals and denied grants go back to the model as values. Kill the process at any point and the next `run` continues from SQLite.
