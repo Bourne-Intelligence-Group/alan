@@ -1,0 +1,368 @@
+# Your first durable agent
+
+This tutorial builds a small support agent from an empty directory. A model
+reads a customer's message, looks up the order and may refund it. Every step,
+proposal and tool result is kept in SQLite, so the process can be killed at any
+point and a new one continues. A refund that may have happened is never made
+again by itself.
+
+You will write one Go file and one test file. The finished program is
+[`examples/first-agent`](../examples/first-agent/main.go), and `go test` checks
+that the code below matches it.
+
+**Version.** The tutorial uses `effects.Func` and `alantest`, which are on
+`main` and will ship in v0.3.0 ([unreleased notes](releases/v0.3.0.md)). Until
+that tag exists, install `@main` as shown. You need Go 1.27.5 or later with CGO
+enabled and a C compiler.
+
+## 1. Create the module
+
+```sh
+mkdir support-agent && cd support-agent
+go mod init example.org/support-agent
+go get github.com/Bourne-Intelligence-Group/alan@main
+```
+
+Create `main.go`. Start it with `package main` and put the following sections after it, in order.
+
+<!-- tutorial:imports -->
+```go
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/alantest"
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/host"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
+)
+```
+
+## 2. Write the tools
+
+A tool is an adapter that ALAN calls once for each request the program commits.
+`effects.Func` builds one from a Go function per tool. What the function returns
+decides what the store keeps:
+
+| The function returns | The store keeps |
+| --- | --- |
+| fields and `nil` | a validated result |
+| `effects.Known("reason")` | a known outcome, which the model reads on its next turn |
+| any other error | an **unknown** outcome. The call may have acted, so it is never sent again automatically and the agent waits. |
+
+The refund writes to a ledger file, a real side effect outside the store. When
+the file cannot be opened nothing was written, so that is a known outcome. An
+error after the write may hide a refund that happened, so it is returned as a
+plain error.
+
+<!-- tutorial:tools -->
+```go
+// orders stands in for the shop's order database.
+var orders = map[string]string{
+	"A-17": "delivered 2026-12-10, 1 teapot, 24.00 EUR, refundable",
+	"B-04": "delivered 2026-10-02, 2 mugs, 18.00 EUR, return window closed",
+}
+
+// shop serves the read-only lookup tool. effects.Known reports an outcome
+// the function knows; the model sees it on its next turn.
+var shop = effects.Func("first-agent/shop/v1", map[string]effects.ToolFunc{
+	"lookup": func(_ context.Context, r effects.Request) (map[string]schema.Value, error) {
+		order, ok := orders[r.Payload["order"].Text]
+		if !ok {
+			return nil, effects.Known("no_such_order")
+		}
+		return map[string]schema.Value{"text": schema.Text(order)}, nil
+	},
+})
+
+// payments serves the refund tool. A refund is a real side effect, so any
+// error after it may have happened is returned as a plain error: the call is
+// then unknown and ALAN never sends it again by itself.
+func payments(ledger string) effects.Adapter {
+	return effects.Func("first-agent/payments/v1", map[string]effects.ToolFunc{
+		"refund": func(_ context.Context, r effects.Request) (map[string]schema.Value, error) {
+			order := r.Payload["order"].Text
+			if !strings.HasSuffix(orders[order], "refundable") {
+				return nil, effects.Known("not_refundable")
+			}
+			f, err := os.OpenFile(ledger, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+			if err != nil {
+				return nil, effects.Known("ledger_unavailable") // nothing was written
+			}
+			_, err = fmt.Fprintf(f, "%s refund %s\n", r.ID, order)
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
+				return nil, err // the line may be written: unknown
+			}
+			return map[string]schema.Value{"text": schema.Text("refunded " + order)}, nil
+		},
+	})
+}
+```
+
+## 3. Declare the agent
+
+`author.ToolLoop` builds the program. Each turn the model proposes `lookup`,
+`refund` or `finish`. The retained program, not the model, decides what is
+requested: it checks the proposal against the declared tools and their
+arguments, and requests only a matching tool. A refused or failed tool comes
+back to the model as text. After `Turns` turns without `finish`, the run
+fails.
+
+`provision` is the hook for the `init` command. It compiles the program and
+starts one agent with the customer's message as its task.
+
+<!-- tutorial:program -->
+```go
+const agent = "support"
+
+var agentRun = runtime.RunID{Subject: agent, Generation: 1}
+
+func text(n int) schema.Field { return schema.Field{Kind: "string", MaxBytes: n} }
+
+// program declares the loop: the model proposes lookup, refund or finish,
+// and the retained program requests only a declared tool.
+func program() (author.Artifact, error) {
+	d, err := author.ToolLoop(author.ToolLoopOptions{
+		Name:  "first-agent",
+		Turns: 5,
+		Instructions: "You are a shop's support agent. Each turn choose exactly one tool. " +
+			"lookup(order) returns the order's record. refund(order) refunds it. " +
+			"Refund only a refundable order the customer asked about. Leave unused arguments empty. " +
+			"When done, choose finish and put your reply to the customer in text.",
+		ModelCapability: "model",
+		TaskBytes:       512,
+		AnswerBytes:     512,
+		TextBytes:       256,
+		TranscriptBytes: 16384,
+		Tools: map[string]author.Tool{
+			"lookup": {Capability: "shop", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
+			"refund": {Capability: "payments", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
+		},
+	})
+	if err != nil {
+		return author.Artifact{}, err
+	}
+	return author.Compile(d)
+}
+
+// provision is init's hook: one agent with the customer's message as task.
+func provision(args []string) (runtime.Provision, error) {
+	if len(args) != 1 || args[0] == "" {
+		return runtime.Provision{}, host.ErrUsage
+	}
+	artifact, err := program()
+	if err != nil {
+		return runtime.Provision{}, err
+	}
+	return author.Application{agent: {
+		Artifact: artifact,
+		Inputs:   map[string]schema.Value{"task": schema.Text(args[0])},
+	}}.Provision()
+}
+```
+
+## 4. Choose the model at run time
+
+The `run` command asks for the adapters of this process. `--offline` uses
+`alantest.Model`, a scripted model that answers each turn from a fixed list, so
+you can try the agent without an API key. Otherwise the Claude adapter is used.
+
+<!-- tutorial:adapters -->
+```go
+// offlineScript is what --offline answers in place of Claude.
+var offlineScript = []alantest.Proposal{
+	alantest.Call("lookup", map[string]schema.Value{"order": schema.Text("A-17")}),
+	alantest.Call("refund", map[string]schema.Value{"order": schema.Text("A-17")}),
+	alantest.Finish("Sorry about the teapot. Order A-17 is refunded."),
+}
+
+// adapters is run's hook: the trusted adapters for this process.
+func adapters(store string, args []string) (map[string]effects.Adapter, error) {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	offline := fs.Bool("offline", false, "answer with a scripted model instead of Claude")
+	model := fs.String("model", "", "Claude model ID (needs ANTHROPIC_API_KEY)")
+	if err := fs.Parse(args); err != nil {
+		return nil, host.ErrUsage
+	}
+	tools := map[string]effects.Adapter{"shop": shop, "payments": payments(store + ".refunds")}
+	if *offline {
+		tools["model"] = alantest.Model(offlineScript...)
+		return tools, nil
+	}
+	key := os.Getenv("ANTHROPIC_API_KEY")
+	if key == "" || *model == "" {
+		return nil, errors.New("run needs --offline, or --model and ANTHROPIC_API_KEY")
+	}
+	claude, err := anthropic.New(anthropic.Config{APIKey: key, Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
+	if err != nil {
+		return nil, err
+	}
+	tools["model"] = claude
+	return tools, nil
+}
+```
+
+## 5. Add the commands
+
+Package `host` supplies `init`, `run`, `status` and `replay`. The application
+adds a `status` hook that prints the transcript.
+
+<!-- tutorial:main -->
+```go
+// status is the status hook: the transcript and the reply.
+func status(snap *runtime.ExecutionSnapshot, out io.Writer) error {
+	host.Summarize(snap, out)
+	r, ok := snap.Run(agentRun)
+	if !ok {
+		return errors.New("not a first-agent store")
+	}
+	rows, _ := r.Projection.Data["transcript"].Records()
+	for _, row := range rows {
+		detail := row["text"].Text
+		if row["kind"].Text == "proposal" {
+			detail = row["order"].Text
+		}
+		line := fmt.Sprintf("  turn %d %-8s %-6s %s", row["turn"].Number, row["kind"].Text, row["tool"].Text, detail)
+		fmt.Fprintln(out, strings.TrimRight(line, " "))
+	}
+	if r.Projection.Status == "succeeded" {
+		fmt.Fprintf(out, "reply: %s\n", r.Projection.Data["answer"].Text)
+	}
+	return nil
+}
+
+var app = host.App{
+	Name:      "first-agent",
+	Provision: provision,
+	Adapters:  adapters,
+	Status:    status,
+	Options:   runtime.RunOptions{MaxSteps: 1000, MaxDispatch: 64},
+}
+
+func main() { app.Main() }
+```
+
+## 6. Run it
+
+Each command is a separate process.
+
+```sh
+go build -o support .
+./support init   agent.sqlite "My order A-17 arrived broken. Can I get a refund?"
+./support run    agent.sqlite --offline
+./support status agent.sqlite
+./support replay agent.sqlite
+```
+
+<!-- tutorial-output -->
+```text
+created agent.sqlite: runs=1
+run: steps=34 dispatched=5 open=0
+support/1 succeeded
+  turn 0 proposal lookup A-17
+  turn 0 result   lookup delivered 2026-12-10, 1 teapot, 24.00 EUR, refundable
+  turn 1 proposal refund A-17
+  turn 1 result   refund refunded A-17
+  turn 2 proposal finish
+reply: Sorry about the teapot. Order A-17 is refunded.
+replay: commits=34 requests=5 succeeded=1; no calls made
+```
+
+`agent.sqlite.refunds` holds one line. `replay` checks every committed step
+offline and calls nothing.
+
+To use Claude, start again with a new store and pass a model ID:
+
+```sh
+export ANTHROPIC_API_KEY=...
+./support init agent2.sqlite "My order A-17 arrived broken. Can I get a refund?"
+./support run  agent2.sqlite --model MODEL_ID
+./support status agent2.sqlite
+```
+
+Press Ctrl-C during `run` and run it again: it continues from the store. If the
+process dies while a call is in flight, that call is reported as unresolved by
+`status` and is not sent again; see [the tool loop limits](tool-loop.md#limits).
+
+## 7. Test it
+
+Create `main_test.go`, starting with `package main`. `alantest.CheckRestarts` runs the agent twice with the
+scripted model: straight through, and with the owner closed and reopened after
+every committed step. It fails unless both end the same way, `Replay` accepts
+both stores and no tool call ran twice.
+
+<!-- tutorial:test -->
+```go
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Bourne-Intelligence-Group/alan/alantest"
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+)
+
+func newAgent(t *testing.T, script ...alantest.Proposal) (alantest.Agent, *[]string) {
+	t.Helper()
+	p, err := provision([]string{"My order A-17 arrived broken. Can I get a refund?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ledgers []string
+	return alantest.Agent{
+		Provision: p,
+		Adapters: func() map[string]effects.Adapter {
+			ledger := filepath.Join(t.TempDir(), "refunds")
+			ledgers = append(ledgers, ledger)
+			return map[string]effects.Adapter{"model": alantest.Model(script...), "shop": shop, "payments": payments(ledger)}
+		},
+	}, &ledgers
+}
+
+// TestRefundSurvivesRestarts stops the agent after every committed step and
+// continues it in a new owner. The refund is made once per store.
+func TestRefundSurvivesRestarts(t *testing.T) {
+	a, ledgers := newAgent(t, offlineScript...)
+	snap := alantest.CheckRestarts(t, a)
+	r, _ := snap.Run(agentRun)
+	if r == nil || r.Projection.Status != "succeeded" {
+		t.Fatalf("run %+v", r)
+	}
+	for _, ledger := range *ledgers {
+		raw, err := os.ReadFile(ledger)
+		if err != nil || strings.Count(string(raw), "refund A-17") != 1 {
+			t.Fatalf("ledger %s: %q %v", ledger, raw, err)
+		}
+	}
+}
+```
+
+```sh
+go test ./...
+```
+
+`CheckRestarts` stops the owner between commits. It does not kill the process
+during a call; [testing an agent](testing.md) says what it covers. The
+[example's other tests](../examples/first-agent/outcomes_test.go) also check that a
+refused refund reaches the model as text and that a refund that failed after it
+may have happened leaves the agent waiting, with the call unknown.
+
+## Next
+
+- [A model that chooses tools](tool-loop.md): the loop's rules and limits, and
+  how an operator releases an unknown call.
+- [Run an application with `host`](host.md) and [watch a run](observability.md).
+- [Agents that live a long time](long-lived-agents.md) and
+  [supervising a worker](supervision.md).

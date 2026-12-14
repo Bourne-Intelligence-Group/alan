@@ -1,0 +1,85 @@
+# Testing an agent
+
+Package [`alantest`](../alantest/alantest.go) tests an ALAN application in
+`go test`, without a network, a model provider or a fixture server.
+
+```go
+func TestAgent(t *testing.T) {
+	p, err := provision() // your runtime.Provision
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := alantest.CheckRestarts(t, alantest.Agent{
+		Provision: p,
+		Adapters: func() map[string]effects.Adapter {
+			return map[string]effects.Adapter{
+				"model": alantest.Model(
+					alantest.Call("search", map[string]schema.Value{"query": schema.Text("opening hours")}),
+					alantest.Finish("Monday at 9:00."),
+				),
+				"corpus": corpus,
+			}
+		},
+	})
+	r, _ := snap.Run(runtime.RunID{Subject: "researcher", Generation: 1})
+	if r.Projection.Status != "succeeded" {
+		t.Fatalf("status %s", r.Projection.Status)
+	}
+}
+```
+
+The [research agent's test](../examples/research-agent/agent_test.go) is a
+complete example.
+
+## A scripted model
+
+`alantest.Model(proposals...)` is a model adapter for an
+[`author.ToolLoop`](tool-loop.md). Register it under the loop's
+`ModelCapability`. It answers turn *n* with the *n*th proposal: `Call(tool,
+args)` proposes a tool and `Finish(answer)` ends the loop. Arguments a
+proposal leaves out are sent empty, as a model leaves unused arguments empty.
+
+The model finds the turn by counting the proposals in the transcript it
+receives, not by counting its own calls. It therefore gives the same answer to
+the same request in a new process or in a second store, which is what a
+restart test needs. A turn beyond the script gets the known disposition
+`script_exhausted`, and the loop fails the run. `Requests()` returns what the
+program sent on each turn, so a test can check the transcript the model saw.
+
+## Running a store
+
+`alantest.Run(t, agent)` creates a store in `t.TempDir()`, admits
+`Agent.Inputs`, runs until no supported work remains, checks the store with
+`runtime.Replay` and returns its `runtime.InspectExecution` snapshot. Any error
+fails the test.
+
+## Checking restarts
+
+`alantest.CheckRestarts(t, agent)` runs the agent twice, each time in a new
+store with a fresh set of adapters from `Agent.Adapters`:
+
+1. straight through, with one owner;
+2. with the owner closed after every committed step and a new owner opened,
+   until the store is quiescent.
+
+It fails the test unless every run ends with the same projection (status,
+data and position) in both stores, both stores hold the same number of
+operations and of effects in each state, `Replay` accepts both, and no adapter
+call was executed more than once in either store. It returns the second
+store's snapshot.
+
+### What it does not check
+
+- **Kills during a call.** The owner stops cleanly between commits. A process
+  killed while an adapter call is in flight is covered by the runtime's own
+  crash tests, and that call stays unknown instead of being sent again (see
+  [`host`](host.md#interrupts-and-crashes) and the
+  [tool loop limits](tool-loop.md#limits)). To test your application under
+  real kills, run its binary as a child process, as the
+  [research agent's process tests](../examples/research-agent/process_test.go) do.
+- **Nondeterministic adapters.** Both stores must get the same answer to the
+  same request. An adapter that answers differently, or a program whose result
+  depends on the order in which concurrent calls finish, makes the two runs
+  differ.
+- **Your adapters' own idempotency.** The check counts `Execute` calls by
+  request ID within one store. It cannot see what a tool did outside ALAN.

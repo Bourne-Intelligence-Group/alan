@@ -2,6 +2,8 @@
 
 ALAN (Agentic Lambda Abstraction Network) is a Go library for agents that can outlive the process running them. It retains the program, its next instruction, typed data, model proposals and tool requests in SQLite. A model can choose the next tool, but only the retained program decides what is requested, and a tool call whose outcome was lost is reported rather than sent again. An application can inspect the state, continue in a new process, or replay the recorded decisions offline. ALAN is for bounded agents on a single host.
 
+**New to ALAN?** [Build your first durable agent](docs/first-agent.md): from `go mod init` to a support agent that looks up an order and refunds it, with a test that restarts it after every step. It runs offline with a scripted model, or with Claude.
+
 ## Run an agent that chooses its own tools
 
 In the [research agent](examples/research-agent/README.md), Claude answers a question from a small document collection. Each turn it proposes `search`, `read`, `note` or `finish`. The program, built with [`author.ToolLoop`](docs/tool-loop.md), checks each proposal against the declared tools and their arguments before requesting anything. Refusals and denied grants go back to the model as values. Kill the process at any point and the next `run` continues from SQLite.
@@ -64,6 +66,10 @@ replay: commits=5 requests=1 succeeded=1; no calls made
 ```
 
 Edit the local `main.go` to change the agent. `program` defines its checked input, effect and output contracts. `routingDesk.Prepare` validates the request, and `routingDesk.Execute` implements the tool. The authored branch checks the runtime's `valid` field before publishing a queue. The `host.App` value names the hooks for each command. [Run an application with host](docs/host.md) · [API and store compatibility](docs/releases/compatibility.md)
+
+## Test an agent
+
+Package `alantest` tests an agent inside `go test` with no network or model provider. `alantest.Model` is a scripted model for a tool loop, and `alantest.CheckRestarts` runs the agent twice: straight through, and with the owner closed and reopened after every committed step. It fails the test unless both end the same way, `Replay` accepts both stores and no adapter call ran twice. Kills during an in-flight call are outside it. [Testing an agent](docs/testing.md)
 
 ## A durable weather agent
 
@@ -154,7 +160,7 @@ Set `runtime.RunOptions.Observer` to see a run while it runs: each committed ste
 
 In the quickstart, the definition declares an effect named `search`, its capability `corpus`, and its input and output schemas. Provisioning derives an adapter grant in `p.Permissions` for subject `reader`, revision 1, capability `corpus` and operation/obligation `search`. Review the grants when creating the store. To withhold this authority, omit that adapter grant before calling `runtime.Create`. Bind the documents this capability needs in `p.AssetScopes`. [Capability-scoped inputs](docs/asset-scopes.md)
 
-At execution time the quickstart's `Adapters` hook returns `map[string]effects.Adapter{"corpus": lookup.New()}`, which `host` passes in `runtime.RunOptions`. For an ordinary adapter, trusted `Prepare` code validates and serializes the request without I/O. The runner checks source authority and the retained grant, reserves an attempt and applies its local dispatch gate before calling `Execute`. That method performs one context-aware operation and returns the supplied request ID and key. `author.Request` saves the original operation ID and `author.Await` selects its result. A missing registry entry leaves the committed request available for the next run without spending an attempt.
+At execution time the quickstart's `Adapters` hook returns `map[string]effects.Adapter{"corpus": lookup.New()}`, which `host` passes in `runtime.RunOptions`. To write a tool of your own, `effects.Func` turns a Go function per effect into an adapter; an error it returns leaves the call unknown unless it is `effects.Known(disposition)` ([writing a tool](docs/tool-loop.md#writing-a-tool)). For an ordinary adapter, trusted `Prepare` code validates and serializes the request without I/O. The runner checks source authority and the retained grant, reserves an attempt and applies its local dispatch gate before calling `Execute`. That method performs one context-aware operation and returns the supplied request ID and key. `author.Request` saves the original operation ID and `author.Await` selects its result. A missing registry entry leaves the committed request available for the next run without spending an attempt.
 
 ## Guarantees and limits
 

@@ -27,6 +27,43 @@ capability and each tool capability. The [Claude Messages adapter](../adapters/a
 sends the task and the transcript as JSON in the user turn and the tool names as
 an enum in the output schema.
 
+## Writing a tool
+
+A tool is an adapter registered under the tool's capability. For most tools,
+`effects.Func` builds one from a Go function per effect:
+
+```go
+corpus := effects.Func("myapp/corpus/v1", map[string]effects.ToolFunc{
+    "search": func(ctx context.Context, r effects.Request) (map[string]schema.Value, error) {
+        line, ok := index.Best(r.Payload["query"].Text)
+        if !ok {
+            return nil, effects.Known("no_match") // a known outcome the model sees
+        }
+        return map[string]schema.Value{"text": schema.Text(line)}, nil
+    },
+})
+options := runtime.RunOptions{Adapters: map[string]effects.Adapter{"model": claude, "corpus": corpus}}
+```
+
+`Prepare` refuses an effect that has no function and a payload that does not
+match the tool's declared input, before any attempt is reserved. `Execute` calls
+the function once per committed request, and its error decides what is
+retained:
+
+| The function returns | The store retains |
+| --- | --- |
+| fields and a nil error | a validated result, after the runtime checks the fields against the declared output (`schema_invalid` otherwise) |
+| `effects.Known("d")`, possibly wrapped | the known disposition `d`, with `valid=false`. Use it only when the function knows what happened. |
+| any other error, including a context error | an unknown outcome: the function may have acted, so the call is never sent again and the loop waits for a release |
+| (not called, because the context had already ended) | the known disposition `not_called` |
+
+A panic in the function is contained by the runtime and leaves the call
+unknown. Write the function so that an error after a side effect is a plain
+error, not `Known`: the [research agent's notebook](../examples/research-agent/main.go)
+returns the file error as unknown because the note may already be written. An
+adapter that needs its own wire bytes, endpoint or token usage, such as a model
+adapter, implements `effects.Adapter` directly.
+
 ## What each turn does
 
 1. Request a proposal from effect `propose`. Its record has `tool` (an enum of
