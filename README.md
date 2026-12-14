@@ -65,6 +65,10 @@ replay: commits=5 requests=1 succeeded=1; no calls made
 
 Edit the local `main.go` to change the agent. `program` defines its checked input, effect and output contracts. `routingDesk.Prepare` validates the request, and `routingDesk.Execute` implements the tool. The authored branch checks the runtime's `valid` field before publishing a queue. The `host.App` value names the hooks for each command. [Run an application with host](docs/host.md) · [API and store compatibility](docs/releases/compatibility.md)
 
+## Test an agent
+
+Package `alantest` tests an agent inside `go test` with no network or model provider. `alantest.Model` is a scripted model for a tool loop, and `alantest.CheckRestarts` runs the agent twice: straight through, and with the owner closed and reopened after every committed step. It fails the test unless both end the same way, `Replay` accepts both stores and no adapter call ran twice. Kills during an in-flight call are outside it. [Testing an agent](docs/testing.md)
+
 ## A durable weather agent
 
 The [weather agent](examples/weather-agent/README.md) asks Open-Meteo for modeled

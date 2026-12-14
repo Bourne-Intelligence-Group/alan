@@ -1,0 +1,258 @@
+// Package alantest helps an application test its ALAN agents without a
+// network, a model provider or a fixture server.
+//
+// [Model] is a scripted model for an [author.ToolLoop]: it answers each turn
+// with the next proposal from a list. [Run] creates a store in a temporary
+// directory, runs it until no work remains and returns its snapshot.
+// [CheckRestarts] runs the same agent twice, once straight through and once
+// closing and reopening the owner after every committed step, and fails the
+// test unless both end the same way, Replay accepts both stores, and no
+// adapter call was executed twice.
+//
+// What CheckRestarts covers: a clean stop of the owner between any two
+// commits, followed by a new owner. It does not kill a process while an
+// adapter call is in flight; the runtime's own crash tests cover that, and a
+// call cut off that way stays unknown rather than being sent again (see the
+// package runtime documentation). The check assumes deterministic adapters: a
+// request answered differently on the second run makes the two runs differ.
+package alantest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"sync"
+	"testing"
+
+	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
+)
+
+// Agent is what a test runs: a provision, the inputs to admit before the
+// first run, and the adapters.
+type Agent struct {
+	// Provision is passed to runtime.Create.
+	Provision runtime.Provision
+	// Inputs are admitted, in order, after Create and before the first run.
+	Inputs []runtime.Input
+	// Adapters returns a fresh set of adapters for one store. CheckRestarts
+	// calls it once for each of its two stores and keeps the same set across
+	// every reopen of that store.
+	Adapters func() map[string]effects.Adapter
+	// Options are the run options. Adapters in them are ignored. Zero
+	// MaxSteps and MaxDispatch mean 10000.
+	Options runtime.RunOptions
+	// Limits are the store limits. Nil means runtime.DefaultLimits().
+	Limits *runtime.Limits
+}
+
+// maxRestarts bounds CheckRestarts, so that a program that never quiesces
+// fails instead of hanging.
+const maxRestarts = 100000
+
+// Run creates a store from a in a temporary directory, admits its inputs,
+// runs it until no supported work remains and returns the snapshot. It fails
+// the test on any error and when Replay does not accept the store.
+func Run(t testing.TB, a Agent) *runtime.ExecutionSnapshot {
+	t.Helper()
+	snap, _, err := run(t, a, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap
+}
+
+// CheckRestarts runs a twice, each in its own store: once straight through,
+// and once closing the owner after every committed step and opening a new
+// one. It fails the test unless
+//
+//   - every run ends with the same projection (status, data and position) in
+//     both stores,
+//   - both stores hold the same number of operations, and of effects in each
+//     state,
+//   - Replay accepts both stores, and
+//   - no adapter call was executed more than once in either store.
+//
+// It returns the snapshot of the store that was restarted.
+func CheckRestarts(t testing.TB, a Agent) *runtime.ExecutionSnapshot {
+	t.Helper()
+	straight, steps, err := run(t, a, false)
+	if err != nil {
+		t.Fatalf("uninterrupted run: %v", err)
+	}
+	stepped, opens, err := run(t, a, true)
+	if err != nil {
+		t.Fatalf("run with a restart after every step: %v", err)
+	}
+	if opens < steps {
+		t.Fatalf("restarted run opened the store %d times for %d steps", opens, steps)
+	}
+	for _, problem := range compare(straight, stepped) {
+		t.Error(problem)
+	}
+	return stepped
+}
+
+// run returns the snapshot and, for a straight run, the steps committed, or,
+// for a stepped run, the number of owners that opened the store.
+func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, error) {
+	t.Helper()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "agent.sqlite")
+	limits := runtime.DefaultLimits()
+	if a.Limits != nil {
+		limits = *a.Limits
+	}
+	store, err := runtime.Create(ctx, path, a.Provision, limits)
+	if err != nil {
+		return nil, 0, fmt.Errorf("create: %w", err)
+	}
+	for _, in := range a.Inputs {
+		result, err := store.AdmitInput(ctx, in)
+		if err != nil {
+			store.Close()
+			return nil, 0, fmt.Errorf("admit %s: %w", in.TransportID, err)
+		}
+		if !result.Accepted {
+			store.Close()
+			return nil, 0, fmt.Errorf("admit %s: refused (%+v)", in.TransportID, result)
+		}
+	}
+	options := a.Options
+	if options.MaxSteps == 0 {
+		options.MaxSteps = 10000
+	}
+	if options.MaxDispatch == 0 {
+		options.MaxDispatch = 10000
+	}
+	var adapters map[string]effects.Adapter
+	if a.Adapters != nil {
+		adapters = a.Adapters()
+	}
+	counter := &executions{seen: map[string]int{}}
+	options.Adapters = make(map[string]effects.Adapter, len(adapters))
+	for name, adapter := range adapters {
+		options.Adapters[name] = counted{adapter, counter}
+	}
+	opens := 1
+	if !step {
+		var report runtime.RunReport
+		report, err = store.Run(ctx, options)
+		opens = report.Steps
+		if cerr := store.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return nil, 0, fmt.Errorf("run: %w", err)
+		}
+	} else {
+		options.MaxSteps, options.MaxDispatch = 1, 1
+		for {
+			progress, err := store.RunProgress(ctx, options)
+			if cerr := store.Close(); err == nil && cerr != nil {
+				return nil, opens, fmt.Errorf("close: %w", cerr)
+			}
+			if err != nil && !errors.Is(err, runtime.ErrLimit) {
+				return nil, opens, fmt.Errorf("run after %d restarts: %w", opens-1, err)
+			}
+			if err == nil && progress.Quiescent {
+				break
+			}
+			if opens >= maxRestarts {
+				return nil, opens, fmt.Errorf("no quiescence after %d restarts", opens)
+			}
+			if store, err = runtime.Open(ctx, path, limits); err != nil {
+				return nil, opens, fmt.Errorf("open after %d restarts: %w", opens, err)
+			}
+			opens++
+		}
+	}
+	if twice := counter.repeated(); len(twice) > 0 {
+		return nil, opens, fmt.Errorf("adapter calls executed more than once: %v", twice)
+	}
+	if _, err = runtime.Replay(ctx, path, limits); err != nil {
+		return nil, opens, fmt.Errorf("replay: %w", err)
+	}
+	snap, err := runtime.InspectExecution(ctx, path, limits)
+	if err != nil {
+		return nil, opens, fmt.Errorf("inspect: %w", err)
+	}
+	return snap, opens, nil
+}
+
+func compare(straight, stepped *runtime.ExecutionSnapshot) []string {
+	var out []string
+	runs := map[runtime.RunID]runtime.Projection{}
+	for _, r := range straight.Runs {
+		runs[r.ID] = r.Projection
+	}
+	for _, r := range stepped.Runs {
+		want, ok := runs[r.ID]
+		if !ok {
+			out = append(out, fmt.Sprintf("run %s/%d exists only after restarts", r.ID.Subject, r.ID.Generation))
+			continue
+		}
+		delete(runs, r.ID)
+		if !reflect.DeepEqual(want, r.Projection) {
+			out = append(out, fmt.Sprintf("run %s/%d differs after restarts:\n straight: %+v\n restarted: %+v", r.ID.Subject, r.ID.Generation, want, r.Projection))
+		}
+	}
+	for id := range runs {
+		out = append(out, fmt.Sprintf("run %s/%d missing after restarts", id.Subject, id.Generation))
+	}
+	if len(straight.Operations) != len(stepped.Operations) {
+		out = append(out, fmt.Sprintf("operations: %d straight, %d after restarts", len(straight.Operations), len(stepped.Operations)))
+	}
+	if a, b := effectStates(straight), effectStates(stepped); !reflect.DeepEqual(a, b) {
+		out = append(out, fmt.Sprintf("effect states: straight %v, after restarts %v", a, b))
+	}
+	sort.Strings(out)
+	return out
+}
+
+func effectStates(s *runtime.ExecutionSnapshot) map[string]int {
+	m := map[string]int{}
+	for _, e := range s.Effects {
+		m[fmt.Sprint(e.State)]++
+	}
+	return m
+}
+
+// executions counts Execute calls by request ID across reopens of one store.
+type executions struct {
+	mu   sync.Mutex
+	seen map[string]int
+}
+
+func (e *executions) add(id string) {
+	e.mu.Lock()
+	e.seen[id]++
+	e.mu.Unlock()
+}
+
+func (e *executions) repeated() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []string
+	for id, n := range e.seen {
+		if n > 1 {
+			out = append(out, fmt.Sprintf("%s x%d", id, n))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// counted wraps an adapter and records each Execute.
+type counted struct {
+	effects.Adapter
+	n *executions
+}
+
+func (c counted) Execute(ctx context.Context, p effects.Prepared) effects.Candidate {
+	c.n.add(p.Request.ID)
+	return c.Adapter.Execute(ctx, p)
+}
