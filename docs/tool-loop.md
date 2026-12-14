@@ -11,7 +11,7 @@ d, err := author.ToolLoop(author.ToolLoopOptions{
     Turns:           4,
     Instructions:    "Choose the next tool. Finish with the answer.",
     ModelCapability: "model",
-    TaskBytes: 256, AnswerBytes: 256, TextBytes: 256, TranscriptBytes: 8192,
+    TaskBytes: 256, AnswerBytes: 256, TextBytes: 256, // TranscriptBytes 0: sized for the worst case
     Tools: map[string]author.Tool{
         "search": {Capability: "corpus", Input: schema.Record{"query": {Kind: "string", MaxBytes: 128}},
             Output: schema.Record{"text": {Kind: "string", MaxBytes: 256}}},
@@ -24,8 +24,10 @@ The [research agent example](../examples/research-agent/README.md) is a complete
 
 Provision the artifact with an input `task` and register adapters for the model
 capability and each tool capability. The [Claude Messages adapter](../adapters/anthropic/anthropic.go)
-sends the task and the transcript as JSON in the user turn and the tool names as
-an enum in the output schema.
+and, since v0.3.0, the [OpenAI Responses adapter](../adapters/openai/openai.go)
+send the task and the transcript as JSON in the user turn and the tool names as
+an enum in the output schema. For tests, [`alantest.Model`](testing.md) is a
+scripted model.
 
 ## Writing a tool
 
@@ -71,8 +73,9 @@ adapter, implements `effects.Adapter` directly.
    argument. Two tools that share an argument name must declare it identically.
 2. If the proposal is invalid (malformed, refused, over a bound or outside the
    enum), fail the run. No tool intent exists yet.
-3. Append the proposal to the transcript. On `finish`, set `answer` to its
-   `text` and succeed.
+3. Append the proposal to the transcript, and each element of each list
+   argument to that list's history (see below). On `finish`, set `answer` to
+   its `text` and succeed.
 4. Compare `tool` with each declared name and request only the matching tool,
    with exactly its declared arguments.
 5. Append the result. A tool's `text` is appended when valid. Otherwise its
@@ -81,6 +84,46 @@ adapter, implements `effects.Adapter` directly.
 
 After `Turns` turns without `finish`, the run fails. Each turn makes one model
 request and at most one tool request.
+
+## List arguments
+
+A tool argument may be a bounded list of flat records, such as the lines of an
+order (port of alan-research Phase 4L, [port note](research-ports/structured-tool-arguments.md)):
+
+```go
+lines := schema.Field{Kind: "list", MaxItems: 10, MaxBytes: 2048,
+    Element: schema.Record{"sku": {Kind: "string", MaxBytes: 16}, "qty": {Kind: "int"}}}
+tools := map[string]author.Tool{
+    "order": {Capability: "shop", Input: schema.Record{"lines": lines},
+        Output: schema.Record{"text": {Kind: "string", MaxBytes: 256}}},
+}
+```
+
+- The proposal record gets a `lines` field. The Claude and OpenAI adapters
+  declare it to the model as an array of closed objects. The runtime checks the
+  reply against `MaxItems`, `MaxBytes` and every element bound, whatever the
+  provider enforces, and a reply outside them is `schema_invalid`: the run
+  fails before any tool intent exists.
+- The tool receives the list exactly as proposed, in order. A function tool
+  reads it with `r.Payload["lines"].Records()`.
+- A transcript row is flat, so it does not hold the list. The loop keeps a
+  history per list argument, `history_lines`, whose element is the list's
+  element plus `turn`. After each proposal it appends every proposed element.
+  The model receives every history beside the transcript, so it sees what it
+  ordered on earlier turns. The histories are outputs of the definition.
+- A history holds `Turns × MaxItems` rows and its byte bound is the worst case,
+  as for the transcript (`author.ToolLoopHistory` returns them). A loop whose
+  history would pass the list limits (10,000 rows or 1 MiB) is refused; lower
+  `Turns`, `MaxItems` or the element's bounds.
+- Every proposal carries every list argument, so on a turn that calls another
+  tool the model sends an empty list (the scripted `alantest.Model` does this
+  for arguments a proposal leaves out). Anything the model puts there is
+  still copied into the history. Say in the instructions to leave unused
+  arguments empty.
+- Each history element costs a loop iteration and an append, so a turn with a
+  full list commits more steps. Raise `RunOptions.MaxSteps` if you set it.
+- Element fields may not be named `turn`. Lists cannot nest, and tool outputs
+  stay scalar: a tool returns structured data by rendering it into `text`.
 
 ## Limits
 
@@ -103,8 +146,19 @@ request and at most one tool request.
   endpoint cannot tolerate a second similar call needs its own idempotency key.
 - The model is untrusted and the adapters are trusted deployment code. A tool
   adapter that ignores its declared input is outside these guarantees.
-- Tool arguments and results are scalar. The transcript is bounded by `2 × Turns`
-  rows and `TranscriptBytes`.
+- Tool results are scalar, and arguments are scalars or lists of flat records.
+  The transcript is bounded by `2 × Turns` rows and `TranscriptBytes`.
+- **The transcript bound covers the worst case.** The model writes the
+  transcript's rows, so a bound sized for typical replies lets a model reply
+  that is long or full of characters JSON escapes (`<` counts six bytes) fail
+  an append. That stops the run's progress for good: it stays open and every
+  later `Run` fails at the same step. `ToolLoop` therefore refuses a
+  `TranscriptBytes` below `ToolLoopTranscriptBytes(o)`, the size of `2 × Turns`
+  worst-case rows, and uses that size when the field is 0. The error names the
+  required value. `schema.WorstListBytes` gives the same bound for any list you
+  declare yourself. The worst case is large (about six times the string bounds
+  per row), so lower `Turns` or `TextBytes` rather than the transcript bound
+  when it is too big.
 - Tests stop the owner between commits at every step boundary of a three-turn
   run and resume it in a new owner. Process kills during dispatch are covered by
   the runtime's general crash tests, not by tool-loop-specific ones.

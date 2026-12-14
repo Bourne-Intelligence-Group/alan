@@ -81,6 +81,10 @@ export ANTHROPIC_API_KEY=...
 "$work/research-agent" run  "$work/live.sqlite" --live --model claude-sonnet-5-5
 ```
 
+To use OpenAI instead, set `OPENAI_API_KEY` and add `--provider openai` with an
+OpenAI model ID. The loopback fixture speaks only the Claude protocol, so
+`--provider openai` needs `--live`.
+
 The model sees the instructions in `main.go`, the task and the transcript. Its
 reply must name one declared tool or `finish`. Anything else is
 `schema_invalid`, and the run fails before any tool is called. The agent has at

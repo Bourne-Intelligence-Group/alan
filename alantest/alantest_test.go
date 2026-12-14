@@ -22,7 +22,7 @@ func provision(t testing.TB, turns int) runtime.Provision {
 	t.Helper()
 	d, err := author.ToolLoop(author.ToolLoopOptions{
 		Name: "lookup-agent", Turns: turns, Instructions: "Look the word up, then finish.",
-		ModelCapability: "model", TaskBytes: 64, AnswerBytes: 128, TextBytes: 128, TranscriptBytes: 4096,
+		ModelCapability: "model", TaskBytes: 64, AnswerBytes: 128, TextBytes: 128,
 		Tools: map[string]author.Tool{
 			"define": {Capability: "dictionary", Input: schema.Record{"word": text(32)}, Output: schema.Record{"text": text(128)}},
 		},

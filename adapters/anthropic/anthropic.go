@@ -88,15 +88,14 @@ func New(c Config) (*Adapter, error) {
 // hold an "instructions" string, sent as the system prompt, and at least one
 // other field. A lone "input" string is sent as the user turn; any other fields
 // are sent as one JSON object. A list field, such as a retained transcript, is
-// sent as a JSON array of objects in that object. The output record must be
-// scalar. It becomes a closed JSON schema in output_config.format, and an enum
-// field, such as the name of the next tool, restricts the model to its values.
+// sent as a JSON array of objects in that object. The output record becomes a
+// closed JSON schema in output_config.format, and an enum field, such as the
+// name of the next tool, restricts the model to its values. A list output
+// field, such as a tool loop's list argument, is an array of closed objects;
+// its item and byte bounds are checked on the reply, not sent.
 // The adapter only returns the model's proposal; it never runs a tool.
 func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 	p := effects.Prepared{Request: effects.Copy(r), Protocol: Protocol, Endpoint: a.config.Endpoint, Model: a.config.Model, MaxOutputTokens: a.config.MaxOutputTokens, MaxResponseBytes: a.config.MaxResponseBytes}
-	if r.Output.Record.HasCollections() {
-		return p, errors.New("messages adapter output must be a scalar record")
-	}
 	if e := r.Input.Check(); e != nil {
 		return p, e
 	}
@@ -138,11 +137,7 @@ func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 	props := map[string]any{}
 	required := []string{}
 	for k, f := range r.Output.Record {
-		prop := map[string]any{"type": map[string]string{"string": "string", "int": "integer", "bool": "boolean"}[f.Kind]}
-		if len(f.Enum) > 0 {
-			prop["enum"] = f.Enum
-		}
-		props[k] = prop
+		props[k] = outputProperty(f)
 		required = append(required, k)
 	}
 	sort.Strings(required)
@@ -185,9 +180,7 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) (c effects.Ca
 		c.Response = bounded(c.Response, p.MaxResponseBytes) // already passed the same sanitizer before decoding
 		for key, value := range c.Payload {
 			_ = cleanText(key)
-			if value.Kind == "string" {
-				_ = cleanText(value.Text)
-			}
+			eachText(value, func(text string) { _ = cleanText(text) })
 		}
 		if c.Usage != nil && c.Usage.Details != nil {
 			details := cleanText(string(c.Usage.Details))
@@ -352,22 +345,96 @@ func parsePayload(text string, record schema.Record) (map[string]schema.Value, e
 		if !ok || string(b) == "null" {
 			return nil, errors.New("missing output field")
 		}
-		v := schema.Value{Kind: f.Kind}
-		var e error
-		switch f.Kind {
-		case "string":
-			e = json.Unmarshal(b, &v.Text)
-		case "int":
-			e = json.Unmarshal(b, &v.Number)
-		case "bool":
-			e = json.Unmarshal(b, &v.Flag)
-		}
+		v, e := decodeField(b, f)
 		if e != nil {
 			return nil, e
 		}
 		values[k] = v
 	}
 	return values, record.Validate(values)
+}
+
+// outputProperty is the JSON schema of one output field. A scalar field keeps
+// the form it had before list output was accepted, so a scalar request's wire
+// bytes are unchanged. A list field is an array of closed objects; its item
+// and byte bounds are not sent, because the runtime checks them on the reply
+// whatever the provider enforces, and a reply outside them is schema_invalid.
+func outputProperty(f schema.Field) map[string]any {
+	if f.Kind == "list" {
+		props := map[string]any{}
+		required := []string{}
+		for k, element := range f.Element {
+			props[k] = outputProperty(element)
+			required = append(required, k)
+		}
+		sort.Strings(required)
+		return map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}}
+	}
+	prop := map[string]any{"type": map[string]string{"string": "string", "int": "integer", "bool": "boolean"}[f.Kind]}
+	if len(f.Enum) > 0 {
+		prop["enum"] = f.Enum
+	}
+	return prop
+}
+
+// decodeField decodes one reply field. A list must be an array of objects
+// with exactly the element's keys; record.Validate checks the bounds after.
+func decodeField(b json.RawMessage, f schema.Field) (schema.Value, error) {
+	v := schema.Value{Kind: f.Kind}
+	var e error
+	switch f.Kind {
+	case "string":
+		e = json.Unmarshal(b, &v.Text)
+	case "int":
+		e = json.Unmarshal(b, &v.Number)
+	case "bool":
+		e = json.Unmarshal(b, &v.Flag)
+	case "list":
+		var rows []map[string]json.RawMessage
+		if e = json.Unmarshal(b, &rows); e != nil || rows == nil {
+			return v, errors.New("list output must be an array")
+		}
+		if len(rows) > f.MaxItems {
+			return v, errors.New("list item bound")
+		}
+		records := make([]map[string]schema.Value, 0, len(rows))
+		for _, row := range rows {
+			if row == nil || len(row) != len(f.Element) {
+				return v, errors.New("list element fields differ")
+			}
+			record := map[string]schema.Value{}
+			for k, element := range f.Element {
+				raw, ok := row[k]
+				if !ok || string(raw) == "null" || element.Kind == "list" {
+					return v, errors.New("list element field missing")
+				}
+				if record[k], e = decodeField(raw, element); e != nil {
+					return v, e
+				}
+			}
+			records = append(records, record)
+		}
+		return schema.List(records...), nil
+	default:
+		e = errors.New("unsupported output kind")
+	}
+	return v, e
+}
+
+// eachText calls fn with every string in v, including those in list rows.
+func eachText(v schema.Value, fn func(string)) {
+	switch v.Kind {
+	case "string":
+		fn(v.Text)
+	case "list":
+		rows, _ := v.Records()
+		for _, row := range rows {
+			for key, field := range row {
+				fn(key)
+				eachText(field, fn)
+			}
+		}
+	}
 }
 
 // jsonValue maps a validated payload value to its JSON form. Lists become arrays

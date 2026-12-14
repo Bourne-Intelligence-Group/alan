@@ -37,6 +37,7 @@ import (
 	"strings"
 
 	"github.com/Bourne-Intelligence-Group/alan/adapters/anthropic"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/openai"
 	"github.com/Bourne-Intelligence-Group/alan/alantest"
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
@@ -117,7 +118,9 @@ func payments(ledger string) effects.Adapter {
 requested: it checks the proposal against the declared tools and their
 arguments, and requests only a matching tool. A refused or failed tool comes
 back to the model as text. After `Turns` turns without `finish`, the run
-fails.
+fails. The byte bounds cap what the model and tools can write. The transcript
+bound is left out, so `ToolLoop` sizes it for the worst case: a transcript that
+could overflow would let one long model reply stall the run.
 
 `provision` is the hook for the `init` command. It compiles the program and
 starts one agent with the customer's message as its task.
@@ -144,7 +147,6 @@ func program() (author.Artifact, error) {
 		TaskBytes:       512,
 		AnswerBytes:     512,
 		TextBytes:       256,
-		TranscriptBytes: 16384,
 		Tools: map[string]author.Tool{
 			"lookup": {Capability: "shop", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
 			"refund": {Capability: "payments", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
@@ -176,11 +178,13 @@ func provision(args []string) (runtime.Provision, error) {
 
 The `run` command asks for the adapters of this process. `--offline` uses
 `alantest.Model`, a scripted model that answers each turn from a fixed list, so
-you can try the agent without an API key. Otherwise the Claude adapter is used.
+you can try the agent without an API key. Otherwise `--provider` selects Claude
+(the default) or OpenAI. Both adapters send the task and the transcript as JSON
+and restrict the reply to the declared tools.
 
 <!-- tutorial:adapters -->
 ```go
-// offlineScript is what --offline answers in place of Claude.
+// offlineScript is what --offline answers in place of a provider's model.
 var offlineScript = []alantest.Proposal{
 	alantest.Call("lookup", map[string]schema.Value{"order": schema.Text("A-17")}),
 	alantest.Call("refund", map[string]schema.Value{"order": schema.Text("A-17")}),
@@ -190,26 +194,27 @@ var offlineScript = []alantest.Proposal{
 // adapters is run's hook: the trusted adapters for this process.
 func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
-	offline := fs.Bool("offline", false, "answer with a scripted model instead of Claude")
-	model := fs.String("model", "", "Claude model ID (needs ANTHROPIC_API_KEY)")
+	offline := fs.Bool("offline", false, "answer with a scripted model")
+	provider := fs.String("provider", "anthropic", "anthropic (ANTHROPIC_API_KEY) or openai (OPENAI_API_KEY)")
+	model := fs.String("model", "", "the provider's model ID")
 	if err := fs.Parse(args); err != nil {
 		return nil, host.ErrUsage
 	}
 	tools := map[string]effects.Adapter{"shop": shop, "payments": payments(store + ".refunds")}
-	if *offline {
+	var err error
+	switch {
+	case *offline:
 		tools["model"] = alantest.Model(offlineScript...)
-		return tools, nil
+	case *model == "":
+		return nil, errors.New("run needs --offline, or --model and the provider's API key")
+	case *provider == "anthropic":
+		tools["model"], err = anthropic.New(anthropic.Config{APIKey: os.Getenv("ANTHROPIC_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
+	case *provider == "openai":
+		tools["model"], err = openai.New(openai.Config{APIKey: os.Getenv("OPENAI_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
+	default:
+		return nil, host.ErrUsage
 	}
-	key := os.Getenv("ANTHROPIC_API_KEY")
-	if key == "" || *model == "" {
-		return nil, errors.New("run needs --offline, or --model and ANTHROPIC_API_KEY")
-	}
-	claude, err := anthropic.New(anthropic.Config{APIKey: key, Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
-	if err != nil {
-		return nil, err
-	}
-	tools["model"] = claude
-	return tools, nil
+	return tools, err
 }
 ```
 
@@ -282,7 +287,7 @@ replay: commits=34 requests=5 succeeded=1; no calls made
 `agent.sqlite.refunds` holds one line. `replay` checks every committed step
 offline and calls nothing.
 
-To use Claude, start again with a new store and pass a model ID:
+To use a real model, start again with a new store and pass a model ID:
 
 ```sh
 export ANTHROPIC_API_KEY=...
@@ -290,6 +295,8 @@ export ANTHROPIC_API_KEY=...
 ./support run  agent2.sqlite --model MODEL_ID
 ./support status agent2.sqlite
 ```
+
+For OpenAI, set `OPENAI_API_KEY` and run with `--provider openai --model MODEL_ID`.
 
 Press Ctrl-C during `run` and run it again: it continues from the store. If the
 process dies while a call is in flight, that call is reported as unresolved by

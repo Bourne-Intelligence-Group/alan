@@ -27,7 +27,7 @@ func ExampleToolLoop() {
 		Turns:           3,
 		Instructions:    "Look the word up, then answer.",
 		ModelCapability: "model",
-		TaskBytes:       64, AnswerBytes: 128, TextBytes: 128, TranscriptBytes: 4096,
+		TaskBytes:       64, AnswerBytes: 128, TextBytes: 128,
 		Tools: map[string]author.Tool{
 			"define": {Capability: "dictionary", Input: schema.Record{"word": text(32)}, Output: schema.Record{"text": text(128)}},
 		},
