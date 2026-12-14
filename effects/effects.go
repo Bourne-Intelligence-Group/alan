@@ -1,5 +1,22 @@
 // Package effects defines one-request deployment capabilities. Implementations are
 // trusted infrastructure, not programs or model-selected callbacks.
+//
+// A program requests an effect by name and capability. At run time the
+// application registers one [Adapter] per capability in runtime.RunOptions.
+// The runtime calls Prepare, which validates and serializes the request
+// without I/O, then reserves an attempt durably, and only then calls Execute
+// once. Execute returns a [Candidate] whose Disposition is what the store
+// retains:
+//
+//   - "validated": success; the payload is checked against the declared output.
+//   - another explicit disposition: a known outcome, retained with valid=false.
+//   - "unknown" or empty: the outcome is not known. The call may have acted,
+//     so it is never sent again automatically.
+//
+// For most tools, [Func] builds an adapter from a Go function per effect and
+// maps its error to one of these outcomes. Implement [Adapter] directly when
+// the adapter has its own wire format, endpoint or token usage, as the model
+// adapters in package adapters do.
 package effects
 
 import (
