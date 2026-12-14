@@ -27,7 +27,10 @@ type Tool struct {
 // Instructions (sent as its system prompt), the task and the retained
 // transcript. TaskBytes, AnswerBytes and TextBytes bound the task input, the
 // final answer and each transcript row's text. TranscriptBytes bounds the
-// whole transcript. Every bound must be positive.
+// whole transcript. Leave it 0 to use ToolLoopTranscriptBytes, the smallest
+// bound that the transcript's worst case always fits. A smaller bound is
+// refused: the model writes the rows, so a transcript that can overflow lets
+// a model stop the run's progress for good. Every other bound must be positive.
 type ToolLoopOptions struct {
 	Name            string
 	Turns           int
@@ -55,10 +58,41 @@ func ToolLoopTranscript(o ToolLoopOptions) (schema.Field, error) {
 	if err != nil {
 		return schema.Field{}, err
 	}
-	return toolLoopTranscript(o, args), nil
+	return toolLoopTranscript(o, args)
 }
 
-func toolLoopTranscript(o ToolLoopOptions, args schema.Record) schema.Field {
+// ToolLoopTranscriptBytes returns the smallest TranscriptBytes that the
+// loop's worst-case transcript always fits: 2*Turns rows, each with every
+// string at its bound in characters that JSON escapes (see
+// schema.WorstListBytes). The options' own TranscriptBytes is ignored.
+func ToolLoopTranscriptBytes(o ToolLoopOptions) (int, error) {
+	o.TranscriptBytes = 0
+	args, err := toolLoopArguments(o)
+	if err != nil {
+		return 0, err
+	}
+	return schema.WorstListBytes(toolLoopElement(o, args), 2*o.Turns)
+}
+
+func toolLoopTranscript(o ToolLoopOptions, args schema.Record) (schema.Field, error) {
+	element := toolLoopElement(o, args)
+	need, err := schema.WorstListBytes(element, 2*o.Turns)
+	if err != nil {
+		return schema.Field{}, fmt.Errorf("tool loop: %w", err)
+	}
+	if need > schema.MaxCollectionBytes {
+		return schema.Field{}, fmt.Errorf("tool loop: worst-case transcript needs %d bytes, above the %d-byte list limit; lower Turns or the byte bounds", need, schema.MaxCollectionBytes)
+	}
+	size := o.TranscriptBytes
+	if size == 0 {
+		size = need
+	} else if size < need {
+		return schema.Field{}, fmt.Errorf("tool loop: TranscriptBytes %d is below the worst-case transcript of %d bytes; use %d or leave it 0", size, need, need)
+	}
+	return schema.Field{Kind: "list", MaxItems: 2 * o.Turns, MaxBytes: size, Element: element}, nil
+}
+
+func toolLoopElement(o ToolLoopOptions, args schema.Record) schema.Record {
 	element := schema.Record{
 		"turn": {Kind: "int"},
 		"kind": {Kind: "string", MaxBytes: 16, Enum: []string{"proposal", "result"}},
@@ -68,7 +102,7 @@ func toolLoopTranscript(o ToolLoopOptions, args schema.Record) schema.Field {
 	for name, f := range args {
 		element[name] = f
 	}
-	return schema.Field{Kind: "list", MaxItems: 2 * o.Turns, MaxBytes: o.TranscriptBytes, Element: element}
+	return element
 }
 
 func toolLoopNameBytes(o ToolLoopOptions) int {
@@ -86,7 +120,7 @@ func toolLoopArguments(o ToolLoopOptions) (schema.Record, error) {
 	fail := func(format string, a ...any) (schema.Record, error) {
 		return nil, fmt.Errorf("tool loop: "+format, a...)
 	}
-	if o.Turns < 1 || o.TaskBytes < 1 || o.AnswerBytes < 1 || o.TextBytes < 1 || o.TranscriptBytes < 1 {
+	if o.Turns < 1 || o.TaskBytes < 1 || o.AnswerBytes < 1 || o.TextBytes < 1 || o.TranscriptBytes < 0 {
 		return fail("positive turns and byte bounds required")
 	}
 	if o.Instructions == "" || o.ModelCapability == "" || len(o.Tools) == 0 {
@@ -148,7 +182,10 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 	if err != nil {
 		return Definition{}, err
 	}
-	transcript := toolLoopTranscript(o, args)
+	transcript, err := toolLoopTranscript(o, args)
+	if err != nil {
+		return Definition{}, err
+	}
 	names := []string{ToolLoopFinish}
 	for name := range o.Tools {
 		names = append(names, name)

@@ -11,7 +11,7 @@ d, err := author.ToolLoop(author.ToolLoopOptions{
     Turns:           4,
     Instructions:    "Choose the next tool. Finish with the answer.",
     ModelCapability: "model",
-    TaskBytes: 256, AnswerBytes: 256, TextBytes: 256, TranscriptBytes: 8192,
+    TaskBytes: 256, AnswerBytes: 256, TextBytes: 256, // TranscriptBytes 0: sized for the worst case
     Tools: map[string]author.Tool{
         "search": {Capability: "corpus", Input: schema.Record{"query": {Kind: "string", MaxBytes: 128}},
             Output: schema.Record{"text": {Kind: "string", MaxBytes: 256}}},
@@ -107,6 +107,17 @@ request and at most one tool request.
   adapter that ignores its declared input is outside these guarantees.
 - Tool arguments and results are scalar. The transcript is bounded by `2 × Turns`
   rows and `TranscriptBytes`.
+- **The transcript bound covers the worst case.** The model writes the
+  transcript's rows, so a bound sized for typical replies lets a model reply
+  that is long or full of characters JSON escapes (`<` counts six bytes) fail
+  an append. That stops the run's progress for good: it stays open and every
+  later `Run` fails at the same step. `ToolLoop` therefore refuses a
+  `TranscriptBytes` below `ToolLoopTranscriptBytes(o)`, the size of `2 × Turns`
+  worst-case rows, and uses that size when the field is 0. The error names the
+  required value. `schema.WorstListBytes` gives the same bound for any list you
+  declare yourself. The worst case is large (about six times the string bounds
+  per row), so lower `Turns` or `TextBytes` rather than the transcript bound
+  when it is too big.
 - Tests stop the owner between commits at every step boundary of a three-turn
   run and resume it in a new owner. Process kills during dispatch are covered by
   the runtime's general crash tests, not by tool-loop-specific ones.

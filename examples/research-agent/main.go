@@ -55,7 +55,6 @@ func options() author.ToolLoopOptions {
 		TaskBytes:       512,
 		AnswerBytes:     512,
 		TextBytes:       1024,
-		TranscriptBytes: 32768,
 		Tools: map[string]author.Tool{
 			"search": {Capability: "corpus", Input: schema.Record{"query": text(128)}, Output: schema.Record{"text": text(1024)}},
 			"read":   {Capability: "corpus", Input: schema.Record{"document": text(64)}, Output: schema.Record{"text": text(1024)}},

@@ -97,7 +97,6 @@ func program() (author.Artifact, error) {
 		TaskBytes:       512,
 		AnswerBytes:     512,
 		TextBytes:       256,
-		TranscriptBytes: 16384,
 		Tools: map[string]author.Tool{
 			"lookup": {Capability: "shop", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
 			"refund": {Capability: "payments", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},

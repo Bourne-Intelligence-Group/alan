@@ -118,7 +118,9 @@ func payments(ledger string) effects.Adapter {
 requested: it checks the proposal against the declared tools and their
 arguments, and requests only a matching tool. A refused or failed tool comes
 back to the model as text. After `Turns` turns without `finish`, the run
-fails.
+fails. The byte bounds cap what the model and tools can write. The transcript
+bound is left out, so `ToolLoop` sizes it for the worst case: a transcript that
+could overflow would let one long model reply stall the run.
 
 `provision` is the hook for the `init` command. It compiles the program and
 starts one agent with the customer's message as its task.
@@ -145,7 +147,6 @@ func program() (author.Artifact, error) {
 		TaskBytes:       512,
 		AnswerBytes:     512,
 		TextBytes:       256,
-		TranscriptBytes: 16384,
 		Tools: map[string]author.Tool{
 			"lookup": {Capability: "shop", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
 			"refund": {Capability: "payments", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
