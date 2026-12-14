@@ -28,9 +28,10 @@ import (
 )
 
 const (
-	// templateValidatorVersion names the static validator an admission ran.
-	// An admission records it, and replay refuses any other value.
-	templateValidatorVersion = "alan/template-validator/v1"
+	// templateValidatorVersion names the static validator a new admission
+	// runs. An admission records it, and replay checks the admission under
+	// the version it recorded (v1 or v2; see template_bundle_strict.go).
+	templateValidatorVersion = templateValidatorV2
 )
 
 const templateAdmissionDDL = `
@@ -336,10 +337,21 @@ func admissionSpent(ctx context.Context, q queryer, root string) (count, bytes i
 
 // decodeBundle validates an admission payload with the provisioning
 // validator and returns the retained template and the bytes it would charge.
-func decodeBundle(raw string, l Limits) (compositionTemplate, []Artifact, int64, error) {
+// Under validator v2 the text must also read literally as what it decoded
+// into (strictBundleText).
+func decodeBundle(raw string, l Limits, validator string) (compositionTemplate, []Artifact, int64, error) {
 	var b TemplateBundle
 	if err := decode([]byte(raw), &b); err != nil {
 		return compositionTemplate{}, nil, 0, err
+	}
+	switch validator {
+	case templateValidatorV1:
+	case templateValidatorV2:
+		if err := strictBundleText([]byte(raw), b); err != nil {
+			return compositionTemplate{}, nil, 0, err
+		}
+	default:
+		return compositionTemplate{}, nil, 0, ErrVersion
 	}
 	programs := map[string]Program{}
 	charged := int64(0)
@@ -492,7 +504,7 @@ func (s *Store) AdmitTemplate(ctx context.Context, operation string) (TemplateAd
 	}
 	if a.Reason == "accepted" {
 		var charged int64
-		t, artifacts, charged, err = decodeBundle(intent.Payload["template"].Text, s.limits)
+		t, artifacts, charged, err = decodeBundle(intent.Payload["template"].Text, s.limits, a.Validator)
 		if err != nil {
 			a.Reason = "template_invalid"
 		} else if ok, e := checkAdmittedChildren(ctx, tx, root.ID, t, artifacts, rules.provisioned, s.limits); e != nil {
