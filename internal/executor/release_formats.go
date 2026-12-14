@@ -11,6 +11,15 @@ const (
 	releaseConflictSchema       = 48
 	scopedReleaseSchema         = 49
 	scopedReleaseConflictSchema = 50
+
+	// Peer settlement lines (port of alan-research ALN-83, research formats
+	// 124 and 125): the release line plus adoption of a peer's stable answer
+	// for an unknown send (peer_settlement.go). Assigned 2026-12-14 from the
+	// reserved block in docs/releases/format-registry.md.
+	peerSettlementSchema               = 51
+	peerSettlementConflictSchema       = 52
+	scopedPeerSettlementSchema         = 53
+	scopedPeerSettlementConflictSchema = 54
 )
 
 // releaseFormats rows use drainFormat's fields: Base is the protocol whose
@@ -22,12 +31,23 @@ var releaseFormats = map[int]drainFormat{
 	releaseConflictSchema:       {SchemaVersion, SchemaVersion + receiptConflictSchemaOffset, releaseConflictSchema, releaseConflictSchema, false, true},
 	scopedReleaseSchema:         {SchemaVersion, SchemaVersion, releaseSchema, scopedReleaseConflictSchema, true, false},
 	scopedReleaseConflictSchema: {SchemaVersion, SchemaVersion + receiptConflictSchemaOffset, releaseConflictSchema, scopedReleaseConflictSchema, true, true},
+
+	peerSettlementSchema:               {SchemaVersion, SchemaVersion, peerSettlementSchema, peerSettlementConflictSchema, false, false},
+	peerSettlementConflictSchema:       {SchemaVersion, SchemaVersion + receiptConflictSchemaOffset, peerSettlementConflictSchema, peerSettlementConflictSchema, false, true},
+	scopedPeerSettlementSchema:         {SchemaVersion, SchemaVersion, peerSettlementSchema, scopedPeerSettlementConflictSchema, true, false},
+	scopedPeerSettlementConflictSchema: {SchemaVersion, SchemaVersion + receiptConflictSchemaOffset, peerSettlementConflictSchema, scopedPeerSettlementConflictSchema, true, true},
 }
+
+// peerSettlementFormats are the release formats that also hold adoptions.
+var peerSettlementFormats = map[int]bool{peerSettlementSchema: true, peerSettlementConflictSchema: true, scopedPeerSettlementSchema: true, scopedPeerSettlementConflictSchema: true}
 
 // The reserved block is 47-56; keep every assigned number inside it.
 const _ = uint(releaseSchema - 47)
 const _ = uint(56 - scopedReleaseConflictSchema)
+const _ = uint(56 - scopedPeerSettlementConflictSchema)
 
+// isReleaseFormat includes the peer settlement formats 51-54, which carry the
+// release tables and rules unchanged.
 func isReleaseFormat(stored int) bool {
 	_, ok := releaseFormats[stored]
 	return ok
@@ -48,4 +68,15 @@ func releaseCreationFormat(scoped bool) int {
 		return scopedReleaseSchema
 	}
 	return releaseSchema
+}
+
+func isPeerSettlementFormat(stored int) bool { return peerSettlementFormats[stored] }
+
+// peerSettlementCreationFormat is the number a new peer settlement store
+// starts with.
+func peerSettlementCreationFormat(scoped bool) int {
+	if scoped {
+		return scopedPeerSettlementSchema
+	}
+	return peerSettlementSchema
 }

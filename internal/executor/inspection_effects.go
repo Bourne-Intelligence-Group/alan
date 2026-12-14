@@ -140,6 +140,11 @@ func (b *inspectionBuilder) buildEffects() error {
 	if err := c.readAdditionalReceipts(); err != nil {
 		return err
 	}
+	adopted := map[string]bool{}
+	for _, row := range c.tables["peer_adoptions"] {
+		id, _ := row["intent_id"].(string)
+		adopted[id] = true
+	}
 	for _, x := range c.effects {
 		switch {
 		case x.Capability == receiptReadCapability && protocolSchemaNumber(b.snap.body) == reconciliationSchemaVersion:
@@ -150,6 +155,8 @@ func (b *inspectionBuilder) buildEffects() error {
 			x.Consequence = ConsequenceReceiptRetained
 		case x.ReceiptEvidenceState == "conflict":
 			x.Consequence = ConsequenceConflictingReceipts
+		case adopted[x.OperationID]:
+			x.Consequence = ConsequencePeerAdopted
 		default:
 			x.Consequence = ConsequenceUnresolved
 		}

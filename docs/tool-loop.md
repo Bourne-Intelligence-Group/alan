@@ -110,3 +110,43 @@ release, err := owner.ReleaseUnknown(ctx, bases[0], "search timed out; the query
 
 The contract is research's [Phase 4E](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase4e/00-contract.md).
 The port is described in [docs/research-ports/unknown-release.md](research-ports/unknown-release.md).
+
+## Settling a send between two stores
+
+A release only lets the run go on without knowing. When the unknown call sent
+a message into another ALAN store B, under the call's external key, B knows
+the answer, and the sender can adopt it instead of releasing.
+
+```go
+// At B: answer for the key. If B holds nothing under it, fence it first, in
+// the same transaction, so that the message can never arrive later.
+fence, err := b.FenceInput(ctx, key) // fence.State: admitted, refused or fenced
+
+// At A, a store created with Provision.PeerSettlement, as a later owner:
+adoption, err := a.AdoptPeerAnswer(ctx, basis, runtime.PeerEvidence{
+	Key:     key,
+	Answer:  fence.State,
+	Payload: payload, // the call's output when B admitted, nil otherwise
+})
+```
+
+- **`admitted`** becomes the call's validated result, with the payload checked
+  against the effect's output schema. **`refused`** and **`fenced`** become a
+  known not-applied result (`valid=false`, disposition `peer_not_applied`).
+  The program decides what to do next; a retry, even a byte-identical one, is
+  a new send, which a release would refuse.
+- **B never answers "absent".** A message still in flight could land after
+  that answer. A fenced key refuses every later `AdmitInput` with
+  `ErrInputFenced`.
+- **The first adopted answer wins.** A different later answer is kept as a
+  conflict and returns `ErrAdoptionConflict`; the adoption is not changed.
+- **Same gate as a release.** Only a later owner can adopt, the call must be
+  awaited with no result, and the key must be the call's key. A call is
+  released or adopted, never both. A result that arrives after an adoption is
+  kept and never used.
+- **Assumptions.** B tells the truth and is never restored from an older
+  backup: a restored B can fence a key it had already admitted. Fences and
+  adoptions are kept for the life of their stores.
+
+The contract is research's Phase 4I; the port is described in
+[docs/research-ports/peer-settlement.md](research-ports/peer-settlement.md).

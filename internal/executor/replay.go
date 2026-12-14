@@ -123,6 +123,12 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 	if err := validateAdapters(ctx, q, limits); err != nil {
 		return report, err
 	}
+	if err := validatePeerAdoptions(ctx, q, limits); err != nil {
+		return report, err
+	}
+	if _, err := readInputFences(ctx, q); err != nil {
+		return report, err
+	}
 	if _, err := validateReleases(ctx, q, limits); err != nil {
 		return report, err
 	}

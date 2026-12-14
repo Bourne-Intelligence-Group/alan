@@ -70,6 +70,11 @@ type Provision struct {
 	// Store.ReleaseUnknown. It cannot be combined with Composition or
 	// Reconciliation, which return ErrVersion.
 	UnknownRelease bool `json:",omitempty"`
+	// PeerSettlement creates a peer settlement store (formats 51 and 53): the
+	// release line of UnknownRelease plus Store.AdoptPeerAnswer, which records
+	// a peer's stable answer for an unknown send as that send's result. It
+	// implies UnknownRelease and has the same restrictions.
+	PeerSettlement bool `json:",omitempty"`
 	// TemplateAdmission creates a template-admission store (formats 57 and
 	// 59): an alan/composition/v2 Composition in which a run whose program
 	// declares Admissions may admit a template at run time and any run
@@ -233,6 +238,42 @@ type UnknownRelease = executor.UnknownRelease
 // whether a result arrived after it.
 type ReleaseStatus = executor.ReleaseStatus
 
+// PeerEvidence is a peer's answer for one key, submitted to
+// Store.AdoptPeerAnswer: the key it answers for, PeerAdmitted, PeerRefused or
+// PeerFenced, the output payload for an admitted send, and an optional opaque
+// receipt.
+type PeerEvidence = executor.PeerEvidence
+
+// PeerAdoption is a retained adoption of a peer's answer as the result of one
+// unknown adapter send. Applied reports whether it claims the send applied.
+type PeerAdoption = executor.PeerAdoption
+
+// PeerAdoptionStatus reports one adoption in Inspection.PeerAdoptions, with
+// any later answers that contradicted it and whether a result arrived after
+// it. Neither is ever consumed.
+type PeerAdoptionStatus = executor.PeerAdoptionStatus
+
+// InputFence is what a store holds under one input key: PeerAdmitted,
+// PeerRefused or PeerFenced, as Store.FenceInput and Inspection.InputFences
+// report it.
+type InputFence = executor.InputFence
+
+// The answers a peer gives for a key. A peer never answers "absent": absence
+// is not stable, because a send still in flight can arrive later.
+const (
+	// PeerAdmitted: the peer admitted a message under the key.
+	PeerAdmitted = executor.PeerAdmitted
+	// PeerRefused: the peer refused a message under the key.
+	PeerRefused = executor.PeerRefused
+	// PeerFenced: the peer had nothing under the key and has now fenced it,
+	// so no message under the key can ever be admitted.
+	PeerFenced = executor.PeerFenced
+)
+
+// InputFenceTarget is the reserved subject every input fence names. Create
+// refuses a subject with this ID.
+const InputFenceTarget = executor.InputFenceTarget
+
 // TemplateBundle is the payload of a template admission: a template
 // descriptor and its member programs' artifacts (Phase 4F). author.Admit
 // sends one encoded by author.AdmissionBundle.
@@ -314,6 +355,19 @@ var ErrDispatchAuthorityOpen = executor.ErrDispatchAuthorityOpen
 // names the reason, such as gate_owner_current or not_awaiting. A basis that no
 // longer matches retained evidence is ErrStale instead.
 var ErrReleaseRefused = executor.ErrReleaseRefused
+
+// ErrAdoptionRefused means an adoption's preconditions do not hold. The
+// message names the reason, for example key_mismatch or not_awaiting.
+var ErrAdoptionRefused = executor.ErrAdoptionRefused
+
+// ErrAdoptionConflict means a peer answer differs from the one already
+// adopted for the same send. The answer was retained as a conflict and the
+// adoption is unchanged. It matches ErrConflict.
+var ErrAdoptionConflict = executor.ErrAdoptionConflict
+
+// ErrInputFenced means an input's key holds a fence, so nothing was admitted.
+// It matches ErrConflict.
+var ErrInputFenced = executor.ErrInputFenced
 
 // DefaultLimits allows one MiB each for encoded program, data, observation, and output.
 func DefaultLimits() Limits { return Limits(executor.DefaultLimits()) }

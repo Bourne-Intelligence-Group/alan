@@ -76,6 +76,13 @@ func (s *Store) AdmitInput(ctx context.Context, input Input) (AdmissionResult, e
 		return AdmissionResult{}, fmt.Errorf("reserved continuation input: %w", ErrConflict)
 	}
 	result, err := admit(ctx, tx, d, s.limits, "")
+	if errors.Is(err, ErrConflict) {
+		// The key's slot holds a different admission. Say so when it is a
+		// fence; it is still an ErrConflict.
+		if held, _, e := loadAdmission(ctx, tx, d.Kind, d.TransportID); e == nil && isFenceDescriptor(held) {
+			return result, ErrInputFenced
+		}
+	}
 	if err != nil {
 		return result, err
 	}

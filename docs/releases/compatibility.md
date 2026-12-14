@@ -30,6 +30,7 @@ Store formats have a separate version contract. At open, the runtime checks meta
 | 39 / 40 | 43 / 44 | Local dispatch admission evidence with descendant draining |
 | 41 / 42 | 45 / 46 | Protected continuation with descendant draining |
 | 47 / 48 | 49 / 50 | Ordinary computation with operator release of unknown adapter calls (`Provision.UnknownRelease`) |
+| 51 / 52 | 53 / 54 | 47 plus adoption of a peer's answer for an unknown adapter call (`Provision.PeerSettlement`, from v0.3) |
 | 57 / 58 | 59 / 60 | Finite composition with descendant draining and template admission (`Provision.TemplateAdmission`) |
 | 110 / 113 | 116 / 117 | Ordinary computation with the admission log (from v0.3) |
 | 111 / 114 | 118 / 119 | Finite composition with descendant draining and the admission log (from v0.3) |

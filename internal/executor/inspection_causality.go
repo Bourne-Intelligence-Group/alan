@@ -450,6 +450,18 @@ func (c *causalCut) readAdmissions() error {
 		}
 		o.Origin, o.SourceOperationID = "release", operation
 	}
+	for _, row := range c.tables["peer_adoptions"] {
+		// An adoption has no transport admission either. Its observation is
+		// explained by its adoption row, which validatePeerAdoptions has
+		// checked.
+		id, _ := row["observation_id"].(string)
+		operation, _ := row["intent_id"].(string)
+		o := c.observations[id]
+		if o == nil || o.Kind != "adapter" || o.Operation != operation || id != peerAdoptionObservationID(operation) || len(o.Admissions) != 0 {
+			return corrupt("adoption observation %s", id)
+		}
+		o.Origin, o.SourceOperationID = "peer_adoption", operation
+	}
 	for op, a := range c.admissions {
 		// A template admission's decision has no transport admission either.
 		// Its observation is explained by its admission row, which
@@ -462,7 +474,7 @@ func (c *causalCut) readAdmissions() error {
 	}
 	for _, o := range c.observations {
 		slices.Sort(o.Admissions)
-		if o.Origin == "release" || o.Origin == "template_admission" {
+		if o.Origin == "release" || o.Origin == "peer_adoption" || o.Origin == "template_admission" {
 			continue
 		}
 		switch o.Provenance {
