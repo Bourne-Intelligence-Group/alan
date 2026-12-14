@@ -100,44 +100,21 @@ func provision(c Case) (runtime.Provision, error) {
 }
 
 // corpus serves search and read over the retained documents in each request.
-// It is deterministic and has no side effects.
-type corpus struct{}
-
-func (corpus) Prepare(r effects.Request) (effects.Prepared, error) {
-	if r.Capability != "corpus" || (r.Effect != "search" && r.Effect != "read") {
-		return effects.Prepared{}, errors.New("unknown corpus request")
-	}
-	if err := r.Input.Record.Validate(r.Payload); err != nil {
-		return effects.Prepared{}, err
-	}
-	return effects.Prepared{Request: effects.Copy(r), Protocol: "research-agent/corpus/v1", MaxResponseBytes: 2048}, nil
-}
-
-func (corpus) Execute(ctx context.Context, p effects.Prepared) effects.Candidate {
-	c := effects.Candidate{ID: p.Request.ID, Key: p.Request.Key, Disposition: "unknown"}
-	if ctx.Err() != nil {
-		return c
-	}
-	reply := func(s string) effects.Candidate {
-		if len(s) > 1024 {
-			s = strings.ToValidUTF8(s[:1024], "")
-		}
-		c.Disposition, c.Payload = "validated", map[string]schema.Value{"text": schema.Text(s)}
-		return c
-	}
-	switch p.Request.Effect {
-	case "read":
-		for _, a := range p.Request.Assets {
-			if a.ID == p.Request.Payload["document"].Text {
-				return reply(a.Content)
+// It is deterministic and has no side effects. effects.Func turns the two
+// functions into an adapter; effects.Known reports an outcome that is known.
+var corpus = effects.Func("research-agent/corpus/v1", map[string]effects.ToolFunc{
+	"read": func(_ context.Context, r effects.Request) (map[string]schema.Value, error) {
+		for _, a := range r.Assets {
+			if a.ID == r.Payload["document"].Text {
+				return reply(a.Content), nil
 			}
 		}
-		c.Disposition = "no_such_document"
-		return c
-	default:
-		words := strings.Fields(strings.ToLower(p.Request.Payload["query"].Text))
+		return nil, effects.Known("no_such_document")
+	},
+	"search": func(_ context.Context, r effects.Request) (map[string]schema.Value, error) {
+		words := strings.Fields(strings.ToLower(r.Payload["query"].Text))
 		best, score := "", 0
-		for _, a := range p.Request.Assets {
+		for _, a := range r.Assets {
 			for _, line := range strings.Split(a.Content, "\n") {
 				n := 0
 				for _, w := range words {
@@ -151,47 +128,45 @@ func (corpus) Execute(ctx context.Context, p effects.Prepared) effects.Candidate
 			}
 		}
 		if score == 0 {
-			c.Disposition = "no_match"
-			return c
+			return nil, effects.Known("no_match")
 		}
-		return reply(best)
+		return reply(best), nil
+	},
+})
+
+// reply is a tool's text output, cut to the declared 1024 bytes.
+func reply(s string) map[string]schema.Value {
+	if len(s) > 1024 {
+		s = strings.ToValidUTF8(s[:1024], "")
 	}
+	return map[string]schema.Value{"text": schema.Text(s)}
 }
 
 // notebook appends each note to a file beside the store. It is a real,
 // non-idempotent side effect: if the process dies after the write and before
-// the result is retained, the note exists but the store cannot know that.
-type notebook struct{ path string }
-
-func (n notebook) Prepare(r effects.Request) (effects.Prepared, error) {
-	if r.Capability != "notebook" || r.Effect != "note" {
-		return effects.Prepared{}, errors.New("unknown notebook request")
-	}
-	if err := r.Input.Record.Validate(r.Payload); err != nil {
-		return effects.Prepared{}, err
-	}
-	return effects.Prepared{Request: effects.Copy(r), Protocol: "research-agent/notebook/v1", MaxResponseBytes: 256}, nil
-}
-
-func (n notebook) Execute(ctx context.Context, p effects.Prepared) effects.Candidate {
-	c := effects.Candidate{ID: p.Request.ID, Key: p.Request.Key, Disposition: "unknown"}
-	if ctx.Err() != nil {
-		return c
-	}
-	f, err := os.OpenFile(n.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return c
-	}
-	_, err = fmt.Fprintf(f, "%s\t%s\n", p.Request.ID, p.Request.Payload["body"].Text)
-	if cerr := f.Close(); err != nil || cerr != nil {
-		return c
-	}
-	// A test hook that stands in for a crash between the write and the receipt.
-	if os.Getenv("RESEARCH_AGENT_EXIT_AFTER_NOTE") == "1" {
-		os.Exit(3)
-	}
-	c.Disposition, c.Payload = "validated", map[string]schema.Value{"text": schema.Text("saved")}
-	return c
+// the result is retained, the note exists but the store cannot know that. Any
+// error it returns leaves the call unknown, because the write may have landed.
+func notebook(path string) effects.Adapter {
+	return effects.Func("research-agent/notebook/v1", map[string]effects.ToolFunc{
+		"note": func(_ context.Context, r effects.Request) (map[string]schema.Value, error) {
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+			if err != nil {
+				return nil, err
+			}
+			_, err = fmt.Fprintf(f, "%s\t%s\n", r.ID, r.Payload["body"].Text)
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
+				return nil, err
+			}
+			// A test hook that stands in for a crash between the write and the receipt.
+			if os.Getenv("RESEARCH_AGENT_EXIT_AFTER_NOTE") == "1" {
+				os.Exit(3)
+			}
+			return map[string]schema.Value{"text": schema.Text("saved")}, nil
+		},
+	})
 }
 
 func notesPath(store string) string { return store + ".notes" }
@@ -237,7 +212,7 @@ func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]effects.Adapter{"model": claude, "corpus": corpus{}, "notebook": notebook{path: notesPath(store)}}, nil
+	return map[string]effects.Adapter{"model": claude, "corpus": corpus, "notebook": notebook(notesPath(store))}, nil
 }
 
 func status(snap *runtime.ExecutionSnapshot, out io.Writer) error {
