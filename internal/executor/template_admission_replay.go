@@ -187,7 +187,7 @@ func validateTemplateAdmissions(ctx context.Context, q queryer, l Limits) error 
 	admittedAt := map[[2]string]string{} // (root, template) -> first operation
 	admittedIDs := map[string]bool{}
 	for i, a := range admissions {
-		if a.Decision != int64(i+1) || a.Validator != templateValidatorVersion {
+		if a.Decision != int64(i+1) || !knownTemplateValidator(a.Validator) {
 			return corrupt("template admission order or validator")
 		}
 		intent, err := loadIntent(ctx, q, a.Operation)
@@ -223,7 +223,7 @@ func validateTemplateAdmissions(ctx context.Context, q queryer, l Limits) error 
 		}
 		declared := p.Author != nil && slices.Contains(p.Author.Admissions, intent.Obligation) && validateAuthorIntent(p, intent.Intent) == nil
 		used := budgets[root]
-		t, artifacts, charged, bundleErr := decodeBundle(intent.Payload["template"].Text, l)
+		t, artifacts, charged, bundleErr := decodeBundle(intent.Payload["template"].Text, l, a.Validator)
 		var f3 bool
 		childrenOK := bundleErr == nil
 		if bundleErr == nil {

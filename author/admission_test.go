@@ -436,7 +436,7 @@ func TestReplayRechecksAdmissions(t *testing.T) {
 		"visibility row":    `DELETE FROM admitted_templates`,
 		"charge":            `UPDATE template_admissions SET descriptor=replace(descriptor,'"Bytes":','"Bytes":1') WHERE decision=1`,
 		"refusal reason":    `UPDATE template_admissions SET descriptor=replace(descriptor,'"admission_limit"','"authority_denied"') WHERE decision=3`,
-		"validator version": `UPDATE template_admissions SET descriptor=replace(descriptor,'template-validator/v1','template-validator/v0') WHERE decision=1`,
+		"validator version": `UPDATE template_admissions SET descriptor=replace(descriptor,'template-validator/v2','template-validator/v0') WHERE decision=1`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			limits := wide
