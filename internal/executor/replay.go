@@ -85,6 +85,9 @@ func validateLedger(ctx context.Context, q queryer, limits Limits) (ReplayReport
 	if err := checkProtocolTables(ctx, q, stored); err != nil {
 		return ReplayReport{}, err
 	}
+	if err := validateListSegments(ctx, q); err != nil {
+		return ReplayReport{}, err
+	}
 	switch protocolSchemaNumber(stored) {
 	case SchemaVersion:
 		report, err := validateOrdinaryLedger(ctx, q, limits)

@@ -571,3 +571,87 @@ func joinScannedDocuments(ctx context.Context, q queryer, table string, records 
 	}
 	return nil
 }
+
+// validateListSegments checks the segment tables as a whole, for Replay and
+// Open: every segment's items are contiguous from 0, every item lies inside
+// some reference (no orphans), every segment is referenced, and every
+// reference belongs to a retained row. Each reference's own content is
+// checked when its row is reconstructed (readSegmentPrefix).
+func validateListSegments(ctx context.Context, q queryer) error {
+	segmented, err := segmentedStore(ctx, q)
+	if err != nil || !segmented {
+		return err
+	}
+	var bad int
+	if err = q.QueryRowContext(ctx, `SELECT count(*) FROM (
+		SELECT s.segment, coalesce(i.n,0) AS n, coalesce(i.top,-1) AS top, coalesce(r.longest,-1) AS longest
+		FROM list_segments s
+		LEFT JOIN (SELECT segment, count(*) AS n, max(idx) AS top FROM list_items GROUP BY segment) i ON i.segment=s.segment
+		LEFT JOIN (SELECT segment, max(length) AS longest FROM list_refs GROUP BY segment) r ON r.segment=s.segment)
+		WHERE top+1 != n OR longest != n`).Scan(&bad); err != nil {
+		return err
+	}
+	if bad != 0 {
+		return corrupt("%d list segments are not contiguous, unreferenced or hold unreferenced items", bad)
+	}
+	var stray int
+	if err = q.QueryRowContext(ctx, `SELECT count(*) FROM list_items WHERE segment NOT IN (SELECT segment FROM list_segments)`).Scan(&stray); err != nil {
+		return err
+	}
+	if stray != 0 {
+		return corrupt("%d list items outside every segment", stray)
+	}
+	docs := map[string]bool{}
+	add := func(query string, doc func(*sql.Rows) (string, error)) error {
+		rows, err := q.QueryContext(ctx, query)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			d, err := doc(rows)
+			if err != nil {
+				return err
+			}
+			docs[d] = true
+		}
+		return rows.Err()
+	}
+	err = add("SELECT subject,generation,sequence FROM history", func(r *sql.Rows) (string, error) {
+		var id RunID
+		var seq int64
+		err := r.Scan(&id.Subject, &id.Generation, &seq)
+		docs[historySuccessorDoc(id, seq)] = true
+		return historyIntentsDoc(id, seq), err
+	})
+	for _, t := range []struct {
+		query string
+		doc   func(string) string
+	}{{"SELECT id FROM intents", intentDoc}, {"SELECT id FROM attempts", attemptDoc}, {"SELECT intent_id FROM adapter_attempts", adapterAttemptDoc}} {
+		if err == nil {
+			err = add(t.query, func(r *sql.Rows) (string, error) {
+				var id string
+				err := r.Scan(&id)
+				return t.doc(id), err
+			})
+		}
+	}
+	if err != nil {
+		return err
+	}
+	rows, err := q.QueryContext(ctx, "SELECT DISTINCT doc FROM list_refs")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var doc string
+		if err = rows.Scan(&doc); err != nil {
+			return err
+		}
+		if !docs[doc] {
+			return corrupt("list references for no retained row")
+		}
+	}
+	return rows.Err()
+}
