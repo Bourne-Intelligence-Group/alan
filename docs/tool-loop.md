@@ -66,6 +66,9 @@ returns the file error as unknown because the note may already be written. An
 adapter that needs its own wire bytes, endpoint or token usage, such as a model
 adapter, implements `effects.Adapter` directly.
 
+To use tools that already exist as MCP servers, see [Using MCP server
+tools](mcp.md).
+
 ## What each turn does
 
 1. Request a proposal from effect `propose`. Its record has `tool` (an enum of

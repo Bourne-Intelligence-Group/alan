@@ -1,0 +1,236 @@
+package mcp
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+
+	"github.com/Bourne-Intelligence-Group/alan/author"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
+)
+
+// ValueField names the element field of a list that stands for a JSON array
+// of scalars: ["a","b"] is retained as [{"value":"a"},{"value":"b"}].
+const ValueField = "value"
+
+// Tool is an MCP tool declared for ALAN: the declaration a program uses and
+// what the adapter needs to call it.
+type Tool struct {
+	// Name is the tool's MCP name; it is also the effect name.
+	Name string
+	// Declaration is the tool as author.ToolLoop or author.Effect needs it.
+	// Its output is {"text": string}.
+	Declaration author.Tool
+	// Optional lists arguments the server's schema does not require. The
+	// adapter omits an optional string or list argument when it is empty.
+	// Optional int and bool arguments are always sent.
+	Optional []string
+	// ScalarLists lists arguments that are JSON arrays of scalars, retained
+	// as lists of {ValueField: x} and sent as plain arrays.
+	ScalarLists []string
+	// KnownErrors marks the tool's isError results as known outcomes: the
+	// deployer asserts that this tool reports an error only when it did not
+	// act. Without it, an isError result leaves the call unknown.
+	KnownErrors bool
+}
+
+// DeclareOptions sets the bounds a schema does not state.
+type DeclareOptions struct {
+	// Capability is the grant name for the tool (required).
+	Capability string
+	// StringBytes bounds a string without maxLength or enum. Zero means 1024.
+	StringBytes int
+	// ListItems bounds an array without maxItems. Zero means 16.
+	ListItems int
+	// TextBytes bounds the text the tool returns. Zero means 4096.
+	TextBytes int
+}
+
+type jsonSchema struct {
+	Type       json.RawMessage        `json:"type"`
+	Properties map[string]*jsonSchema `json:"properties"`
+	Required   []string               `json:"required"`
+	Items      *jsonSchema            `json:"items"`
+	Enum       []json.RawMessage      `json:"enum"`
+	MaxLength  *int                   `json:"maxLength"`
+	MaxItems   *int                   `json:"maxItems"`
+}
+
+func (s *jsonSchema) typeName() (string, error) {
+	var t string
+	if len(s.Type) == 0 {
+		if len(s.Enum) > 0 {
+			return "string", nil
+		}
+		return "", errors.New("no type")
+	}
+	if json.Unmarshal(s.Type, &t) != nil {
+		return "", fmt.Errorf("type %s is not a single type", s.Type)
+	}
+	return t, nil
+}
+
+// Declare converts an MCP tool's inputSchema into an ALAN declaration. It
+// accepts properties of type string (with optional enum and maxLength),
+// integer, boolean, arrays of those, and arrays of objects whose properties
+// are those scalars. Anything else (number, nested objects, unions,
+// references) is refused with the property named; such a tool needs a
+// hand-written declaration. maxLength counts characters, so a string's byte
+// bound is 4 × maxLength. The server still validates its own schema.
+func Declare(info ToolInfo, o DeclareOptions) (Tool, error) {
+	fail := func(format string, a ...any) (Tool, error) {
+		return Tool{}, fmt.Errorf("mcp: tool %q: "+format, append([]any{info.Name}, a...)...)
+	}
+	if info.Name == "" || o.Capability == "" {
+		return fail("name and capability required")
+	}
+	if err := schema.CheckIdentifier(info.Name); err != nil {
+		return fail("%v", err)
+	}
+	if o.StringBytes == 0 {
+		o.StringBytes = 1024
+	}
+	if o.ListItems == 0 {
+		o.ListItems = 16
+	}
+	if o.TextBytes == 0 {
+		o.TextBytes = 4096
+	}
+	var root jsonSchema
+	if len(info.InputSchema) > 0 {
+		if err := json.Unmarshal(info.InputSchema, &root); err != nil {
+			return fail("inputSchema: %v", err)
+		}
+	}
+	if t, err := root.typeName(); len(info.InputSchema) > 0 && (err != nil || t != "object") {
+		return fail("inputSchema must be an object")
+	}
+	t := Tool{Name: info.Name}
+	input := schema.Record{}
+	names := make([]string, 0, len(root.Properties))
+	for name := range root.Properties {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		prop := root.Properties[name]
+		if prop == nil {
+			return fail("property %q: empty schema", name)
+		}
+		kind, err := prop.typeName()
+		if err != nil {
+			return fail("property %q: %v", name, err)
+		}
+		var f schema.Field
+		switch kind {
+		case "array":
+			f, err = listField(prop, o)
+			if err == nil && f.Element[ValueField].Kind != "" && len(f.Element) == 1 && prop.Items.Properties == nil {
+				t.ScalarLists = append(t.ScalarLists, name)
+			}
+		default:
+			f, err = scalarField(prop, o)
+		}
+		if err != nil {
+			return fail("property %q: %v", name, err)
+		}
+		input[name] = f
+		if !slices.Contains(root.Required, name) {
+			t.Optional = append(t.Optional, name)
+		}
+	}
+	for _, name := range root.Required {
+		if _, ok := root.Properties[name]; !ok {
+			return fail("required property %q is not declared", name)
+		}
+	}
+	t.Declaration = author.Tool{
+		Capability: o.Capability,
+		Input:      input,
+		Output:     schema.Record{"text": {Kind: "string", MaxBytes: o.TextBytes}},
+	}
+	return t, nil
+}
+
+func scalarField(s *jsonSchema, o DeclareOptions) (schema.Field, error) {
+	kind, err := s.typeName()
+	if err != nil {
+		return schema.Field{}, err
+	}
+	switch kind {
+	case "string":
+		f := schema.Field{Kind: "string", MaxBytes: o.StringBytes}
+		if s.MaxLength != nil {
+			if *s.MaxLength < 0 || *s.MaxLength > schema.MaxStringBytes/4 {
+				return schema.Field{}, errors.New("maxLength out of range")
+			}
+			f.MaxBytes = 4 * *s.MaxLength
+		}
+		if len(s.Enum) > 0 {
+			f.MaxBytes = 0
+			for _, raw := range s.Enum {
+				var v string
+				if json.Unmarshal(raw, &v) != nil {
+					return schema.Field{}, errors.New("enum values must be strings")
+				}
+				f.Enum = append(f.Enum, v)
+				f.MaxBytes = max(f.MaxBytes, len(v))
+			}
+		}
+		return f, nil
+	case "integer":
+		return schema.Field{Kind: "int"}, nil
+	case "boolean":
+		return schema.Field{Kind: "bool"}, nil
+	}
+	return schema.Field{}, fmt.Errorf("type %q is not supported", kind)
+}
+
+func listField(s *jsonSchema, o DeclareOptions) (schema.Field, error) {
+	if s.Items == nil {
+		return schema.Field{}, errors.New("array without items")
+	}
+	items := o.ListItems
+	if s.MaxItems != nil {
+		if *s.MaxItems < 1 || *s.MaxItems > schema.MaxCollectionItems {
+			return schema.Field{}, errors.New("maxItems out of range")
+		}
+		items = *s.MaxItems
+	}
+	element := schema.Record{}
+	kind, err := s.Items.typeName()
+	if err != nil {
+		return schema.Field{}, fmt.Errorf("items: %v", err)
+	}
+	if kind == "object" {
+		if len(s.Items.Properties) == 0 {
+			return schema.Field{}, errors.New("items: object without properties")
+		}
+		for name, p := range s.Items.Properties {
+			if p == nil {
+				return schema.Field{}, fmt.Errorf("items property %q: empty schema", name)
+			}
+			f, err := scalarField(p, o)
+			if err != nil {
+				return schema.Field{}, fmt.Errorf("items property %q: %v", name, err)
+			}
+			element[name] = f
+		}
+	} else {
+		f, err := scalarField(s.Items, o)
+		if err != nil {
+			return schema.Field{}, fmt.Errorf("items: %v", err)
+		}
+		element[ValueField] = f
+	}
+	size, err := schema.WorstListBytes(element, items)
+	if err != nil {
+		return schema.Field{}, err
+	}
+	if size > schema.MaxCollectionBytes {
+		return schema.Field{}, fmt.Errorf("worst case %d bytes is above the %d-byte list limit; lower maxItems or string bounds", size, schema.MaxCollectionBytes)
+	}
+	return schema.Field{Kind: "list", MaxItems: items, MaxBytes: size, Element: element}, nil
+}
