@@ -575,8 +575,9 @@ func joinScannedDocuments(ctx context.Context, q queryer, table string, records 
 // validateListSegments checks the segment tables as a whole, for Replay and
 // Open: every segment's items are contiguous from 0, every item lies inside
 // some reference (no orphans), every segment is referenced, and every
-// reference belongs to a retained row. Each reference's own content is
-// checked when its row is reconstructed (readSegmentPrefix).
+// reference belongs to a retained row and points into a segment of that
+// row's run. Each reference's own content is checked when its row is
+// reconstructed (readSegmentPrefix).
 func validateListSegments(ctx context.Context, q queryer) error {
 	if err := admissionGate(ctx, q); err != nil {
 		return err
@@ -604,56 +605,69 @@ func validateListSegments(ctx context.Context, q queryer) error {
 	if stray != 0 {
 		return corrupt("%d list items outside every segment", stray)
 	}
-	docs := map[string]bool{}
-	add := func(query string, doc func(*sql.Rows) (string, error)) error {
+	// Each retained row's documents, with the run that owns the row.
+	docs := map[string]RunID{}
+	add := func(query string, scan func(*sql.Rows) error) error {
 		rows, err := q.QueryContext(ctx, query)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			d, err := doc(rows)
-			if err != nil {
+			if err = scan(rows); err != nil {
 				return err
 			}
-			docs[d] = true
 		}
 		return rows.Err()
 	}
-	err = add("SELECT subject,generation,sequence FROM history", func(r *sql.Rows) (string, error) {
+	err = add("SELECT subject,generation,sequence FROM history", func(r *sql.Rows) error {
 		var id RunID
 		var seq int64
 		err := r.Scan(&id.Subject, &id.Generation, &seq)
-		docs[historySuccessorDoc(id, seq)] = true
-		return historyIntentsDoc(id, seq), err
+		docs[historySuccessorDoc(id, seq)], docs[historyIntentsDoc(id, seq)] = id, id
+		return err
 	})
 	for _, t := range []struct {
 		query string
 		doc   func(string) string
-	}{{"SELECT id FROM intents", intentDoc}, {"SELECT id FROM attempts", attemptDoc}, {"SELECT intent_id FROM adapter_attempts", adapterAttemptDoc}} {
+	}{
+		{"SELECT id,subject,generation FROM intents", intentDoc},
+		{"SELECT a.id,i.subject,i.generation FROM attempts a JOIN intents i ON i.id=a.intent_id", attemptDoc},
+		{"SELECT a.intent_id,i.subject,i.generation FROM adapter_attempts a JOIN intents i ON i.id=a.intent_id", adapterAttemptDoc},
+	} {
 		if err == nil {
-			err = add(t.query, func(r *sql.Rows) (string, error) {
+			err = add(t.query, func(r *sql.Rows) error {
 				var id string
-				err := r.Scan(&id)
-				return t.doc(id), err
+				var run RunID
+				err := r.Scan(&id, &run.Subject, &run.Generation)
+				docs[t.doc(id)] = run
+				return err
 			})
 		}
 	}
 	if err != nil {
 		return err
 	}
-	rows, err := q.QueryContext(ctx, "SELECT DISTINCT doc FROM list_refs")
+	// Every reference belongs to a retained row and to a segment of that
+	// row's run, so a run's rows never read another run's items.
+	rows, err := q.QueryContext(ctx, "SELECT r.doc,s.subject,s.generation FROM list_refs r LEFT JOIN list_segments s ON s.segment=r.segment")
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var doc string
-		if err = rows.Scan(&doc); err != nil {
+		var subject sql.NullString
+		var generation sql.NullInt64
+		if err = rows.Scan(&doc, &subject, &generation); err != nil {
 			return err
 		}
-		if !docs[doc] {
+		owner, ok := docs[doc]
+		if !ok {
 			return corrupt("list references for no retained row")
+		}
+		if !subject.Valid || owner != (RunID{subject.String, generation.Int64}) {
+			return corrupt("list reference of %s outside its run's segments", doc)
 		}
 	}
 	return rows.Err()

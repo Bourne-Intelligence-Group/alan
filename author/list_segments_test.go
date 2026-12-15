@@ -234,6 +234,7 @@ func TestListSegmentsTamperFailsReplay(t *testing.T) {
 		"ref stray":      {"INSERT INTO list_refs SELECT 'stray',ordinal,segment,length,chain FROM list_refs LIMIT 1"},
 		"skeleton item":  {`UPDATE history SET successor=CAST(replace(CAST(successor AS TEXT),'"List":[]','"List":[{"Kind":"text","Text":"x"}]') AS BLOB) WHERE sequence=(SELECT max(sequence) FROM history)`},
 		"tables dropped": {"DROP TABLE list_refs"},
+		"segment owner":  {"UPDATE list_segments SET subject='other' WHERE segment=" + firstItem},
 	}
 	for name, edits := range cases {
 		t.Run(name, func(t *testing.T) {
