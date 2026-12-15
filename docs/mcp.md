@@ -31,7 +31,7 @@ d, err := author.ToolLoop(author.ToolLoopOptions{ /* ... */ Tools: loopTools})
 ```
 
 At run time, register one adapter under the capability. It starts its own
-server process on the first call:
+server process (or, for a remote server, connects) on the first call:
 
 ```go
 a, err := mcp.New(mcp.Config{Server: server, Tools: tools})
@@ -44,6 +44,53 @@ declaration. If the server later changes a tool's schema, programs compiled
 from the old declaration keep it. Declare again and compile a new artifact to
 pick up the change. To pin a declaration, write the `mcp.Tool` value in Go
 instead of calling `Declare` at startup.
+
+## Remote servers (Streamable HTTP)
+
+A server that runs elsewhere is reached over the
+[Streamable HTTP transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http.md).
+Give a `URL` instead of a `Command`, and the credentials the server expects in
+`Header`:
+
+```go
+server := mcp.Server{
+    Name:   "tickets",
+    URL:    "https://mcp.example.com/mcp",
+    Header: http.Header{"Authorization": {"Bearer " + os.Getenv("TICKETS_TOKEN")}},
+}
+```
+
+Everything else is the same: `Start`, `ListTools`, `Declare` and `New` take
+this `Server` as they take a stdio one.
+
+- The URL must be https, or plain http to `localhost` or a loopback address.
+  User info and fragments are refused. A query string is allowed.
+- The URL and headers are not retained. The prepared endpoint is
+  `mcp-http:<name>`, so a token in `Header` or in the query stays out of the
+  store. A request prepared for a stdio server is not sent to an HTTP one of
+  the same name, or the reverse.
+- `Header` may not set `Accept`, `Content-*`, `Host` or any `Mcp-*` header;
+  the client sets those. For a private CA or a client certificate, set
+  `TLSClientConfig`. A proxy comes from the environment (`HTTPS_PROXY`). The
+  client builds its own HTTP transport and takes no `http.Client`, so no
+  retrying middleware can resend a call.
+- Redirects are never followed, so a call cannot land on a URL you did not
+  configure.
+- Static credentials only. The client does not run an OAuth flow; obtain the
+  token yourself and put it in `Header`. A server that refuses it during
+  `Start` fails `Start` with the HTTP status.
+
+The client handles both eras over HTTP. A 2026-07-28 server gets one stateless
+POST per request, with the `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name`
+headers and, for arguments the tool's schema marks with `x-mcp-header`, an
+`Mcp-Param-<name>` header (`Declare` records them in `Tool.HeaderParams`;
+values that are not plain ASCII are base64-encoded as the specification
+says). An older server that answers the `server/discover` probe with 400, 404
+or 405 and no modern JSON-RPC error gets the `initialize` handshake. Its
+session ID is sent with every request, a ping it sends on a response stream is
+answered, and the session is ended with `DELETE` on `Close`. Responses may be
+JSON or an SSE stream. Progress and log notifications on the stream are
+skipped.
 
 ## What `Declare` accepts
 
@@ -70,8 +117,8 @@ can't be told apart from "not given". Every field of a list element is sent.
 
 ## Outcomes
 
-The adapter sends each prepared `tools/call` once. It decides the outcome as
-follows:
+The adapter sends each prepared `tools/call` once, over either transport. It
+decides the outcome as follows:
 
 | What happened | Result |
 | --- | --- |
@@ -79,42 +126,54 @@ follows:
 | `isError: true` | **unknown**, because a tool that failed may already have acted. If you set `Tool.KnownErrors`, you are asserting that this tool reports an error only when it did nothing, and the result is the known disposition `tool_error`, which the model sees. |
 | A JSON-RPC error that says the request was not processed (invalid request, unknown method, invalid params such as an unknown tool, or a protocol-version error) | known disposition `mcp_rejected` |
 | Any other JSON-RPC error, such as an internal error | unknown |
+| Over HTTP: 401 (credentials refused), or 404 to a legacy session the server has ended | known disposition `mcp_rejected`. The next call starts a new session. |
+| Over HTTP: any other status without a JSON-RPC error, such as a 5xx, a 429 or a redirect | unknown |
 | The context ended before sending | known `not_called` |
-| The server could not be started, or the request could not be written at all | known `not_sent` |
-| The server exited or the context ended after the request was written, the response was over `MaxResponseBytes` (default 64 KiB) or malformed, or the server asked for more input (`resultType: "input_required"`) | unknown |
+| The server could not be started or reached, or the request could not be written at all (over HTTP: no byte of the request body was read by the HTTP transport, for example a refused connection or a failed TLS handshake) | known `not_sent` |
+| The server exited, the connection broke or the context ended after the request was written, the response was over `MaxResponseBytes` (default 64 KiB) or malformed, an SSE stream ended without the response, or the server asked for more input (`resultType: "input_required"`) | unknown |
 
 An unknown call stops the loop until an operator releases it, as for any tool
 ([releasing an unknown call](tool-loop.md#releasing-an-unknown-call)). If the
 server exits, the next call starts a new process. The lost call is not resent.
 
+Over HTTP, the HTTP transport itself never resends a call either: the request
+body cannot be rewound, so `net/http` cannot replay it on a new connection or
+follow a redirect with it. A call that reached the server and lost its answer
+stays unknown, exactly as with a stdio server that died.
+
 ## Protocol versions
 
-The client speaks the stdio transport (newline-delimited JSON-RPC) without an
-SDK, so alan keeps its single dependency. It supports both protocol eras, as
-the 2026-07-28 revision's
-[stdio backward-compatibility rules](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio.md#backward-compatibility)
-describe:
+The client speaks the stdio transport (newline-delimited JSON-RPC) and the
+Streamable HTTP transport without an SDK, so alan keeps its single dependency.
+It supports both protocol eras, as the 2026-07-28 revision's
+[stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio.md#backward-compatibility)
+and [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http.md#backward-compatibility)
+backward-compatibility rules describe:
 
 - It first sends `server/discover`. If the server lists `2026-07-28`, every
   request carries that version and the client identity in `_meta`. There is
   no session.
 - If the server answers with an error other than a modern protocol error, or
   doesn't answer within `Server.ProbeTimeout` (default 5 s), it is a legacy
-  server. The client sends `initialize` for `2025-11-25` and accepts the
+  server. Over HTTP, 401 and 403 are not taken as legacy: `Start` fails, so
+  wrong credentials are reported as such. The client sends `initialize` for `2025-11-25` and accepts the
   2025-06-18, 2025-03-26 and 2024-11-05 revisions too.
 - A modern server that does not support `2026-07-28` is an error. The client
   does not fall back.
 
 The client declares no capabilities. It answers a legacy server's `ping` and
-refuses sampling, roots and elicitation requests.
+refuses sampling, roots and elicitation requests, on stdio and on an HTTP
+response stream alike.
 
 ## Limits
 
-- Only stdio. Streamable HTTP servers are not supported yet.
-- The server process is trusted deployment code, like any adapter. Its
-  command, arguments and environment are not retained: the prepared request
-  names only `Server.Name` (endpoint `mcp-stdio:<name>`). Pass secrets in
-  `Server.Env`. The retained response is whatever the tool returned, so a tool
+- The deprecated HTTP+SSE transport of 2024-11-05 (a GET stream with an
+  `endpoint` event) is not supported, nor are `subscriptions/listen` streams,
+  resumable legacy streams (`Last-Event-ID`) or OAuth flows.
+- The server is trusted deployment code, like any adapter. Its command,
+  arguments and environment, or its URL and headers, are not retained: the
+  prepared request names only `Server.Name` (endpoint `mcp-stdio:<name>` or
+  `mcp-http:<name>`). Pass secrets in `Server.Env` or `Server.Header`. The retained response is whatever the tool returned, so a tool
   that echoes a secret puts it in the store.
 - An MCP server is not bound by ALAN's replay. A tool that reads changing
   state can answer differently in a new process. ALAN retains the answer it
