@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -71,8 +72,8 @@ func New(c Config) (*Adapter, error) {
 		if effect != t.Name {
 			return nil, fmt.Errorf("mcp: effect %q must equal its tool name %q", effect, t.Name)
 		}
-		if t.Declaration.Output["text"].Kind != "string" || len(t.Declaration.Output) != 1 {
-			return nil, fmt.Errorf("mcp: tool %q: output must be {\"text\": string}", effect)
+		if t.Declaration.Output["text"].Kind != "string" {
+			return nil, fmt.Errorf("mcp: tool %q: output needs a string field \"text\"", effect)
 		}
 		if err := checkHeaderParams(t); err != nil {
 			return nil, fmt.Errorf("mcp: tool %q: %v", effect, err)
@@ -109,8 +110,8 @@ func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 	if err := r.Output.Check(); err != nil {
 		return p, err
 	}
-	if out := r.Output.Record["text"]; out.Kind != "string" || len(r.Output.Record) != 1 {
-		return p, errors.New("mcp: output must be {\"text\": string}")
+	if out := r.Output.Record["text"]; out.Kind != "string" {
+		return p, errors.New("mcp: output needs a string field \"text\"")
 	}
 	if err := r.Input.Record.Validate(r.Payload); err != nil {
 		return p, err
@@ -249,11 +250,12 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) effects.Candi
 		return c
 	}
 	c.Response = string(raw)
-	return decodeResult(p.Request.Output.Record["text"].MaxBytes, t.KnownErrors, c)
+	return decodeResult(p.Request.Output.Record, t, c)
 }
 
 // decodeResult interprets a tools/call result retained in c.Response.
-func decodeResult(textBytes int, knownErrors bool, c effects.Candidate) effects.Candidate {
+func decodeResult(output schema.Record, t Tool, c effects.Candidate) effects.Candidate {
+	textBytes, knownErrors := output["text"].MaxBytes, t.KnownErrors
 	var r struct {
 		ResultType        string            `json:"resultType"`
 		Content           []json.RawMessage `json:"content"`
@@ -277,8 +279,109 @@ func decodeResult(textBytes int, knownErrors bool, c effects.Candidate) effects.
 		text = string(r.StructuredContent)
 	}
 	c.Payload = map[string]schema.Value{"text": schema.Text(bounded(text, textBytes))}
+	if len(output) > 1 {
+		structuredFields(output, t, r.StructuredContent, c.Payload)
+	}
 	c.Disposition = "validated"
 	return c
+}
+
+// structuredFields copies the declared result fields from structuredContent
+// into payload. An optional field that is absent gets its typed default. A
+// field that is absent but required, or does not convert, is left out, so the
+// runtime finds the payload invalid against the declared output and records
+// schema_invalid: the call happened, and its result is not used.
+func structuredFields(output schema.Record, t Tool, raw json.RawMessage, payload map[string]schema.Value) {
+	var obj map[string]json.RawMessage
+	d := json.NewDecoder(strings.NewReader(string(raw)))
+	d.UseNumber()
+	_ = d.Decode(&obj)
+	for name, f := range output {
+		if name == "text" {
+			continue
+		}
+		v, present := obj[name]
+		if !present || string(v) == "null" {
+			if slices.Contains(t.OptionalResults, name) {
+				payload[name] = schema.Default(f)
+			}
+			continue
+		}
+		if value, ok := jsonValue(f, v, slices.Contains(t.ScalarResultLists, name)); ok {
+			payload[name] = value
+		}
+	}
+}
+
+// jsonValue converts one JSON value to a value of field f.
+func jsonValue(f schema.Field, raw json.RawMessage, scalarList bool) (schema.Value, bool) {
+	if f.Kind != "list" {
+		return jsonScalar(f, raw)
+	}
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) != nil {
+		return schema.Value{}, false
+	}
+	rows := make([]map[string]schema.Value, 0, len(items))
+	for _, item := range items {
+		row := map[string]schema.Value{}
+		if scalarList {
+			v, ok := jsonScalar(f.Element[ValueField], item)
+			if !ok {
+				return schema.Value{}, false
+			}
+			row[ValueField] = v
+		} else {
+			var obj map[string]json.RawMessage
+			if json.Unmarshal(item, &obj) != nil {
+				return schema.Value{}, false
+			}
+			for k, ef := range f.Element {
+				v, ok := jsonScalar(ef, obj[k])
+				if !ok {
+					return schema.Value{}, false
+				}
+				row[k] = v
+			}
+		}
+		rows = append(rows, row)
+	}
+	return schema.List(rows...), true
+}
+
+func jsonScalar(f schema.Field, raw json.RawMessage) (schema.Value, bool) {
+	switch f.Kind {
+	case "string":
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return schema.Value{}, false
+		}
+		return schema.Text(s), true
+	case "int":
+		// json.Number would also accept a quoted number; an int must be a
+		// bare JSON number.
+		if t := bytes.TrimSpace(raw); len(t) == 0 || (t[0] != '-' && (t[0] < '0' || t[0] > '9')) {
+			return schema.Value{}, false
+		}
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.UseNumber()
+		var num json.Number
+		if d.Decode(&num) != nil {
+			return schema.Value{}, false
+		}
+		n, err := num.Int64()
+		if err != nil {
+			return schema.Value{}, false
+		}
+		return schema.Int(n), true
+	case "bool":
+		var b bool
+		if json.Unmarshal(raw, &b) != nil {
+			return schema.Value{}, false
+		}
+		return schema.Bool(b), true
+	}
+	return schema.Value{}, false
 }
 
 // renderContent joins text blocks with newlines. Other blocks appear as a

@@ -37,7 +37,7 @@ func TestEraNegotiation(t *testing.T) {
 			t.Errorf("%s: version %q modern %v", tc.mode, c.Version(), c.Modern())
 		}
 		tools, err := c.ListTools(ctx)
-		if err != nil || len(tools) != 3 || tools[0].Name != "lookup" || tools[2].Name != "price" {
+		if err != nil || len(tools) != 4 || tools[0].Name != "lookup" || tools[3].Name != "price" || len(tools[2].OutputSchema) == 0 {
 			t.Errorf("%s: tools %v err %v", tc.mode, tools, err)
 		}
 		if err := c.Close(); err != nil {

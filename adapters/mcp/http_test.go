@@ -194,8 +194,13 @@ func TestHTTPNeverResends(t *testing.T) {
 		t.Fatalf("calls after one Execute: %v", got)
 	}
 
-	// The server goes away between calls: nothing reaches it.
+	// The server goes away between calls: nothing reaches it. The server
+	// closes each connection after its response, so the second call dials
+	// anew and is refused. (Over a pooled connection that the server closed,
+	// the write could race the close notice, and the call would be unknown:
+	// conservative, but not what this case checks.)
 	_, gone, glog := newHTTPFake(t, "modern", false)
+	gone.Config.SetKeepAlivesEnabled(false)
 	g, _ := New(Config{Server: Server{Name: "fake", URL: gone.URL + "/mcp"}, Tools: tools})
 	defer g.Close()
 	if c := g.Execute(ctx, p); c.Disposition != "validated" {
@@ -291,7 +296,7 @@ func TestHTTPSWithClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if tools, err := c.ListTools(context.Background()); err != nil || len(tools) != 3 || !c.Modern() {
+	if tools, err := c.ListTools(context.Background()); err != nil || len(tools) != 4 || !c.Modern() {
 		t.Fatalf("tools %v err %v", tools, err)
 	}
 	// Without the test CA, the certificate is refused before anything is sent.

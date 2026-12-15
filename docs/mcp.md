@@ -106,14 +106,42 @@ skipped.
 Anything else is refused with the property named: `number` (ALAN has no
 floats), nested objects, nested arrays, unions such as `["string","null"]`,
 and references. Write such a tool's declaration by hand, or skip it. The tool's
-output is always `{"text": string}`, bounded by `DeclareOptions.TextBytes`
-(default 4096).
+output has `text`, bounded by `DeclareOptions.TextBytes` (default 4096), and
+with `DeclareOptions.StructuredOutput` also the fields of its `outputSchema`
+(see [Structured output](#structured-output)).
 
 The server's own validation still applies. A property the schema does not
 require is listed in `Tool.Optional`. When it is an empty string or an empty
 list, the adapter leaves it out of the call, so the server applies its
 default. An optional integer or boolean is always sent, because 0 and `false`
 can't be told apart from "not given". Every field of a list element is sent.
+
+## Structured output
+
+A tool that declares an `outputSchema` returns its result as JSON in
+`structuredContent` too. With `DeclareOptions.StructuredOutput`, `Declare`
+converts that schema's properties under the same rules as arguments and adds
+them to the tool's output beside `text`. The model then sees them as
+[structured results](tool-loop.md#structured-results): scalars as transcript
+columns and lists as `result_<name>` histories. Without the option, or for a
+tool without an `outputSchema`, the output is only `text`, as before.
+
+- A property named `text`, `valid` or `disposition` is refused, because the
+  adapter or the runtime owns that name. Declare such a tool by hand.
+- A property the `outputSchema` does not require is listed in
+  `Tool.OptionalResults`. When `structuredContent` leaves it out or sends
+  `null`, the adapter fills its typed default.
+- A required property that is missing, or any value of the wrong type (a
+  quoted number for an integer, a fraction, an integer outside 64 bits, an
+  array element that does not match), is left out of the payload. The runtime
+  then finds the result invalid against the declared output and records
+  `schema_invalid`: the call happened, and its result is not used. The same
+  holds for a string over its byte bound, a value outside an enum or a list
+  over `maxItems`. Properties the schema does not declare are ignored.
+- Every field of a list element must be present. `required` inside array
+  items is not read.
+- `text` is filled as before, from the text blocks or else the JSON of
+  `structuredContent`.
 
 ## Outcomes
 

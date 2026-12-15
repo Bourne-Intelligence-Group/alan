@@ -156,6 +156,19 @@ func (f *fakeState) handle(line []byte) (map[string]any, bool) {
 			_ = json.Unmarshal(params.Arguments["labels"], &labels)
 			_, hasNote := params.Arguments["note"]
 			return text(fmt.Sprintf("tagged %s note=%v", strings.Join(labels, "+"), hasNote), false)
+		case "stock":
+			var sku string
+			_ = json.Unmarshal(params.Arguments["sku"], &sku)
+			structured := map[string]map[string]any{
+				"A":   {"count": 4, "level": "ok", "bins": []string{"B1", "C2"}},
+				"B":   {"count": 1, "level": "low"},
+				"bad": {"count": "lots", "level": "ok"},
+			}[sku]
+			r := map[string]any{"content": []any{map[string]any{"type": "text", "text": mustJSON(structured)}}, "structuredContent": structured}
+			if modern {
+				r["resultType"] = "complete"
+			}
+			return reply(r)
 		case "slow":
 			time.Sleep(3 * time.Second)
 			return text("late", false)
@@ -186,6 +199,17 @@ var fakeTools = []map[string]any{
 		"properties": map[string]any{
 			"labels": map[string]any{"type": "array", "items": map[string]any{"type": "string", "maxLength": 4}, "maxItems": 3},
 			"note":   map[string]any{"type": "string"},
+		},
+	}},
+	{"name": "stock", "inputSchema": map[string]any{
+		"type": "object", "required": []string{"sku"},
+		"properties": map[string]any{"sku": map[string]any{"type": "string", "maxLength": 8}},
+	}, "outputSchema": map[string]any{
+		"type": "object", "required": []string{"count", "level"},
+		"properties": map[string]any{
+			"count": map[string]any{"type": "integer"},
+			"level": map[string]any{"type": "string", "enum": []string{"ok", "low"}},
+			"bins":  map[string]any{"type": "array", "items": map[string]any{"type": "string", "maxLength": 2}, "maxItems": 2},
 		},
 	}},
 	{"name": "price", "inputSchema": map[string]any{
