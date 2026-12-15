@@ -107,6 +107,11 @@ func retain(r schema.Record) schema.Retained {
 // Cases returns the required request shapes, in order: text, structured
 // scalars with an enum, list output, and a tool-loop turn whose input
 // carries a multi-turn transcript and whose output names the next tool.
+//
+// String and list bounds are generous on purpose. The adapters do not send
+// maxLength or maxItems to the server (bounds are checked on the reply), so a
+// tight bound would test a model's brevity, not the protocol. Live run 1 on
+// 2026-12-15 failed the list case on 64-byte actions for that reason.
 func Cases() []Case {
 	str := func(n int) schema.Field { return schema.Field{Kind: "string", MaxBytes: n} }
 	textIn := retain(schema.Record{"instructions": str(512), "input": str(512)})
@@ -137,7 +142,7 @@ func Cases() []Case {
 		},
 		{
 			Name:    "list",
-			Request: effects.Request{ID: "conf-list", Key: "conf-list", Effect: "plan", Input: textIn, Output: retain(schema.Record{"steps": {Kind: "list", MaxItems: 5, MaxBytes: 2048, Element: schema.Record{"order": {Kind: "int"}, "action": str(64)}}}), Payload: map[string]schema.Value{"instructions": schema.Text("Return between one and three steps for making tea, numbered from 1."), "input": schema.Text("Plan it.")}},
+			Request: effects.Request{ID: "conf-list", Key: "conf-list", Effect: "plan", Input: textIn, Output: retain(schema.Record{"steps": {Kind: "list", MaxItems: 5, MaxBytes: 4096, Element: schema.Record{"order": {Kind: "int"}, "action": str(256)}}}), Payload: map[string]schema.Value{"instructions": schema.Text("Return between one and three steps for making tea, numbered from 1. Each action is a few words."), "input": schema.Text("Plan it.")}},
 			Fixture: `{"steps":[{"order":1,"action":"boil water"},{"order":2,"action":"steep"}]}`,
 			Check: func(v map[string]schema.Value) error {
 				rows, err := v["steps"].Records()
