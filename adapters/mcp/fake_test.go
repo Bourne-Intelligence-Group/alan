@@ -18,6 +18,9 @@ func TestMain(m *testing.M) {
 		fakeServer(mode, os.Getenv("ALAN_MCP_LOG"))
 		os.Exit(0)
 	}
+	if target := os.Getenv("ALAN_MCP_PROXY_CHILD"); target != "" {
+		proxyChild(target)
+	}
 	os.Exit(m.Run())
 }
 
