@@ -79,6 +79,10 @@ type Dialect interface {
 	// UnknownField is Text with one extra top-level field the protocol may add
 	// later. Its disposition is recorded, not required.
 	UnknownField(text string) string
+	// Answer removes reasoning or thinking parts from a reply, for a
+	// diagnostic excerpt of what decided the verdict. It returns the input
+	// unchanged when it cannot parse it.
+	Answer(response string) string
 }
 
 // Case is one required semantic check: a request and a validation of the

@@ -59,3 +59,22 @@ func target() conformance.Target {
 func TestConformanceFixtures(t *testing.T) { conformance.Fixtures(t, target()) }
 func TestEndpointSecurity(t *testing.T)    { conformance.Security(t, target()) }
 func TestLiveConformance(t *testing.T)     { conformance.Live(t, target(), "anthropic") }
+
+func (messages) Answer(response string) string {
+	var body map[string]any
+	if json.Unmarshal([]byte(response), &body) != nil {
+		return response
+	}
+	if blocks, ok := body["content"].([]any); ok {
+		kept := []any{}
+		for _, block := range blocks {
+			if m, ok := block.(map[string]any); ok && (m["type"] == "thinking" || m["type"] == "redacted_thinking") {
+				continue
+			}
+			kept = append(kept, block)
+		}
+		body["content"] = kept
+	}
+	b, _ := json.Marshal(body)
+	return string(b)
+}

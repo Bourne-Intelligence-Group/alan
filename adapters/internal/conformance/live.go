@@ -111,9 +111,9 @@ func Live(t *testing.T, tg Target, name string) {
 			t.Logf("%s: %s %s (model %q, status %d)", cs.Name, verdict, reason, c.ReturnedModel, c.HTTPStatus)
 			if verdict != "pass" {
 				// Keep a bounded, already scrubbed excerpt for diagnosis.
-				excerpt := c.Response
-				if len(excerpt) > 600 {
-					excerpt = excerpt[:600]
+				excerpt := tg.Dialect.Answer(c.Response)
+				if len(excerpt) > 1500 {
+					excerpt = excerpt[:1500]
 				}
 				t.Errorf("%s: %s; response excerpt: %s", cs.Name, reason, excerpt)
 			}

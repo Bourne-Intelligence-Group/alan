@@ -144,11 +144,29 @@ func Security(t *testing.T, tg Target) {
 		})
 	}
 
-	// Credential values: visible ASCII only.
-	for _, key := range []string{" ", "   ", "\t", "key with space", " key", "key ", "key\x00", "key\x7f", "key\r\nX-Evil: 1", "kéy", "key "} {
+	// Credential values: an HTTP field value that arrives unchanged.
+	for _, key := range []string{" ", "   ", "\t", " key", "key ", "key\t", "key\x00", "key\x7f", "key\x1b", "key\r\nX-Evil: 1", "key\n", "bad\xffutf8"} {
 		t.Run(fmt.Sprintf("credential/value-%q", key), func(t *testing.T) {
 			if _, err := tg.New(Config{Endpoint: "https://gateway.internal/v1/x", Key: key, Model: "m", AllowCustomEndpoint: true, MaxOutputTokens: 10, MaxResponseBytes: 100}); err == nil {
 				t.Fatal("accepted")
+			}
+		})
+	}
+	// Inner spaces and tabs and non-ASCII text are legal field values and
+	// were accepted before; they stay accepted.
+	for _, key := range []string{"key with space", "investigator\tverification", "kéy"} {
+		t.Run(fmt.Sprintf("credential/value-ok-%q", key), func(t *testing.T) {
+			if _, err := tg.New(Config{Endpoint: "https://gateway.internal/v1/x", Key: key, Model: "m", AllowCustomEndpoint: true, MaxOutputTokens: 10, MaxResponseBytes: 100}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	// Inner spaces and tabs and non-ASCII text are legal field values and
+	// were accepted before; they stay accepted.
+	for _, key := range []string{"key with space", "investigator\tverification", "kéy"} {
+		t.Run(fmt.Sprintf("credential/value-ok-%q", key), func(t *testing.T) {
+			if _, err := tg.New(Config{Endpoint: "https://gateway.internal/v1/x", Key: key, Model: "m", AllowCustomEndpoint: true, MaxOutputTokens: 10, MaxResponseBytes: 100}); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

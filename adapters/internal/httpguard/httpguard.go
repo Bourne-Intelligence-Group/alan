@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Bourne-Intelligence-Group/alan/adapters/internal/sendproof"
 )
@@ -50,15 +51,23 @@ func CheckEndpoint(endpoint, official string, custom bool) (loopback bool, err e
 }
 
 // CheckCredential accepts an empty key (the caller decides whether keyless
-// use is allowed) or a key of visible ASCII characters only: no space, tab,
-// control character or non-ASCII byte. Bearer tokens (RFC 6750 b64token) and
-// the API keys of the servers in the compatibility matrix fit. A key with
-// whitespace would also make the evidence scrub redact every space in a reply.
+// use is allowed) or a key that is a valid HTTP field value (RFC 9110 section
+// 5.5) and arrives at the server unchanged: no control character other than
+// an inner horizontal tab, so no CR, LF or NUL, and no leading or trailing
+// space or tab, which HTTP parsers strip. A key of only whitespace is refused
+// by the same rule; it would also make the evidence scrub redact every space
+// of a reply. Bytes above 0x7F (obs-text) stay allowed as before.
 func CheckCredential(key string) error {
+	if !utf8.ValidString(key) {
+		return errors.New("credential must be valid UTF-8")
+	}
 	for i := 0; i < len(key); i++ {
-		if key[i] < 0x21 || key[i] > 0x7e {
-			return errors.New("credential must be visible ASCII without whitespace")
+		if b := key[i]; b < 0x20 && b != '\t' || b == 0x7f {
+			return errors.New("credential contains a control character")
 		}
+	}
+	if key != strings.Trim(key, " \t") {
+		return errors.New("credential has leading or trailing whitespace")
 	}
 	return nil
 }

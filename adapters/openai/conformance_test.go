@@ -60,3 +60,22 @@ func target() conformance.Target {
 func TestConformanceFixtures(t *testing.T) { conformance.Fixtures(t, target()) }
 func TestEndpointSecurity(t *testing.T)    { conformance.Security(t, target()) }
 func TestLiveConformance(t *testing.T)     { conformance.Live(t, target(), "openai") }
+
+func (responses) Answer(response string) string {
+	var body map[string]any
+	if json.Unmarshal([]byte(response), &body) != nil {
+		return response
+	}
+	if items, ok := body["output"].([]any); ok {
+		kept := []any{}
+		for _, item := range items {
+			if m, ok := item.(map[string]any); ok && m["type"] == "reasoning" {
+				continue
+			}
+			kept = append(kept, item)
+		}
+		body["output"] = kept
+	}
+	b, _ := json.Marshal(body)
+	return string(b)
+}
