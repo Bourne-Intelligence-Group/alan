@@ -19,6 +19,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Bourne-Intelligence-Group/alan/adapters/internal/sendproof"
 )
 
 // HTTPStatusError is an HTTP answer without a JSON-RPC response in it.
@@ -122,13 +124,25 @@ func newHTTPConn(s Server) (*httpConn, error) {
 	h := &httpConn{url: s.URL, header: s.Header.Clone()}
 	// net/http's own transport resends a request only while its body is
 	// unread (bodyWatch has no GetBody), so it cannot duplicate a call.
-	h.client.Transport = &http.Transport{
-		Proxy:               http.ProxyFromEnvironment,
+	t := &http.Transport{
 		TLSClientConfig:     s.TLSClientConfig.Clone(),
 		ForceAttemptHTTP2:   true,
 		TLSHandshakeTimeout: 10 * time.Second,
 		IdleConnTimeout:     90 * time.Second,
 	}
+	if strings.HasPrefix(strings.ToLower(s.URL), "https://") {
+		// Through a proxy, TLS still runs end to end in a CONNECT tunnel.
+		t.Proxy = http.ProxyFromEnvironment
+	} else {
+		// A plaintext request goes to no proxy, and only to a loopback
+		// address: localhost is resolved once at dial time and every answer
+		// must be loopback (the rule adapters/internal/httpguard applies to
+		// the model adapters). Go's proxy exemption matches only lower-case
+		// "localhost", so with a proxy http://LOCALHOST would send the call
+		// and Server.Header in plaintext to the proxy.
+		t.DialContext = sendproof.NewLoopback(httpLookup).DialContext
+	}
+	h.client.Transport = t
 	// A followed redirect would send the call to a URL nobody configured.
 	h.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return h, nil
@@ -427,3 +441,7 @@ func headerValue(s string) string {
 	}
 	return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(s)) + "?="
 }
+
+// httpLookup resolves the host of a plaintext endpoint; nil selects the
+// default resolver. Tests replace it.
+var httpLookup sendproof.Lookup
