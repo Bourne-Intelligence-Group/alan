@@ -50,9 +50,16 @@ const MaxOutputTokensLimit = 16384
 // MaxOutputTokens is sent as max_tokens, which covers the model's thinking as
 // well as its answer. Current Claude models think adaptively, so a small value
 // can end a request with stop_reason max_tokens before any answer is written.
+//
+// AllowCustomEndpoint opts in to another server that speaks the Messages API,
+// such as a gateway or proxy: any https URL, or http to a loopback host
+// (including the name localhost). Plain http to any other host stays refused.
+// With a loopback endpoint, APIKey may be empty and no x-api-key header is
+// sent. Every prepared request retains its endpoint.
 type Config struct {
 	APIKey, Model, Endpoint, Effort   string
 	MaxOutputTokens, MaxResponseBytes int
+	AllowCustomEndpoint               bool
 }
 
 // Adapter is an effects.Adapter for the Claude Messages API.
@@ -65,17 +72,12 @@ func New(c Config) (*Adapter, error) {
 	if c.Endpoint == "" {
 		c.Endpoint = OfficialEndpoint
 	}
-	u, e := url.Parse(c.Endpoint)
-	if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, errors.New("invalid provider endpoint")
+	loopback, err := checkEndpoint(c.Endpoint, OfficialEndpoint, c.AllowCustomEndpoint)
+	if err != nil {
+		return nil, err
 	}
-	production := u.Scheme == "https" && u.Host == "api.anthropic.com" && u.Path == "/v1/messages"
-	ip := net.ParseIP(u.Hostname())
-	controlled := u.Scheme == "http" && ip != nil && ip.IsLoopback()
-	if !production && !controlled {
-		return nil, errors.New("provider requires official HTTPS or literal loopback test endpoint")
-	}
-	if c.APIKey == "" || strings.ContainsAny(c.APIKey, "\r\n") || !utf8.ValidString(c.APIKey) || c.Model == "" || !utf8.ValidString(c.Model) || c.MaxOutputTokens < 1 || c.MaxOutputTokens > MaxOutputTokensLimit || c.MaxResponseBytes < 1 || c.MaxResponseBytes > effects.MaxWireBytes {
+	keyless := c.APIKey == "" && c.AllowCustomEndpoint && loopback
+	if c.APIKey == "" && !keyless || strings.ContainsAny(c.APIKey, "\r\n") || !utf8.ValidString(c.APIKey) || c.Model == "" || !utf8.ValidString(c.Model) || c.MaxOutputTokens < 1 || c.MaxOutputTokens > MaxOutputTokensLimit || c.MaxResponseBytes < 1 || c.MaxResponseBytes > effects.MaxWireBytes {
 		return nil, errors.New("explicit model, runtime credential and bounded limits required")
 	}
 	if c.Effort != "" && !efforts[c.Effort] {
@@ -151,7 +153,7 @@ func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 		return p, errors.New("request encoding failed")
 	}
 	p.Wire = string(raw)
-	if strings.Contains(p.Wire, a.config.APIKey) {
+	if a.config.APIKey != "" && strings.Contains(p.Wire, a.config.APIKey) {
 		return p, errors.New("credential occurs in retained request")
 	}
 	p = effects.Freeze(p)
@@ -206,7 +208,9 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) (c effects.Ca
 		return c
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Api-Key", a.config.APIKey)
+	if a.config.APIKey != "" {
+		req.Header.Set("X-Api-Key", a.config.APIKey)
+	}
 	req.Header.Set("Anthropic-Version", APIVersion)
 	// A fresh transport and non-rewindable body disable net/http's connection retry path.
 	req.GetBody = nil
@@ -482,4 +486,28 @@ func bounded(s string, max int) string {
 		end--
 	}
 	return s[:end]
+}
+
+// checkEndpoint accepts the official URL, a literal loopback IP over http,
+// and, when custom is set, any https URL or http to localhost. It reports
+// whether the endpoint is loopback (where a key may be omitted).
+func checkEndpoint(endpoint, official string, custom bool) (loopback bool, err error) {
+	u, e := url.Parse(endpoint)
+	if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Host == "" {
+		return false, errors.New("invalid provider endpoint")
+	}
+	if endpoint == official {
+		return false, nil
+	}
+	ip := net.ParseIP(u.Hostname())
+	loopback = ip != nil && ip.IsLoopback() || custom && strings.EqualFold(u.Hostname(), "localhost")
+	switch {
+	case u.Scheme == "http" && loopback:
+		return true, nil
+	case custom && u.Scheme == "https":
+		return loopback, nil
+	case custom:
+		return false, errors.New("custom endpoint must be https, or http to a loopback host")
+	}
+	return false, errors.New("provider requires official HTTPS or literal loopback test endpoint; set AllowCustomEndpoint for another endpoint")
 }

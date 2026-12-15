@@ -2,7 +2,7 @@
 // agent in which a model looks up an order and may refund it.
 //
 //	first-agent init   STORE TASK
-//	first-agent run    STORE [--offline | [--provider anthropic|openai] --model ID]
+//	first-agent run    STORE [--offline | [--provider anthropic|openai] --model ID [--endpoint URL]]
 //	first-agent status STORE
 //	first-agent replay STORE
 package main
@@ -139,6 +139,7 @@ func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	offline := fs.Bool("offline", false, "answer with a scripted model")
 	provider := fs.String("provider", "anthropic", "anthropic (ANTHROPIC_API_KEY) or openai (OPENAI_API_KEY)")
 	model := fs.String("model", "", "the provider's model ID")
+	endpoint := fs.String("endpoint", "", "another server with the provider's API, such as http://localhost:11434/v1/responses for Ollama")
 	if err := fs.Parse(args); err != nil {
 		return nil, host.ErrUsage
 	}
@@ -150,9 +151,11 @@ func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	case *model == "":
 		return nil, errors.New("run needs --offline, or --model and the provider's API key")
 	case *provider == "anthropic":
-		tools["model"], err = anthropic.New(anthropic.Config{APIKey: os.Getenv("ANTHROPIC_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
+		tools["model"], err = anthropic.New(anthropic.Config{APIKey: os.Getenv("ANTHROPIC_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536,
+			Endpoint: *endpoint, AllowCustomEndpoint: *endpoint != ""})
 	case *provider == "openai":
-		tools["model"], err = openai.New(openai.Config{APIKey: os.Getenv("OPENAI_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
+		tools["model"], err = openai.New(openai.Config{APIKey: os.Getenv("OPENAI_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536,
+			Endpoint: *endpoint, AllowCustomEndpoint: *endpoint != ""})
 	default:
 		return nil, host.ErrUsage
 	}

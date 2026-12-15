@@ -22,27 +22,41 @@ import (
 // Config selects the provider and bounded call. New requires APIKey, Model,
 // positive MaxOutputTokens and positive MaxResponseBytes. An empty Endpoint
 // selects the official Responses URL. The zero configuration is invalid.
+//
+// AllowCustomEndpoint opts in to another server that speaks the Responses
+// API, such as Ollama, vLLM, LM Studio, OpenRouter, Azure OpenAI or a gateway:
+// any https URL, or http to a loopback host (including the name localhost).
+// Plain http to any other host stays refused, because the key would cross the
+// network in the clear. With a loopback endpoint, APIKey may be empty and no
+// credential header is sent. APIKeyHeader names the header that carries the
+// key: empty sends "Authorization: Bearer <key>"; any other name, such as
+// Azure's "api-key", sends the bare key in that header. Every prepared request
+// retains its endpoint, so a store records which server answered.
 type Config struct {
 	APIKey, Model, Endpoint           string
 	MaxOutputTokens, MaxResponseBytes int
+	AllowCustomEndpoint               bool
+	APIKeyHeader                      string
 }
+
+// OfficialEndpoint is the Responses URL that an empty Config.Endpoint selects.
+const OfficialEndpoint = "https://api.openai.com/v1/responses"
+
 type Adapter struct{ config Config }
 
 func New(c Config) (*Adapter, error) {
 	if c.Endpoint == "" {
-		c.Endpoint = "https://api.openai.com/v1/responses"
+		c.Endpoint = OfficialEndpoint
 	}
-	u, e := url.Parse(c.Endpoint)
-	if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, errors.New("invalid provider endpoint")
+	loopback, err := checkEndpoint(c.Endpoint, OfficialEndpoint, c.AllowCustomEndpoint)
+	if err != nil {
+		return nil, err
 	}
-	production := u.Scheme == "https" && u.Host == "api.openai.com" && u.Path == "/v1/responses"
-	ip := net.ParseIP(u.Hostname())
-	controlled := u.Scheme == "http" && ip != nil && ip.IsLoopback()
-	if !production && !controlled {
-		return nil, errors.New("provider requires official HTTPS or literal loopback test endpoint")
+	if c.APIKeyHeader != "" && !validHeaderName(c.APIKeyHeader) {
+		return nil, errors.New("invalid APIKeyHeader")
 	}
-	if c.APIKey == "" || strings.ContainsAny(c.APIKey, "\r\n") || !utf8.ValidString(c.APIKey) || c.Model == "" || !utf8.ValidString(c.Model) || c.MaxOutputTokens < 1 || c.MaxOutputTokens > 32768 || c.MaxResponseBytes < 1 || c.MaxResponseBytes > effects.MaxWireBytes {
+	keyless := c.APIKey == "" && c.AllowCustomEndpoint && loopback
+	if c.APIKey == "" && !keyless || strings.ContainsAny(c.APIKey, "\r\n") || !utf8.ValidString(c.APIKey) || c.Model == "" || !utf8.ValidString(c.Model) || c.MaxOutputTokens < 1 || c.MaxOutputTokens > 32768 || c.MaxResponseBytes < 1 || c.MaxResponseBytes > effects.MaxWireBytes {
 		return nil, errors.New("explicit model, runtime credential and bounded limits required")
 	}
 	return &Adapter{config: c}, nil
@@ -108,7 +122,7 @@ func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 		return p, errors.New("request encoding failed")
 	}
 	p.Wire = string(raw)
-	if strings.Contains(p.Wire, a.config.APIKey) {
+	if a.config.APIKey != "" && strings.Contains(p.Wire, a.config.APIKey) {
 		return p, errors.New("credential occurs in retained request")
 	}
 	p = effects.Freeze(p)
@@ -160,7 +174,13 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) (c effects.Ca
 		return c
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+a.config.APIKey)
+	switch {
+	case a.config.APIKey == "":
+	case a.config.APIKeyHeader == "":
+		req.Header.Set("Authorization", "Bearer "+a.config.APIKey)
+	default:
+		req.Header.Set(a.config.APIKeyHeader, a.config.APIKey)
+	}
 	// Use a fixed ASCII digest-sized identifier, without interpreting it as deduplication.
 	req.Header.Set("X-Client-Request-Id", ClientRequestID(p.Request.Key))
 	// A fresh transport and non-rewindable body disable net/http's connection retry path.
@@ -449,4 +469,43 @@ func jsonValue(v schema.Value) (any, error) {
 		return out, nil
 	}
 	return nil, errors.New("record input encoding failed")
+}
+
+// checkEndpoint accepts the official URL, a literal loopback IP over http,
+// and, when custom is set, any https URL or http to localhost. It reports
+// whether the endpoint is loopback (where a key may be omitted).
+func checkEndpoint(endpoint, official string, custom bool) (loopback bool, err error) {
+	u, e := url.Parse(endpoint)
+	if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Host == "" {
+		return false, errors.New("invalid provider endpoint")
+	}
+	if endpoint == official {
+		return false, nil
+	}
+	ip := net.ParseIP(u.Hostname())
+	loopback = ip != nil && ip.IsLoopback() || custom && strings.EqualFold(u.Hostname(), "localhost")
+	switch {
+	case u.Scheme == "http" && loopback:
+		return true, nil
+	case custom && u.Scheme == "https":
+		return loopback, nil
+	case custom:
+		return false, errors.New("custom endpoint must be https, or http to a loopback host")
+	}
+	return false, errors.New("provider requires official HTTPS or literal loopback test endpoint; set AllowCustomEndpoint for another endpoint")
+}
+
+// validHeaderName accepts an HTTP token that is not a header the adapter sets
+// itself.
+func validHeaderName(name string) bool {
+	switch strings.ToLower(name) {
+	case "content-type", "content-length", "host":
+		return false
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("!#$%&'*+-.^_`|~", r)) {
+			return false
+		}
+	}
+	return name != ""
 }
