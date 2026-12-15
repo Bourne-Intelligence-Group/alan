@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -227,5 +228,8 @@ func scanInspectionTable(ctx context.Context, q queryer, table string, strict bo
 		}
 		records = append(records, record)
 	}
-	return records, rows.Err()
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	return records, joinScannedDocuments(ctx, q, table, records)
 }

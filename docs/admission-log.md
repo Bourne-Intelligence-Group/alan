@@ -71,6 +71,10 @@ Each of these has a test that shows `Replay` accepting it (`TestAdmissionLogBoun
 
 `AdmissionLogReport.UnconsumedClosed` counts observations addressed to a closed run that no step consumed. They are logged and verified, but no decision ever read them.
 
+## List-segment stores
+
+`Provision.ListSegments` creates the list-segment twin of a log format (126–135), which stores each list value once instead of in every history row. Its log is the twin's: each `commit` record hashes the reconstructed row, so record digests match the twin's for the same computation, and only the `store` record, which names the format, differs. [List segments](list-segments.md)
+
 ## Cost
 
 Measured once with `BenchmarkAdmissionCost` (`internal/executor/admission_cost_bench_test.go`) on one fixture: admitting 100 or 1,000 observations took about 1.8 to 1.9 times as long with the log, the store was 18% to 35% larger, and `Replay` took 1.05 to 1.2 times as long. These are descriptive figures from one machine, not a bound.

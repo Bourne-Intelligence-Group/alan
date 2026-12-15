@@ -79,7 +79,7 @@ var admissionLines = map[int]admissionLine{
 // admissionLogFor maps a format without a log to its log format.
 func admissionLogFor(body int) (int, bool) {
 	for n, line := range admissionLines {
-		if line.body == body {
+		if line.body == body && !hasListSegments(n) {
 			return n, true
 		}
 	}
@@ -339,6 +339,17 @@ func admissionDigest(ctx context.Context, q queryer, kind, ref string, creation 
 		if !found {
 			return nil, errAdmissionRowMissing
 		}
+		// A list-segment store's record covers the reconstructed row, the
+		// bytes its twin format stores (ALN-104).
+		if segmented, err := segmentedStore(ctx, q); err != nil {
+			return nil, err
+		} else if segmented {
+			h, err := loadHistoryRow(ctx, q, RunID{subject, generation}, sequence)
+			if err != nil {
+				return nil, err
+			}
+			row[6], row[7] = h.successor, h.intents
+		}
 		fields = row
 	case "format":
 		from, ok1 := num(0)
@@ -436,6 +447,13 @@ func admissionGate(ctx context.Context, q queryer) error {
 	}
 	if err = q.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE name IN ('admission_profile','admission_log','admission_head','admission_anchors')").Scan(&tables); err != nil {
 		return err
+	}
+	var listTables int
+	if err = q.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('list_segments','list_items','list_refs')").Scan(&listTables); err != nil {
+		return err
+	}
+	if (listTables != 0) != hasListSegments(stored) || (listTables != 0 && listTables != 3) {
+		return fmt.Errorf("format %d and its list-segment tables disagree: %w", stored, ErrVersion)
 	}
 	line, digest := admissionLines[stored]
 	if !digest {

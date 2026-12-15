@@ -84,6 +84,15 @@ type Provision struct {
 	// 110-119), so Replay detects out-of-band edits of observations, run
 	// bindings and history. Other lines have no log form and ignore this.
 	WithoutAdmissionLog bool `json:",omitempty"`
+	// ListSegments creates the list-segment twin (formats 126-135) of the
+	// admission-log format Create would otherwise make: every list value in
+	// history rows and intent and attempt descriptors is stored once, in
+	// append-only chained segments, so a run whose lists grow each step (a
+	// tool loop's transcript) grows linearly instead of quadratically. Every
+	// row reads back byte for byte as the twin format stores it. It needs the
+	// admission log, so a line without a log form, or WithoutAdmissionLog,
+	// fails with ErrVersion.
+	ListSegments bool `json:",omitempty"`
 }
 
 // testWithoutAdmissionLog is false in every production binary. The executor's
@@ -147,6 +156,7 @@ type Store struct {
 
 	execution          *staticExecution
 	intentKinds        *intentKindCache // protected by mu; see intent_kinds.go
+	segments           segmentCache     // list-segment writer cache, protected by mu; nil unless 126-135
 	executionFallbacks uint64
 	dispatchAdmissions bool // scoped ordinary adapter admissions are journaled in this format
 	release            bool // formats 47-54 (Phase 4E release)
@@ -619,6 +629,11 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			version = logged
 		}
 	}
+	if p.ListSegments {
+		if version = segmentFormatFor(version); version == 0 {
+			return ErrVersion
+		}
+	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO metadata VALUES(1,?,?,?,?)", version, SemanticVersion, ExternalKeyVersion, s.namespace); err != nil {
 		return err
 	}
@@ -626,6 +641,12 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		if err = createAdmissionTables(ctx, tx, version); err != nil {
 			return err
 		}
+	}
+	if hasListSegments(version) {
+		if _, err = tx.ExecContext(ctx, listSegmentSchema); err != nil {
+			return err
+		}
+		s.segments = segmentCache{}
 	}
 	if hasAssetScopeFormat(body) {
 		if err = writeAssetScopes(ctx, tx, p); err != nil {
@@ -932,6 +953,11 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 	s.release = isReleaseFormat(stored)
 	s.peerSettlement = isPeerSettlementFormat(stored)
 	s.templateAdmission = isTemplateAdmissionFormat(stored)
+	if physical, e := physicalSchemaNumber(ctx, tx); e != nil {
+		return nil, e
+	} else if hasListSegments(physical) {
+		s.segments = segmentCache{} // writer state comes only from committed rows
+	}
 	s.namespace = report.Namespace
 	for _, r := range report.Runs {
 		if r.Projection.Status != "open" {
@@ -1225,7 +1251,16 @@ func (s *Store) Commit(ctx context.Context, a Authority, selected string) (RunSt
 			return RunState{}, err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO history VALUES(?,?,?,?,?,?,?,?)", r.ID.Subject, r.ID.Generation, r.Sequence, r.Epoch, r.Revision, selectedArg, successor, intents); err != nil {
+	storedSuccessor, storedIntents := successor, intents
+	if s.segments != nil {
+		if storedSuccessor, err = storeDocument(ctx, tx, s.segments, r.ID, historySuccessorDoc(r.ID, r.Sequence), successor); err != nil {
+			return RunState{}, err
+		}
+		if storedIntents, err = storeDocument(ctx, tx, s.segments, r.ID, historyIntentsDoc(r.ID, r.Sequence), intents); err != nil {
+			return RunState{}, err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO history VALUES(?,?,?,?,?,?,?,?)", r.ID.Subject, r.ID.Generation, r.Sequence, r.Epoch, r.Revision, selectedArg, storedSuccessor, storedIntents); err != nil {
 		return RunState{}, err
 	}
 	if err = appendAdmission(ctx, tx, "commit", admissionRef(r.ID.Subject, r.ID.Generation, r.Sequence)); err != nil {
@@ -1238,6 +1273,11 @@ func (s *Store) Commit(ctx context.Context, a Authority, selected string) (RunSt
 		b, e := json.Marshal(intent)
 		if e != nil {
 			return RunState{}, e
+		}
+		if s.segments != nil {
+			if b, err = storeDocument(ctx, tx, s.segments, r.ID, intentDoc(intent.ID), b); err != nil {
+				return RunState{}, err
+			}
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO intents VALUES(?,?,?,?,?,?,?)", intent.ID, r.ID.Subject, r.ID.Generation, r.Sequence, intent.Ordinal, r.Revision, b); err != nil {
 			return RunState{}, err

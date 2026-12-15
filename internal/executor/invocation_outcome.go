@@ -570,7 +570,8 @@ func (s *Store) SettleInvocation(ctx context.Context, operation string) (Admissi
 
 func captureCompositionIntents(ctx context.Context, tx *sql.Tx, freeze *compositionFreeze, members []RunID) error {
 	// All member intent rows at this transaction are the committed prefix. No
-	// future member commit can become part of these retained lists.
+	// future member commit can become part of these retained lists. Only each
+	// intent's ID and Kind are read, which a list-segment skeleton keeps.
 	for _, m := range members {
 		rows, e := tx.QueryContext(ctx,
 			"SELECT descriptor FROM intents WHERE subject=? AND generation=? ORDER BY sequence,ordinal",

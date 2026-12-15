@@ -95,6 +95,11 @@ func (c *intentKindCache) read(ctx context.Context, q queryer) (map[string]strin
 			delete(c.entries, id)
 			return nil, err
 		}
+		stored := int64(len(raw))
+		if raw, err = loadDocument(ctx, q, intentDoc(id), raw); err != nil {
+			delete(c.entries, id)
+			return nil, err
+		}
 		c.decoded++
 		var intent Intent
 		if err = decode(raw, &intent); err != nil {
@@ -102,7 +107,7 @@ func (c *intentKindCache) read(ctx context.Context, q queryer) (map[string]strin
 			return nil, corrupt("intent JSON: %v", err)
 		}
 		e := listed[id]
-		if intent.ID != id || intent.Run != (RunID{e.subject, e.generation}) || intent.Sequence != e.sequence || intent.Ordinal != e.ordinal || int64(len(raw)) != e.descriptorLength {
+		if intent.ID != id || intent.Run != (RunID{e.subject, e.generation}) || intent.Sequence != e.sequence || intent.Ordinal != e.ordinal || stored != e.descriptorLength {
 			delete(c.entries, id)
 			return nil, corrupt("intent identity")
 		}

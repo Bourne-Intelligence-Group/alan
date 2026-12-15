@@ -72,10 +72,20 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 120, 121 | Research's Phase 4E release line: ordinary computation with the admission log and operator release of unknown adapter awaits, and its receipt-conflict promotion | — | — | Research only. Never used here. |
 | 122, 123 | Research's Phase 4F template-admission line: composition drain v2 with the admission log and templates admitted at run time, and its receipt-conflict promotion | — | — | Research only. Never used here. |
 | 124, 125 | Research's Phase 4I peer settlement line: its release line 120 plus adoption of a peer's answer, and its receipt-conflict promotion | — | — | Research only. Never used here. |
+| 126 | List-segment twin of 110 (`alan/ordinary/log-v1/segments-v1`, `Provision.ListSegments`) | `ordinarySegmentSchema` (`segments.go`) | unscoped | Not used |
+| 127 | List-segment twin of 111 | `compositionDrainSegmentSchema` | unscoped | Not used |
+| 128 | List-segment twin of 112 | `reconciliationDrainSegmentSchema` | unscoped | Not used |
+| 129 | List-segment twin of 113 (126 promoted) | `ordinarySegmentConflictSchema` | unscoped | Not used |
+| 130 | List-segment twin of 114 (127 promoted) | `compositionDrainSegmentConflictSchema` | unscoped | Not used |
+| 131 | List-segment twin of 115 (128 promoted) | `reconciliationDrainSegmentConflictSchema` | unscoped | Not used |
+| 132 | List-segment twin of 116 | `scopedOrdinarySegmentSchema` | scoped | Not used |
+| 133 | List-segment twin of 117 (132 promoted) | `scopedOrdinarySegmentConflictSchema` | scoped | Not used |
+| 134 | List-segment twin of 118 | `scopedCompositionDrainSegmentSchema` | scoped | Not used |
+| 135 | List-segment twin of 119 (134 promoted) | `scopedCompositionDrainSegmentConflictSchema` | scoped | Not used |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**61 is the first unreserved number.** Numbers 61–99 and from 126 up are free. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**61 is the first unreserved number.** Numbers 61–99 and from 136 up are free. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Admission log (110–119), assigned 2026-12-13 (ALN-81)
 
@@ -86,6 +96,15 @@ The port of research's Phase 2E admission log (research `fe78de10`, [port note](
 - **Defaults.** `Create` gives each of the five unpromoted bodies its log form unless `Provision.WithoutAdmissionLog` is set. `MigrateAdmissionLog` maps all ten bodies to their log form.
 - **Which lines.** The lines a new deployment most often gets: ordinary and composition drain v2, each unscoped and asset-scoped, and the reconciliation drain. Ten numbers cannot cover more. Composition v1 (4, 5), dispatch admission and continuation (9–12, 39–46), request authority (13–16), asset-scoped reconciliation drain (36), release (47–50) and template admission (57–60) have no log form. A log form for any of them needs a new block, reserved in both halves first.
 - **Not research's numbers.** Research's 100–109 are the same protocol on research's lines, with markers `alan-research/<line>/log-v1`. Neither repository reads the other's.
+
+## List segments (126–135), assigned 2026-12-15 (ALN-104)
+
+From audit finding CX-20261215-1 (quadratic tool-loop history), design approved by Jake on 2026-12-15; recorded in alan-research's registry in the same block. Each number is a row of `admissionLines`, added by `segments.go` from its twin in `segmentTwins`, with the twin's lineage plus `/segments-v1` (before any `+receipt-conflict`). [List segments](../list-segments.md)
+
+- **Body and rules** are the twin's: 126→110, 127→111, 128→112, 129→113, 130→114, 131→115, 132→116, 133→117, 134→118, 135→119. Only the physical form of history rows and intent, attempt and adapter-attempt descriptors differs: lists are stored once in the tables `list_segments`, `list_items` and `list_refs`, which exist exactly on these numbers.
+- **Promotion** follows the twin: 126→129, 127→130, 128→131, 132→133, 134→135.
+- **Created only on request.** `Provision.ListSegments` maps the log format `Create` would make to its twin, and needs the log. There is no migration into or out of these numbers.
+- **Lines without twins.** Release, peer settlement and template admission (47–60) and every line without a log form.
 
 ## Phase 4F template admission (122–123 research), 2026-12-12 (ALN-62)
 

@@ -94,6 +94,10 @@ func loadIntent(ctx context.Context, q queryer, id string) (retainedIntent, erro
 	if err := q.QueryRowContext(ctx, "SELECT source_revision,descriptor FROM intents WHERE id=?", id).Scan(&r.revision, &r.raw); err != nil {
 		return r, err
 	}
+	var err error
+	if r.raw, err = loadDocument(ctx, q, intentDoc(id), r.raw); err != nil {
+		return r, err
+	}
 	if err := decode(r.raw, &r.Intent); err != nil {
 		return r, err
 	}
@@ -131,6 +135,9 @@ func (s *Store) AuthorizeIntent(ctx context.Context, id string) (Authorization, 
 	authID := identity("authorization", id)
 	var old, raw []byte
 	err = tx.QueryRowContext(ctx, "SELECT descriptor,result FROM attempts WHERE id=?", authID).Scan(&old, &raw)
+	if err == nil {
+		old, err = loadDocument(ctx, tx, attemptDoc(authID), old)
+	}
 	if err == nil {
 		if !bytes.Equal(old, descriptor) {
 			return Authorization{}, ErrConflict
@@ -187,7 +194,13 @@ func (s *Store) AuthorizeIntent(ctx context.Context, id string) (Authorization, 
 	if err != nil {
 		return result, err
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO attempts VALUES(?,?,?,?)", authID, id, descriptor, raw); err != nil {
+	stored := descriptor
+	if s.segments != nil {
+		if stored, err = storeDocument(ctx, tx, s.segments, intent.Run, attemptDoc(authID), descriptor); err != nil {
+			return result, err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO attempts VALUES(?,?,?,?)", authID, id, stored, raw); err != nil {
 		return result, err
 	}
 	if err = s.recordCompositionSource(ctx, tx, compositionAuthorizationFact, id); err != nil {
@@ -554,6 +567,10 @@ func validatedAuthorization(ctx context.Context, q queryer, id string) (Authoriz
 	var intentID string
 	var descriptor, result []byte
 	if err := q.QueryRowContext(ctx, "SELECT intent_id,descriptor,result FROM attempts WHERE id=?", id).Scan(&intentID, &descriptor, &result); err != nil {
+		return auth, err
+	}
+	descriptor, err := loadDocument(ctx, q, attemptDoc(id), descriptor)
+	if err != nil {
 		return auth, err
 	}
 	intent, e := loadIntent(ctx, q, intentID)

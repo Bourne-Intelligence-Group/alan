@@ -40,6 +40,7 @@ var (
 	studyCases = flag.String("study.cases", "fixed:4:1024,fixed:8:1024", "comma-separated kind:turns:bytes[:restartEvery]; kind is fixed, variable or mixed")
 	studyOut   = flag.String("study.out", "", "append one JSON line per case to this file")
 	studyDump  = flag.String("study.dump", "", "directory to keep each case's store in (for the representation prototypes)")
+	studySeg   = flag.Bool("study.segments", false, "create list-segment stores (Provision.ListSegments, formats 126-135)")
 )
 
 type studyCase struct {
@@ -50,6 +51,7 @@ type studyCase struct {
 
 type studyResult struct {
 	Case               studyCase
+	ListSegments       bool
 	Admissible         bool
 	WorstTranscript    int
 	Status             string
@@ -220,6 +222,8 @@ func runStudyCase(t *testing.T, c studyCase) studyResult {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p.ListSegments = *studySeg
+	r.ListSegments = *studySeg
 	var script []alantest.Proposal
 	var info int64
 	for i := 0; i < c.Turns-1; i++ {
@@ -337,6 +341,7 @@ func runStudyCase(t *testing.T, c studyCase) studyResult {
 		{"runs", "projection"}, {"runs", "initial"}, {"terminal_obligations", "outcome"}, {"admissions", "descriptor"},
 		{"admissions", "result"}, {"adapter_attempts", "descriptor"}, {"adapter_results", "descriptor"},
 		{"attempts", "descriptor"}, {"attempts", "result"}, {"programs", "bytes"}, {"settlements", "descriptor"},
+		{"list_items", "item"}, {"list_items", "chain"}, {"list_refs", "doc"}, {"list_refs", "chain"},
 	} {
 		var n sql.NullInt64
 		if err := db.QueryRow(fmt.Sprintf("SELECT sum(length(%s)) FROM %s", col[1], col[0])).Scan(&n); err == nil {
@@ -362,12 +367,21 @@ func runStudyCase(t *testing.T, c studyCase) studyResult {
 	db.QueryRow("PRAGMA page_count").Scan(&pages)
 	db.QueryRow("PRAGMA page_size").Scan(&pageSize)
 	r.FileBytes = pages * pageSize
-	r.HistoryBytes = r.Columns["history.successor"] + r.Columns["history.intents"]
+	// In a list-segment store the history columns hold skeletons; the
+	// segment tables hold their lists.
+	r.HistoryBytes = r.Columns["history.successor"] + r.Columns["history.intents"] + r.Columns["list_items.item"] + r.Columns["list_items.chain"]
 
 	var last []byte
 	var lastSeq int64
 	if err := db.QueryRow("SELECT sequence,successor FROM history ORDER BY sequence DESC LIMIT 1").Scan(&lastSeq, &last); err != nil {
 		t.Fatal(err)
+	}
+	if *studySeg {
+		// The history column holds a skeleton here; the run's current
+		// projection is kept whole and equals the last successor.
+		if err := db.QueryRow("SELECT projection FROM runs LIMIT 1").Scan(&last); err != nil {
+			t.Fatal(err)
+		}
 	}
 	r.FinalProjection = int64(len(last))
 	var generic struct {

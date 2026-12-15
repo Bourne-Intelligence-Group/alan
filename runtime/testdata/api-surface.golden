@@ -957,6 +957,7 @@ runtime.Provision: struct
 	field PeerSettlement bool `json:",omitempty"`
 	field TemplateAdmission bool `json:",omitempty"`
 	field WithoutAdmissionLog bool `json:",omitempty"`
+	field ListSegments bool `json:",omitempty"`
 
 runtime.RunOptions: struct
 	field Adapters map[string]effects.Adapter

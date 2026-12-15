@@ -223,8 +223,10 @@ tools := map[string]author.Tool{
   `Replay` holds one history row at a time. The transcript's list bound (1 MiB)
   limits `Turns` to about 79 with 1 KiB results, 8 with 10 KiB and 429 with
   128 bytes. Nothing is truncated or summarized to stay under it: plan for
-  fewer turns per run, or a new run per task. A more compact history format is
-  under design (CX-20261215-1).
+  fewer turns per run, or a new run per task. With `Provision.ListSegments`
+  (formats 126–135) each list is stored once and retained bytes grow about
+  linearly instead; model requests still carry the whole transcript
+  ([list segments](list-segments.md)).
 - Tests stop the owner between commits at every step boundary of a three-turn
   run and resume it in a new owner. Process kills during dispatch are covered by
   the runtime's general crash tests, not by tool-loop-specific ones.

@@ -220,8 +220,14 @@ func seedLegacyEffect(t *testing.T, path string, version int, id string) {
 // with or without its admission log, and records one external receipt.
 func seedEffect(t *testing.T, ctx context.Context, path string, version int, id string, withoutLog bool) {
 	t.Helper()
+	seedEffectWith(t, ctx, path, version, id, func(p *Provision) { p.WithoutAdmissionLog = withoutLog })
+}
+
+// seedEffectWith is seedEffect with adjust applied to the provision.
+func seedEffectWith(t *testing.T, ctx context.Context, path string, version int, id string, adjust func(*Provision)) {
+	t.Helper()
 	p := externalProvision(t, "http://127.0.0.1:1", "non-idempotent")
-	p.WithoutAdmissionLog = withoutLog
+	adjust(&p)
 	if version == 17 || version == 35 {
 		p.AssetScopes = map[string][]string{}
 	}
