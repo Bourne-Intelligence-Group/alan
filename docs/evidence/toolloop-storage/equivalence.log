@@ -1,0 +1,109 @@
+--- PASS: TestSplitJoinRoundTrip (0.00s)
+    study_test.go:128: fixed-10-1024-r0             C1-full                rows= 117 bytes=  1269760
+    study_test.go:128: fixed-10-1024-r0             C1z-full-flate         rows= 117 bytes=   565248
+    study_test.go:128: fixed-10-1024-r0             C2-segments            rows= 117 bytes=   438272
+    study_test.go:128: fixed-10-1024-r0             C3-content-addressed   rows= 117 bytes=   610304
+    study_test.go:128: fixed-10-1024-r0             C4-delta-K16           rows= 117 bytes=   417792
+    study_test.go:128: fixed-10-128-r0              C1-full                rows= 117 bytes=   684032
+    study_test.go:128: fixed-10-128-r0              C1z-full-flate         rows= 117 bytes=   167936
+    study_test.go:128: fixed-10-128-r0              C2-segments            rows= 117 bytes=   184320
+    study_test.go:128: fixed-10-128-r0              C3-content-addressed   rows= 117 bytes=   565248
+    study_test.go:128: fixed-10-128-r0              C4-delta-K16           rows= 117 bytes=   208896
+    study_test.go:128: fixed-100-128-r0             C1-full                rows=1197 bytes= 52301824
+    study_test.go:128: fixed-100-128-r0             C1z-full-flate         rows=1197 bytes=  9416704
+    study_test.go:128: fixed-100-128-r0             C2-segments            rows=1197 bytes=  1777664
+    study_test.go:128: fixed-100-128-r0             C3-content-addressed   rows=1197 bytes=  6057984
+    study_test.go:128: fixed-100-128-r0             C4-delta-K16           rows=1197 bytes=  4648960
+    study_test.go:128: fixed-16-1024-r0             C1-full                rows= 189 bytes=  3076096
+    study_test.go:128: fixed-16-1024-r0             C1z-full-flate         rows= 189 bytes=  1355776
+    study_test.go:128: fixed-16-1024-r0             C2-segments            rows= 189 bytes=   765952
+    study_test.go:128: fixed-16-1024-r0             C3-content-addressed   rows= 189 bytes=   995328
+    study_test.go:128: fixed-16-1024-r0             C4-delta-K16           rows= 189 bytes=   720896
+    study_test.go:128: fixed-16-1024-r1             C1-full                rows= 189 bytes=  3076096
+    study_test.go:128: fixed-16-1024-r1             C1z-full-flate         rows= 189 bytes=  1355776
+    study_test.go:128: fixed-16-1024-r1             C2-segments            rows= 189 bytes=   765952
+    study_test.go:128: fixed-16-1024-r1             C3-content-addressed   rows= 189 bytes=   995328
+    study_test.go:128: fixed-16-1024-r1             C4-delta-K16           rows= 189 bytes=   720896
+    study_test.go:128: fixed-2-10240-r0             C1-full                rows=  21 bytes=   270336
+    study_test.go:128: fixed-2-10240-r0             C1z-full-flate         rows=  21 bytes=   122880
+    study_test.go:128: fixed-2-10240-r0             C2-segments            rows=  21 bytes=   188416
+    study_test.go:128: fixed-2-10240-r0             C3-content-addressed   rows=  21 bytes=   196608
+    study_test.go:128: fixed-2-10240-r0             C4-delta-K16           rows=  21 bytes=   192512
+    study_test.go:128: fixed-32-1024-r0             C1-full                rows= 381 bytes= 11747328
+    study_test.go:128: fixed-32-1024-r0             C1z-full-flate         rows= 381 bytes=  5169152
+    study_test.go:128: fixed-32-1024-r0             C2-segments            rows= 381 bytes=  1638400
+    study_test.go:128: fixed-32-1024-r0             C3-content-addressed   rows= 381 bytes=  2048000
+    study_test.go:128: fixed-32-1024-r0             C4-delta-K16           rows= 381 bytes=  1789952
+    study_test.go:128: fixed-32-1024-r25            C1-full                rows= 381 bytes= 11747328
+    study_test.go:128: fixed-32-1024-r25            C1z-full-flate         rows= 381 bytes=  5169152
+    study_test.go:128: fixed-32-1024-r25            C2-segments            rows= 381 bytes=  1638400
+    study_test.go:128: fixed-32-1024-r25            C3-content-addressed   rows= 381 bytes=  2048000
+    study_test.go:128: fixed-32-1024-r25            C4-delta-K16           rows= 381 bytes=  1789952
+    study_test.go:128: fixed-32-128-r0              C1-full                rows= 381 bytes=  5730304
+    study_test.go:128: fixed-32-128-r0              C1z-full-flate         rows= 381 bytes=  1261568
+    study_test.go:128: fixed-32-128-r0              C2-segments            rows= 381 bytes=   573440
+    study_test.go:128: fixed-32-128-r0              C3-content-addressed   rows= 381 bytes=  1912832
+    study_test.go:128: fixed-32-128-r0              C4-delta-K16           rows= 381 bytes=   856064
+    study_test.go:128: fixed-4-1024-r0              C1-full                rows=  45 bytes=   241664
+    study_test.go:128: fixed-4-1024-r0              C1z-full-flate         rows=  45 bytes=   110592
+    study_test.go:128: fixed-4-1024-r0              C2-segments            rows=  45 bytes=   139264
+    study_test.go:128: fixed-4-1024-r0              C3-content-addressed   rows=  45 bytes=   221184
+    study_test.go:128: fixed-4-1024-r0              C4-delta-K16           rows=  45 bytes=   139264
+    study_test.go:128: fixed-4-10240-r0             C1-full                rows=  45 bytes=  1204224
+    study_test.go:128: fixed-4-10240-r0             C1z-full-flate         rows=  45 bytes=   679936
+    study_test.go:128: fixed-4-10240-r0             C2-segments            rows=  45 bytes=   507904
+    study_test.go:128: fixed-4-10240-r0             C3-content-addressed   rows=  45 bytes=   540672
+    study_test.go:128: fixed-4-10240-r0             C4-delta-K16           rows=  45 bytes=   544768
+    study_test.go:128: fixed-64-1024-r0             C1-full                rows= 765 bytes= 45797376
+    study_test.go:128: fixed-64-1024-r0             C1z-full-flate         rows= 765 bytes= 20033536
+    study_test.go:128: fixed-64-1024-r0             C2-segments            rows= 765 bytes=  3395584
+    study_test.go:128: fixed-64-1024-r0             C3-content-addressed   rows= 765 bytes=  4120576
+    study_test.go:128: fixed-64-1024-r0             C4-delta-K16           rows= 765 bytes=  4886528
+    study_test.go:128: fixed-79-1024-r0             C1-full                rows= 945 bytes= 69459968
+    study_test.go:128: fixed-79-1024-r0             C1z-full-flate         rows= 945 bytes= 30318592
+    study_test.go:128: fixed-79-1024-r0             C2-segments            rows= 945 bytes=  4210688
+    study_test.go:128: fixed-79-1024-r0             C3-content-addressed   rows= 945 bytes=  5083136
+    study_test.go:128: fixed-79-1024-r0             C4-delta-K16           rows= 945 bytes=  6881280
+    study_test.go:128: fixed-8-1024-r0              C1-full                rows=  93 bytes=   839680
+    study_test.go:128: fixed-8-1024-r0              C1z-full-flate         rows=  93 bytes=   360448
+    study_test.go:128: fixed-8-1024-r0              C2-segments            rows=  93 bytes=   331776
+    study_test.go:128: fixed-8-1024-r0              C3-content-addressed   rows=  93 bytes=   479232
+    study_test.go:128: fixed-8-1024-r0              C4-delta-K16           rows=  93 bytes=   315392
+    study_test.go:128: fixed-8-10240-r0             C1-full                rows=  93 bytes=  4763648
+    study_test.go:128: fixed-8-10240-r0             C1z-full-flate         rows=  93 bytes=  3076096
+    study_test.go:128: fixed-8-10240-r0             C2-segments            rows=  93 bytes=  1155072
+    study_test.go:128: fixed-8-10240-r0             C3-content-addressed   rows=  93 bytes=  1228800
+    study_test.go:128: fixed-8-10240-r0             C4-delta-K16           rows=  93 bytes=  1355776
+    study_test.go:128: mixed-32-1024-r0             C1-full                rows= 408 bytes= 12079104
+    study_test.go:128: mixed-32-1024-r0             C1z-full-flate         rows= 408 bytes=  4755456
+    study_test.go:128: mixed-32-1024-r0             C2-segments            rows= 408 bytes=  1560576
+    study_test.go:128: mixed-32-1024-r0             C3-content-addressed   rows= 408 bytes=  2064384
+    study_test.go:128: mixed-32-1024-r0             C4-delta-K16           rows= 408 bytes=  2105344
+    study_test.go:128: variable-32-1024-r0          C1-full                rows= 381 bytes= 11710464
+    study_test.go:128: variable-32-1024-r0          C1z-full-flate         rows= 381 bytes=  5144576
+    study_test.go:128: variable-32-1024-r0          C2-segments            rows= 381 bytes=  1368064
+    study_test.go:128: variable-32-1024-r0          C3-content-addressed   rows= 381 bytes=  2035712
+    study_test.go:128: variable-32-1024-r0          C4-delta-K16           rows= 381 bytes=  1851392
+--- PASS: TestRealStoreEquivalence (29.64s)
+--- PASS: TestAdversarialSequences (0.09s)
+--- PASS: TestSyntheticEquivalence (1.22s)
+    study_test.go:295: negative control C2-segments: stale writer memory after rollback leaves 63 of 66 rows unreadable or wrong, 0 of them undetected
+    study_test.go:295: negative control C3-content-addressed: stale writer memory after rollback leaves 63 of 66 rows unreadable or wrong, 0 of them undetected
+    study_test.go:295: negative control C4-delta-K4: stale writer memory after rollback leaves 5 of 66 rows unreadable or wrong, 0 of them undetected
+--- PASS: TestInterruptedWrite (0.16s)
+--- PASS: TestDuplicateCommitRefused (0.09s)
+    study_test.go:371: C1-full: edit successor detected in 1 rows
+    study_test.go:371: C2-segments: edit item detected in 39 rows
+    study_test.go:371: C2-segments: delete item detected in 39 rows
+    study_test.go:371: C2-segments: reorder items detected in 45 rows
+    study_test.go:371: C2-segments: substitute item and chain detected in 39 rows
+    study_test.go:371: C2-segments: edit skeleton detected in 1 rows
+    study_test.go:371: C3-content-addressed: edit item blob detected in 39 rows
+    study_test.go:371: C3-content-addressed: delete node detected in 45 rows
+    study_test.go:371: C3-content-addressed: relink node detected in 39 rows
+--- PASS: TestCorruptionDetected (0.17s)
+--- PASS: TestConcurrentReaders (0.19s)
+    study_test.go:495: set -study.scaling
+--- SKIP: TestScaling (0.00s)
+PASS
+ok  	github.com/Bourne-Intelligence-Group/alan/internal/storagestudy	31.580s
