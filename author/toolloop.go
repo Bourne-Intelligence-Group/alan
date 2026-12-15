@@ -14,8 +14,11 @@ const ToolLoopFinish = "finish"
 // Tool is one capability a model may propose in a ToolLoop. Input declares the
 // tool's arguments. The model proposes a value for each of them, and the loop
 // passes exactly those fields to the tool. An argument may be a list of flat
-// records (see ToolLoopHistory). Output must be scalar and contain a string
-// field "text", which is what the model sees on its next turn.
+// records (see ToolLoopHistory). Output must contain a plain string field
+// "text". It may also contain other scalar fields, which appear in the
+// transcript's result rows, and lists of flat records, which the loop keeps
+// in result histories (alan-research Phase 4M). The model sees all of them
+// on its next turn.
 type Tool struct {
 	Capability    string
 	Input, Output schema.Record
@@ -52,19 +55,27 @@ const (
 	// ToolLoopHistoryPrefix names the history the loop keeps for each list
 	// argument: "history_" + the argument's name.
 	ToolLoopHistoryPrefix = "history_"
+	// ToolLoopResultPrefix names the history the loop keeps for each list a
+	// tool returns: "result_" + the output field's name.
+	ToolLoopResultPrefix = "result_"
 )
 
 // ToolLoopTranscript returns the declared transcript list. Each turn appends a
 // "proposal" row, then a "result" row with the tool's text or, for a known
 // rejection or refused authorization, its disposition. Both rows carry the
-// turn, the tool name, the proposal's text and its scalar argument values.
-// List arguments are kept in their histories instead (ToolLoopHistory).
+// turn, the tool name, the proposal's text, its scalar argument values and
+// the tools' scalar result fields. A result field holds the value the row's
+// tool returned on a valid result row, and its typed default (0, false or "")
+// everywhere else: on proposal rows, on rows of tools that do not return it,
+// and on invalid results. A string result with an enum has a column without
+// the enum, since "" is not one of its values. Lists, as arguments or
+// results, are kept in histories instead (ToolLoopHistory).
 func ToolLoopTranscript(o ToolLoopOptions) (schema.Field, error) {
-	args, err := toolLoopArguments(o)
+	args, results, err := toolLoopFields(o)
 	if err != nil {
 		return schema.Field{}, err
 	}
-	return toolLoopTranscript(o, args)
+	return toolLoopTranscript(o, args, results)
 }
 
 // ToolLoopTranscriptBytes returns the smallest TranscriptBytes that the
@@ -73,15 +84,15 @@ func ToolLoopTranscript(o ToolLoopOptions) (schema.Field, error) {
 // schema.WorstListBytes). The options' own TranscriptBytes is ignored.
 func ToolLoopTranscriptBytes(o ToolLoopOptions) (int, error) {
 	o.TranscriptBytes = 0
-	args, err := toolLoopArguments(o)
+	args, results, err := toolLoopFields(o)
 	if err != nil {
 		return 0, err
 	}
-	return schema.WorstListBytes(toolLoopElement(o, args), 2*o.Turns)
+	return schema.WorstListBytes(toolLoopElement(o, args, results), 2*o.Turns)
 }
 
-func toolLoopTranscript(o ToolLoopOptions, args schema.Record) (schema.Field, error) {
-	element := toolLoopElement(o, args)
+func toolLoopTranscript(o ToolLoopOptions, args, results schema.Record) (schema.Field, error) {
+	element := toolLoopElement(o, args, results)
 	need, err := schema.WorstListBytes(element, 2*o.Turns)
 	if err != nil {
 		return schema.Field{}, fmt.Errorf("tool loop: %w", err)
@@ -98,50 +109,61 @@ func toolLoopTranscript(o ToolLoopOptions, args schema.Record) (schema.Field, er
 	return schema.Field{Kind: "list", MaxItems: 2 * o.Turns, MaxBytes: size, Element: element}, nil
 }
 
-// ToolLoopHistory returns the history the loop keeps for each list argument,
-// keyed by its name (ToolLoopHistoryPrefix + argument). A transcript row is
-// flat, so it cannot hold a list. Instead, after each proposal the loop appends
-// every element of each proposed list to that list's history, with the turn.
-// A history's element is the argument's element plus "turn" (an int); it holds
-// Turns × MaxItems rows, and its byte bound covers the worst case
-// (schema.WorstListBytes). The model receives every history beside the
-// transcript, so it can see the lists it proposed earlier. The histories are
-// also outputs of the definition. A loop without list arguments has none.
+// ToolLoopHistory returns the histories the loop keeps, keyed by name: one
+// for each list argument (ToolLoopHistoryPrefix + argument) and one for each
+// list a tool returns (ToolLoopResultPrefix + output field). A transcript row
+// is flat, so it cannot hold a list. Instead, after each proposal the loop
+// appends every element of each proposed list to that list's history, and
+// after each valid result every element of each returned list to its result
+// history, with the turn. A history's element is the list's element plus
+// "turn" (an int); it holds Turns × MaxItems rows, and its byte bound covers
+// the worst case (schema.WorstListBytes). The model receives every history
+// beside the transcript, so it can see the lists it proposed and the lists
+// the tools returned. The histories are also outputs of the definition. A
+// loop without lists has none.
 func ToolLoopHistory(o ToolLoopOptions) (map[string]schema.Field, error) {
-	args, err := toolLoopArguments(o)
+	args, results, err := toolLoopFields(o)
 	if err != nil {
 		return nil, err
 	}
-	return toolLoopHistories(o, args)
+	return toolLoopHistories(o, args, results)
 }
 
-func toolLoopHistories(o ToolLoopOptions, args schema.Record) (map[string]schema.Field, error) {
+func toolLoopHistories(o ToolLoopOptions, args, results schema.Record) (map[string]schema.Field, error) {
 	out := map[string]schema.Field{}
+	lists := map[string]schema.Field{}
 	for name, f := range args {
-		if f.Kind != "list" {
-			continue
+		if f.Kind == "list" {
+			lists[ToolLoopHistoryPrefix+name] = f
 		}
+	}
+	for name, f := range results {
+		if f.Kind == "list" {
+			lists[ToolLoopResultPrefix+name] = f
+		}
+	}
+	for name, f := range lists {
 		element := schema.Record{"turn": {Kind: "int"}}
 		for k, e := range f.Element {
 			element[k] = e
 		}
 		items := o.Turns * f.MaxItems
 		if items > schema.MaxCollectionItems {
-			return nil, fmt.Errorf("tool loop: argument %q: history needs %d rows, above the %d-row list limit; lower Turns or MaxItems", name, items, schema.MaxCollectionItems)
+			return nil, fmt.Errorf("tool loop: history %q needs %d rows, above the %d-row list limit; lower Turns or MaxItems", name, items, schema.MaxCollectionItems)
 		}
 		size, err := schema.WorstListBytes(element, items)
 		if err != nil {
-			return nil, fmt.Errorf("tool loop: argument %q: %w", name, err)
+			return nil, fmt.Errorf("tool loop: history %q: %w", name, err)
 		}
 		if size > schema.MaxCollectionBytes {
-			return nil, fmt.Errorf("tool loop: argument %q: worst-case history needs %d bytes, above the %d-byte list limit; lower Turns, MaxItems or the element's bounds", name, size, schema.MaxCollectionBytes)
+			return nil, fmt.Errorf("tool loop: history %q: worst case needs %d bytes, above the %d-byte list limit; lower Turns, MaxItems or the element's bounds", name, size, schema.MaxCollectionBytes)
 		}
-		out[ToolLoopHistoryPrefix+name] = schema.Field{Kind: "list", MaxItems: items, MaxBytes: size, Element: element}
+		out[name] = schema.Field{Kind: "list", MaxItems: items, MaxBytes: size, Element: element}
 	}
 	return out, nil
 }
 
-func toolLoopElement(o ToolLoopOptions, args schema.Record) schema.Record {
+func toolLoopElement(o ToolLoopOptions, args, results schema.Record) schema.Record {
 	element := schema.Record{
 		"turn": {Kind: "int"},
 		"kind": {Kind: "string", MaxBytes: 16, Enum: []string{"proposal", "result"}},
@@ -150,6 +172,12 @@ func toolLoopElement(o ToolLoopOptions, args schema.Record) schema.Record {
 	}
 	for name, f := range args {
 		if f.Kind != "list" {
+			element[name] = f
+		}
+	}
+	for name, f := range results {
+		if f.Kind != "list" {
+			f.Enum = nil // the typed default "" must fit the column
 			element[name] = f
 		}
 	}
@@ -164,12 +192,14 @@ func toolLoopNameBytes(o ToolLoopOptions) int {
 	return n
 }
 
-// toolLoopArguments validates the options and returns the flattened argument
-// record: the union of every tool's Input. A field shared by two tools must be
-// declared identically, and no field may use a name the loop reserves.
-func toolLoopArguments(o ToolLoopOptions) (schema.Record, error) {
-	fail := func(format string, a ...any) (schema.Record, error) {
-		return nil, fmt.Errorf("tool loop: "+format, a...)
+// toolLoopFields validates the options and returns the flattened argument
+// record, the union of every tool's Input, and the flattened result record,
+// the union of every tool's Output without "text". A field shared by two
+// tools must be declared identically, no result may share a name with an
+// argument, and no field may use a name the loop reserves.
+func toolLoopFields(o ToolLoopOptions) (args, results schema.Record, err error) {
+	fail := func(format string, a ...any) (schema.Record, schema.Record, error) {
+		return nil, nil, fmt.Errorf("tool loop: "+format, a...)
 	}
 	if o.Turns < 1 || o.TaskBytes < 1 || o.AnswerBytes < 1 || o.TextBytes < 1 || o.TranscriptBytes < 0 {
 		return fail("positive turns and byte bounds required")
@@ -177,7 +207,7 @@ func toolLoopArguments(o ToolLoopOptions) (schema.Record, error) {
 	if o.Instructions == "" || o.ModelCapability == "" || len(o.Tools) == 0 {
 		return fail("instructions, model capability and at least one tool required")
 	}
-	args := schema.Record{}
+	args = schema.Record{}
 	for name, tool := range o.Tools {
 		if err := schema.CheckIdentifier(name); err != nil {
 			return fail("tool %q: %v", name, err)
@@ -187,9 +217,6 @@ func toolLoopArguments(o ToolLoopOptions) (schema.Record, error) {
 		}
 		if tool.Capability == "" {
 			return fail("tool %q: capability required", name)
-		}
-		if tool.Output.HasCollections() {
-			return fail("tool %q: scalar output required", name)
 		}
 		text, ok := tool.Output["text"]
 		if !ok || text.Kind != "string" || len(text.Enum) != 0 || text.MaxBytes > o.TextBytes {
@@ -211,7 +238,31 @@ func toolLoopArguments(o ToolLoopOptions) (schema.Record, error) {
 			args[field] = f
 		}
 	}
-	return args, nil
+	results = schema.Record{}
+	for _, name := range slices.Sorted(maps.Keys(o.Tools)) {
+		for field, f := range o.Tools[name].Output {
+			if field == "text" {
+				continue
+			}
+			switch field {
+			case "tool", "turn", "kind", schema.ResultValid, schema.ResultDisposition:
+				return fail("tool %q: result name %q is reserved", name, field)
+			}
+			if _, ok := args[field]; ok {
+				return fail("tool %q: result %q has the name of an argument", name, field)
+			}
+			if prior, ok := results[field]; ok && !sameField(prior, f) {
+				return fail("result %q is declared differently by two tools", field)
+			}
+			if f.Kind == "list" {
+				if _, ok := f.Element["turn"]; ok {
+					return fail("tool %q: list result %q: element field \"turn\" is reserved for its history", name, field)
+				}
+			}
+			results[field] = f
+		}
+	}
+	return args, results, nil
 }
 
 func sameField(a, b schema.Field) bool {
@@ -238,8 +289,13 @@ func sameField(a, b schema.Field) bool {
 // to the tool unchanged. Its elements are copied into a history the model
 // receives on later turns (ToolLoopHistory).
 //
+// A structured result (alan-research Phase 4M) is awaited with every field of
+// the tool's output. Scalar fields go into the result row and lists into
+// their result histories. At the start of each turn every result variable is
+// reset to its typed default, so a row never shows another call's result.
+//
 // The definition has input "task" and outputs "answer", "transcript" and one
-// history per list argument. The
+// history per list argument and per list result. The
 // run fails if a proposal is invalid (malformed, refused or outside the enum)
 // or if Turns pass without a finish proposal. A tool's known rejection,
 // including a refused authorization, is appended as its disposition, so the
@@ -248,15 +304,15 @@ func sameField(a, b schema.Field) bool {
 //
 // Compile the result with Compile and provision it like any other definition.
 func ToolLoop(o ToolLoopOptions) (Definition, error) {
-	args, err := toolLoopArguments(o)
+	args, results, err := toolLoopFields(o)
 	if err != nil {
 		return Definition{}, err
 	}
-	transcript, err := toolLoopTranscript(o, args)
+	transcript, err := toolLoopTranscript(o, args, results)
 	if err != nil {
 		return Definition{}, err
 	}
-	histories, err := toolLoopHistories(o, args)
+	histories, err := toolLoopHistories(o, args, results)
 	if err != nil {
 		return Definition{}, err
 	}
@@ -266,6 +322,21 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 	collections := map[string]schema.Field{toolLoopList: transcript}
 	for name, f := range histories {
 		modelInput[name], modelValues[name], outputs[name], collections[name] = f, Var(name), f, f
+	}
+	// Result variables ("out_" + field) start at their typed defaults and are
+	// reset to them at the start of every turn (Phase 4M design R). A list
+	// result variable is a declared collection so that it has a type before
+	// its first Await and can be reset to an empty list.
+	initial := map[string]schema.Value{"turn": schema.Int(0)}
+	var reset []Step
+	for _, name := range slices.Sorted(maps.Keys(results)) {
+		f := results[name]
+		if f.Kind == "list" {
+			collections["out_"+name] = f
+		} else {
+			initial["out_"+name] = schema.Default(f)
+		}
+		reset = append(reset, Set("out_"+name, Value(schema.Default(f))))
 	}
 	names := []string{ToolLoopFinish}
 	for name := range o.Tools {
@@ -293,6 +364,11 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 		for name, f := range args {
 			if f.Kind != "list" {
 				values[name] = Var("arg_" + name)
+			}
+		}
+		for name, f := range results {
+			if f.Kind != "list" {
+				values[name] = Var("out_" + name)
 			}
 		}
 		return Append(toolLoopList, values)
@@ -332,18 +408,41 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 		for field := range o.Tools[name].Input {
 			values[field] = Var("arg_" + field)
 		}
+		bindings := map[string]string{"text": "result", schema.ResultValid: "result_valid", schema.ResultDisposition: "result_disposition"}
+		for field := range o.Tools[name].Output {
+			if field != "text" {
+				bindings[field] = "out_" + field
+			}
+		}
 		call := []Step{
 			Request("call", name, values, nil),
-			Await(name, "call", map[string]string{"text": "result", schema.ResultValid: "result_valid", schema.ResultDisposition: "result_disposition"}),
+			Await(name, "call", bindings),
+		}
+		// Copy each returned list into its result history, in this tool's
+		// branch only. An invalid result binds an empty list, so it adds
+		// nothing.
+		for _, field := range slices.Sorted(maps.Keys(o.Tools[name].Output)) {
+			f := o.Tools[name].Output[field]
+			if f.Kind != "list" {
+				continue
+			}
+			bind := map[string]string{}
+			rowValues := map[string]Expr{"turn": Var("turn")}
+			for k := range f.Element {
+				v := "ritem_" + field + "_" + k
+				bind[k] = v
+				rowValues[k] = Var(v)
+			}
+			call = append(call, ForEach(Var("out_"+field), bind, Append(ToolLoopResultPrefix+field, rowValues)))
 		}
 		dispatch = []Step{IfEqual(Var("tool"), String(name), call, dispatch)}
 	}
-	turn := []Step{
+	turn := append(reset,
 		Request("proposal", toolLoopModelEffect, modelValues, nil),
 		Await(toolLoopModelEffect, "proposal", proposalBindings),
 		IfEqual(Var("proposal_valid"), Boolean(false), []Step{Failure()}, nil),
 		row("proposal", Var("draft")),
-	}
+	)
 	turn = append(turn, record...)
 	turn = append(turn,
 		IfEqual(Var("tool"), String(ToolLoopFinish), []Step{Set("answer", Var("draft")), Success()}, nil),
@@ -359,7 +458,7 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 		Inputs:      schema.Record{"task": {Kind: "string", MaxBytes: o.TaskBytes}},
 		Outputs:     outputs,
 		Collections: collections,
-		Values:      map[string]schema.Value{"turn": schema.Int(0)},
+		Values:      initial,
 		Effects:     effects,
 		Steps:       []Step{Repeat(o.Turns, turn...), Failure()},
 	}, nil

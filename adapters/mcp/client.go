@@ -1,18 +1,17 @@
 package mcp
 
 import (
-	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
+	"net/http"
 	"slices"
-	"strconv"
-	"sync"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Protocol versions. The client prefers ModernVersion and falls back to the
@@ -40,13 +39,18 @@ const (
 // MaxMessageBytes bounds one line the server writes to stdout.
 const MaxMessageBytes = 1 << 22
 
-// Server describes an MCP server the client launches over stdio.
+// Server describes an MCP server: a process the client launches over stdio
+// (Command), or a remote server it reaches over Streamable HTTP (URL). Set
+// exactly one of Command and URL.
 type Server struct {
 	// Name identifies the server in retained requests (the prepared
-	// endpoint is "mcp-stdio:" + Name). Command, arguments and environment
-	// are not retained, so they may carry deployment secrets. Changing the
-	// command behind a Name is the deployer's responsibility.
-	Name    string
+	// endpoint is "mcp-stdio:" + Name, or "mcp-http:" + Name for a URL).
+	// Neither the command, arguments and environment nor the URL and
+	// headers are retained, so they may carry deployment secrets. Changing
+	// what stands behind a Name is the deployer's responsibility.
+	Name string
+
+	// Command, Args, Env, Dir and Stderr launch a stdio server.
 	Command string
 	Args    []string
 	// Env is the server's environment ("KEY=value"). Nil inherits this
@@ -55,9 +59,46 @@ type Server struct {
 	Dir string
 	// Stderr receives the server's stderr. Nil discards it.
 	Stderr io.Writer
+
+	// URL is a Streamable HTTP MCP endpoint: any https URL, or http to
+	// localhost or a loopback IP address. User info and fragments are
+	// refused. Redirects are not followed.
+	URL string
+	// Header is sent with every HTTP request, for example an
+	// Authorization bearer token or an API key header. It may not set
+	// Accept, Content-*, Host or Mcp-* headers, which the client owns.
+	Header http.Header
+	// TLSClientConfig, if set, configures TLS for a URL server, for
+	// example a private CA or a client certificate. The client builds its
+	// own HTTP transport (proxy from the environment, no redirects), so no
+	// caller-supplied transport can retry a call.
+	TLSClientConfig *tls.Config
+
 	// ProbeTimeout bounds the server/discover probe before falling back to
 	// the legacy handshake. Zero means 5 seconds.
 	ProbeTimeout time.Duration
+}
+
+// check validates the server's transport settings.
+func (s Server) check() error {
+	if s.Name == "" {
+		return errors.New("mcp: server name required")
+	}
+	if !utf8.ValidString(s.Name) || strings.ContainsAny(s.Name, "\n\r") {
+		return errors.New("mcp: invalid server name")
+	}
+	switch {
+	case s.Command != "" && s.URL != "":
+		return errors.New("mcp: set Command or URL, not both")
+	case s.Command != "":
+		if s.Header != nil || s.TLSClientConfig != nil {
+			return errors.New("mcp: Header and TLSClientConfig apply only to a URL server")
+		}
+		return nil
+	case s.URL != "":
+		return checkHTTPServer(s)
+	}
+	return errors.New("mcp: server command or URL required")
 }
 
 // RPCError is a JSON-RPC error response.
@@ -69,25 +110,10 @@ type RPCError struct {
 
 func (e *RPCError) Error() string { return fmt.Sprintf("mcp: error %d: %s", e.Code, e.Message) }
 
-// errNotSent reports that a request was not written at all.
+// errNotSent reports that the server cannot have received a request: no
+// byte of it was written to a stdio server, or no byte of its body to an
+// HTTP server.
 var errNotSent = errors.New("mcp: request not sent")
-
-// Client is a connection to one stdio MCP server process. It is safe for
-// concurrent use. It never retries a request.
-type Client struct {
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
-	version string
-	modern  bool
-
-	writeMu sync.Mutex
-	mu      sync.Mutex
-	nextID  int64
-	pending map[int64]chan message
-	closed  bool
-	failure error
-	done    chan struct{}
-}
 
 type message struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -98,30 +124,70 @@ type message struct {
 	Error   *RPCError       `json:"error,omitempty"`
 }
 
-// Start launches the server and selects a protocol revision: it probes with
-// server/discover and, when the server is not modern, falls back to the
-// initialize handshake, as the stdio transport's backward-compatibility rules
-// require.
+// Client is a connection to one MCP server. It is safe for concurrent use.
+// It never retries a request.
+type Client struct {
+	conn    conn
+	version string
+	modern  bool
+}
+
+// conn is one transport binding.
+type conn interface {
+	// call sends one request and waits for its response. An error that
+	// wraps errNotSent means the server cannot have received the request.
+	call(ctx context.Context, out outgoing) (json.RawMessage, error)
+	// notify sends a notification. version is the negotiated revision, or
+	// "" during the handshake.
+	notify(method string, params json.RawMessage, version string) error
+	// dead is non-nil once the connection can carry no more requests.
+	dead() error
+	close() error
+}
+
+// outgoing is a request and the transport metadata it needs.
+type outgoing struct {
+	method string
+	params json.RawMessage
+	// version is the protocol revision to state outside the body (the HTTP
+	// MCP-Protocol-Version header); "" states none.
+	version string
+	// modern adds the 2026-07-28 HTTP request headers (Mcp-Method, and for
+	// tools/call Mcp-Name and the Mcp-Param-* headers in paramHeaders).
+	modern       bool
+	name         string
+	paramHeaders map[string]string
+}
+
+// errTransport marks an HTTP request that got no HTTP answer (a refused or
+// broken connection, a TLS failure), as opposed to an answer from the server.
+var errTransport = errors.New("mcp: transport")
+
+// Start connects to the server and selects a protocol revision: it probes
+// with server/discover and, when the server is not modern, falls back to the
+// initialize handshake, as both transports' backward-compatibility rules
+// describe. For a Command it launches the process; for a URL it sends HTTP
+// requests to the endpoint.
 func Start(ctx context.Context, s Server) (*Client, error) {
-	if s.Name == "" || s.Command == "" {
-		return nil, errors.New("mcp: server name and command required")
-	}
-	cmd := exec.Command(s.Command, s.Args...)
-	cmd.Env, cmd.Dir = s.Env, s.Dir
-	cmd.Stderr = s.Stderr
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
+	if err := s.check(); err != nil {
 		return nil, err
 	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
+	c := &Client{}
+	if s.URL != "" {
+		h, err := newHTTPConn(s)
+		if err != nil {
+			return nil, err
+		}
+		h.cancelParams = c.cancelParams
+		c.conn = h
+	} else {
+		sc, err := startStdio(s)
+		if err != nil {
+			return nil, err
+		}
+		sc.cancelParams = c.cancelParams
+		c.conn = sc
 	}
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("mcp: start %s: %w", s.Name, err)
-	}
-	c := &Client{cmd: cmd, stdin: stdin, pending: map[int64]chan message{}, done: make(chan struct{})}
-	go c.read(stdout)
 	if err := c.negotiate(ctx, s.ProbeTimeout); err != nil {
 		_ = c.Close()
 		return nil, err
@@ -141,7 +207,8 @@ func (c *Client) negotiate(ctx context.Context, probe time.Duration) error {
 		probe = 5 * time.Second
 	}
 	pctx, cancel := context.WithTimeout(ctx, probe)
-	raw, err := c.roundTrip(pctx, "server/discover", c.modernParams(ModernVersion, nil))
+	raw, err := c.conn.call(pctx, outgoing{method: "server/discover", params: c.modernParams(ModernVersion, nil), version: ModernVersion, modern: true})
+	probeExpired := pctx.Err() != nil
 	cancel()
 	if err == nil {
 		var r struct {
@@ -158,12 +225,23 @@ func (c *Client) negotiate(ctx context.Context, probe time.Duration) error {
 		// A modern server without our version: do not fall back.
 		return fmt.Errorf("mcp: modern server does not support %s: %s", ModernVersion, rpc.Data)
 	}
-	if ctx.Err() != nil || c.dead() != nil {
+	if errors.As(err, &rpc) && (rpc.Code == codeHeaderMismatch || rpc.Code == codeMissingCapability) {
+		// Other modern protocol errors: a modern server refused the probe.
 		return fmt.Errorf("mcp: probe: %w", err)
 	}
-	// Legacy: any other error or no answer within the probe timeout.
+	var status *HTTPStatusError
+	if errors.As(err, &status) && (status.StatusCode == http.StatusUnauthorized || status.StatusCode == http.StatusForbidden) {
+		return fmt.Errorf("mcp: probe: %w (check Server.Header credentials)", err)
+	}
+	// A server that cannot be reached is an error, not a legacy server.
+	unreachable := errors.Is(err, errNotSent) || (errors.Is(err, errTransport) && !probeExpired)
+	if ctx.Err() != nil || c.conn.dead() != nil || unreachable {
+		return fmt.Errorf("mcp: probe: %w", err)
+	}
+	// Legacy: any other error or no answer within the probe timeout. Over
+	// HTTP that includes a 400, 404 or 405 without a modern JSON-RPC error.
 	params, _ := json.Marshal(map[string]any{"protocolVersion": LegacyVersion, "capabilities": map[string]any{}, "clientInfo": clientInfo})
-	raw, err = c.roundTrip(ctx, "initialize", params)
+	raw, err = c.conn.call(ctx, outgoing{method: "initialize", params: params})
 	if err != nil {
 		return fmt.Errorf("mcp: initialize: %w", err)
 	}
@@ -174,7 +252,7 @@ func (c *Client) negotiate(ctx context.Context, probe time.Duration) error {
 		return fmt.Errorf("mcp: unsupported legacy protocol version %q", r.ProtocolVersion)
 	}
 	c.version = r.ProtocolVersion
-	return c.notify("notifications/initialized", nil)
+	return c.conn.notify("notifications/initialized", nil, c.version)
 }
 
 var clientInfo = map[string]string{"name": "alan-mcp", "version": "0.3.0"}
@@ -211,6 +289,9 @@ type ToolInfo struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"inputSchema"`
+	// OutputSchema is the schema of the tool's structuredContent, if the
+	// server declares one. Declare reads it with StructuredOutput.
+	OutputSchema json.RawMessage `json:"outputSchema,omitempty"`
 }
 
 // ListTools returns every tool the server lists, following pagination.
@@ -223,7 +304,7 @@ func (c *Client) ListTools(ctx context.Context) ([]ToolInfo, error) {
 			raw, _ := json.Marshal(cursor)
 			p = map[string]json.RawMessage{"cursor": raw}
 		}
-		raw, err := c.roundTrip(ctx, "tools/list", c.params(p))
+		raw, err := c.send(ctx, "tools/list", c.params(p), "", nil)
 		if err != nil {
 			return nil, err
 		}
@@ -243,190 +324,56 @@ func (c *Client) ListTools(ctx context.Context) ([]ToolInfo, error) {
 	return nil, errors.New("mcp: tools/list: too many pages")
 }
 
-// callTool sends tools/call once. errNotSent means no byte was written.
-func (c *Client) callTool(ctx context.Context, name string, arguments json.RawMessage) (json.RawMessage, error) {
+// callTool sends tools/call once. errNotSent means the server cannot have
+// received it. headers are the tool's x-mcp-header values, already encoded.
+func (c *Client) callTool(ctx context.Context, name string, arguments json.RawMessage, headers map[string]string) (json.RawMessage, error) {
 	n, _ := json.Marshal(name)
-	return c.roundTrip(ctx, "tools/call", c.params(map[string]json.RawMessage{"name": n, "arguments": arguments}))
+	return c.send(ctx, "tools/call", c.params(map[string]json.RawMessage{"name": n, "arguments": arguments}), name, headers)
 }
 
-// roundTrip writes one request and waits for its response. It returns
-// errNotSent (wrapped) only if nothing was written.
-func (c *Client) roundTrip(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("%w: %v", errNotSent, err)
-	}
-	c.mu.Lock()
-	if c.closed || c.failure != nil {
-		err := c.failure
-		c.mu.Unlock()
-		return nil, fmt.Errorf("%w: connection closed: %v", errNotSent, err)
-	}
-	c.nextID++
-	id := c.nextID
-	ch := make(chan message, 1)
-	c.pending[id] = ch
-	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		delete(c.pending, id)
-		c.mu.Unlock()
-	}()
-	raw, _ := json.Marshal(message{JSONRPC: "2.0", ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: params})
-	if written, err := c.write(raw); err != nil {
-		if written == 0 {
-			return nil, fmt.Errorf("%w: %v", errNotSent, err)
-		}
-		return nil, err
-	}
-	select {
-	case m := <-ch:
-		if m.Error != nil {
-			return nil, m.Error
-		}
-		if m.Result == nil {
-			return nil, errors.New("mcp: response without result")
-		}
-		return m.Result, nil
-	case <-ctx.Done():
-		_ = c.notify("notifications/cancelled", map[string]any{"requestId": id, "reason": "client context ended"})
-		return nil, ctx.Err()
-	case <-c.done:
-		return nil, fmt.Errorf("mcp: server exited: %v", c.dead())
-	}
+// send issues one request under the negotiated revision.
+func (c *Client) send(ctx context.Context, method string, params json.RawMessage, name string, headers map[string]string) (json.RawMessage, error) {
+	return c.conn.call(ctx, outgoing{method: method, params: params, version: c.version, modern: c.modern, name: name, paramHeaders: headers})
 }
 
-func (c *Client) notify(method string, params any) error {
-	m := map[string]any{"jsonrpc": "2.0", "method": method}
+// cancelParams is the params of notifications/cancelled for request id.
+func (c *Client) cancelParams(id int64) json.RawMessage {
+	raw, _ := json.Marshal(id)
+	reason, _ := json.Marshal("client context ended")
+	p := map[string]json.RawMessage{"requestId": raw, "reason": reason}
 	if c.modern {
-		var p map[string]json.RawMessage
-		if params != nil {
-			raw, _ := json.Marshal(params)
-			_ = json.Unmarshal(raw, &p)
-		}
-		m["params"] = c.modernParams(c.version, p)
-	} else if params != nil {
-		m["params"] = params
+		return c.modernParams(c.version, p)
 	}
-	raw, _ := json.Marshal(m)
-	_, err := c.write(raw)
-	return err
+	out, _ := json.Marshal(p)
+	return out
 }
 
-func (c *Client) write(raw []byte) (int, error) {
-	c.writeMu.Lock()
-	defer c.writeMu.Unlock()
-	return c.stdin.Write(append(raw, '\n'))
+func (c *Client) dead() error { return c.conn.dead() }
+
+// outcome returns a response's result, or its JSON-RPC error.
+func (m message) outcome() (json.RawMessage, error) {
+	if m.Error != nil {
+		return nil, m.Error
+	}
+	if m.Result == nil {
+		return nil, errors.New("mcp: response without result")
+	}
+	return m.Result, nil
 }
 
-// read delivers responses to waiting requests. A legacy server may also send
-// requests (ping, sampling, roots); ping is answered, the rest refused.
-func (c *Client) read(stdout io.Reader) {
-	r := bufio.NewReaderSize(stdout, 64<<10)
-	var err error
-	for {
-		var line []byte
-		line, err = readLine(r)
-		if err != nil {
-			break
-		}
-		var m message
-		if json.Unmarshal(line, &m) != nil || m.JSONRPC != "2.0" {
-			continue
-		}
-		if m.Method != "" {
-			if len(m.ID) > 0 {
-				c.answerServerRequest(m)
-			}
-			continue
-		}
-		id, perr := strconv.ParseInt(string(m.ID), 10, 64)
-		if perr != nil {
-			continue
-		}
-		c.mu.Lock()
-		ch := c.pending[id]
-		delete(c.pending, id)
-		c.mu.Unlock()
-		if ch != nil {
-			ch <- m
-		}
-	}
-	c.mu.Lock()
-	if c.failure == nil {
-		c.failure = err
-	}
-	c.mu.Unlock()
-	close(c.done)
-}
-
-func readLine(r *bufio.Reader) ([]byte, error) {
-	var line []byte
-	for {
-		chunk, isPrefix, err := r.ReadLine()
-		if err != nil {
-			return nil, err
-		}
-		line = append(line, chunk...)
-		if len(line) > MaxMessageBytes {
-			return nil, errors.New("mcp: message over MaxMessageBytes")
-		}
-		if !isPrefix {
-			return line, nil
-		}
-	}
-}
-
-func (c *Client) answerServerRequest(m message) {
+// answerServerRequest answers a request from a legacy server: ping is
+// answered, everything else (sampling, roots, elicitation) refused.
+func answerServerRequest(m message) map[string]any {
 	reply := map[string]any{"jsonrpc": "2.0", "id": m.ID}
 	if m.Method == "ping" {
 		reply["result"] = map[string]any{}
 	} else {
 		reply["error"] = RPCError{Code: codeMethodNotFound, Message: "alan-mcp client does not support " + m.Method}
 	}
-	raw, _ := json.Marshal(reply)
-	_, _ = c.write(raw)
+	return reply
 }
 
-func (c *Client) dead() error {
-	select {
-	case <-c.done:
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		if c.failure == nil {
-			return io.EOF
-		}
-		return c.failure
-	default:
-		return nil
-	}
-}
-
-// Close closes the server's stdin, waits up to two seconds for it to exit,
-// then kills it.
-func (c *Client) Close() error {
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return nil
-	}
-	c.closed = true
-	c.mu.Unlock()
-	_ = c.stdin.Close()
-	exited := make(chan error, 1)
-	go func() { exited <- c.cmd.Wait() }()
-	select {
-	case err := <-exited:
-		return ignoreExit(err)
-	case <-time.After(2 * time.Second):
-		_ = c.cmd.Process.Signal(os.Kill)
-		return ignoreExit(<-exited)
-	}
-}
-
-func ignoreExit(err error) error {
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return nil
-	}
-	return err
-}
+// Close ends the connection. A stdio server's stdin is closed, and the
+// process is killed if it has not exited within two seconds. A legacy HTTP
+// session is ended with DELETE.
+func (c *Client) Close() error { return c.conn.close() }
