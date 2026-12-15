@@ -213,8 +213,9 @@ tools := map[string]author.Tool{
   committed step retains the run's whole projection, transcript included, and a
   turn takes about a dozen steps. Retained bytes are therefore about
   `steps × projection bytes`, roughly `12 × Turns × TranscriptBytes` at worst,
-  and each model request carries the transcript so far, so the requests of one
-  run total up to `Turns × TranscriptBytes`. Measured with 1 KiB tool results
+  plus the same factor on each `history_<name>` and `result_<name>` list. Each
+  model request carries the transcript and those lists so far, so the requests
+  of one run total up to `Turns` times their combined bounds. Measured with 1 KiB tool results
   ([evidence](evidence/toolloop-storage/README.md)): 64 turns left a 62 MB store
   for a 106 KB transcript, and `Replay` and `Open` took about 18 seconds each,
   because both re-run every step. Since v0.3.0 the runner and `Replay` no
