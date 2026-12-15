@@ -1,0 +1,11 @@
+    storage_study_limits_test.go:113: run on full disk stopped with: database or disk is full
+    storage_study_limits_test.go:115: close: <nil>
+    storage_study_limits_test.go:119: replay on full disk: accepted
+    storage_study_limits_test.go:124: open on full disk: ok
+    storage_study_limits_test.go:130: state on full disk: status=open pc=72
+    storage_study_limits_test.go:160: resumed to succeeded; final projection equals the reference; 39 adapter calls, none repeated
+--- PASS: TestStorageStudyDiskFull (128.67s)
+PASS
+ok  	github.com/Bourne-Intelligence-Group/alan/author	128.682s
+
+[exited with code 0]

@@ -1,0 +1,8 @@
+    storage_study_limits_test.go:37: result bytes     64: max admissible Turns 429
+    storage_study_limits_test.go:37: result bytes    128: max admissible Turns 429
+    storage_study_limits_test.go:37: result bytes   1024: max admissible Turns 79
+    storage_study_limits_test.go:37: result bytes  10240: max admissible Turns 8
+    storage_study_limits_test.go:37: result bytes 102400: max admissible Turns 0
+--- PASS: TestStorageStudyAdmissible (0.02s)
+PASS
+ok  	github.com/Bourne-Intelligence-Group/alan/author	0.027s
