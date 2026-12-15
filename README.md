@@ -6,7 +6,7 @@ ALAN (Agentic Lambda Abstraction Network) is a Go library for agents that can ou
 
 ## Run an agent that chooses its own tools
 
-In the [research agent](examples/research-agent/README.md), Claude answers a question from a small document collection. Each turn it proposes `search`, `read`, `note` or `finish`. The program, built with [`author.ToolLoop`](docs/tool-loop.md), checks each proposal against the declared tools and their arguments before requesting anything. An argument can be a bounded list, such as the lines of an order ([list arguments](docs/tool-loop.md#list-arguments)), and the tools can come from an MCP server ([using MCP server tools](docs/mcp.md)). Refusals and denied grants go back to the model as values. Kill the process at any point and the next `run` continues from SQLite.
+In the [research agent](examples/research-agent/README.md), Claude answers a question from a small document collection. Each turn it proposes `search`, `read`, `note` or `finish`. The program, built with [`author.ToolLoop`](docs/tool-loop.md), checks each proposal against the declared tools and their arguments before requesting anything. An argument can be a bounded list, such as the lines of an order ([list arguments](docs/tool-loop.md#list-arguments)), and the tools can come from an MCP server, run locally or reached over HTTPS ([using MCP server tools](docs/mcp.md)). Refusals and denied grants go back to the model as values. Kill the process at any point and the next `run` continues from SQLite.
 
 Run it offline against the bundled loopback fixture. Start the fixture in one terminal with `python3 examples/research-agent/testdata/messages.py`, then use a second terminal:
 

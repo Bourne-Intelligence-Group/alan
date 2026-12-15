@@ -23,6 +23,10 @@ func TestEraNegotiation(t *testing.T) {
 		{"modern", ModernVersion, true},
 		{"legacy", LegacyVersion, false},
 		{"legacy-silent", LegacyVersion, false},
+		{"http-modern", ModernVersion, true},
+		{"http-legacy", LegacyVersion, false},
+		{"http-modern-sse", ModernVersion, true},
+		{"http-legacy-sse", LegacyVersion, false},
 	} {
 		s, _ := fakeServerConfig(t, tc.mode)
 		c, err := Start(ctx, s)
@@ -149,7 +153,7 @@ func textTool(name string) Tool {
 }
 
 func TestAdapterOutcomes(t *testing.T) {
-	for _, mode := range []string{"modern", "legacy"} {
+	for _, mode := range []string{"modern", "legacy", "http-modern", "http-legacy", "http-modern-sse", "http-legacy-sse"} {
 		t.Run(mode, func(t *testing.T) {
 			tools := declared(t, mode)
 			for _, name := range []string{"boom", "ghost", "ask", "picture"} {
@@ -292,7 +296,7 @@ func TestPrepareRefusals(t *testing.T) {
 // A ToolLoop whose tools come from an MCP server, through CheckRestarts:
 // both stores reach the same end and no call is made twice.
 func TestToolLoopWithMCPServer(t *testing.T) {
-	for _, mode := range []string{"modern", "legacy"} {
+	for _, mode := range []string{"modern", "legacy", "http-modern", "http-legacy-sse"} {
 		t.Run(mode, func(t *testing.T) {
 			tools := declared(t, mode)
 			loopTools := map[string]author.Tool{}

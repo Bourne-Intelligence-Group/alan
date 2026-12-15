@@ -30,6 +30,12 @@ type Tool struct {
 	// ScalarLists lists arguments that are JSON arrays of scalars, retained
 	// as lists of {ValueField: x} and sent as plain arrays.
 	ScalarLists []string
+	// HeaderParams maps an argument to the name its schema gives in
+	// x-mcp-header. Over Streamable HTTP with the 2026-07-28 revision, the
+	// argument's value is mirrored into the Mcp-Param-{name} header, as the
+	// specification requires. Declare fills it; it must name a declared
+	// string, int or bool argument.
+	HeaderParams map[string]string
 	// KnownErrors marks the tool's isError results as known outcomes: the
 	// deployer asserts that this tool reports an error only when it did not
 	// act. Without it, an isError result leaves the call unknown.
@@ -56,6 +62,7 @@ type jsonSchema struct {
 	Enum       []json.RawMessage      `json:"enum"`
 	MaxLength  *int                   `json:"maxLength"`
 	MaxItems   *int                   `json:"maxItems"`
+	Header     *string                `json:"x-mcp-header"`
 }
 
 func (s *jsonSchema) typeName() (string, error) {
@@ -137,6 +144,15 @@ func Declare(info ToolInfo, o DeclareOptions) (Tool, error) {
 			return fail("property %q: %v", name, err)
 		}
 		input[name] = f
+		if prop.Header != nil {
+			if kind != "string" && kind != "integer" && kind != "boolean" {
+				return fail("property %q: x-mcp-header on a %s", name, kind)
+			}
+			if t.HeaderParams == nil {
+				t.HeaderParams = map[string]string{}
+			}
+			t.HeaderParams[name] = *prop.Header
+		}
 		if !slices.Contains(root.Required, name) {
 			t.Optional = append(t.Optional, name)
 		}
@@ -145,6 +161,9 @@ func Declare(info ToolInfo, o DeclareOptions) (Tool, error) {
 		if _, ok := root.Properties[name]; !ok {
 			return fail("required property %q is not declared", name)
 		}
+	}
+	if err := checkHeaderParams(Tool{HeaderParams: t.HeaderParams, Declaration: author.Tool{Input: input}}); err != nil {
+		return fail("%v", err)
 	}
 	t.Declaration = author.Tool{
 		Capability: o.Capability,
@@ -199,6 +218,9 @@ func listField(s *jsonSchema, o DeclareOptions) (schema.Field, error) {
 		}
 		items = *s.MaxItems
 	}
+	if s.Items.Header != nil {
+		return schema.Field{}, errors.New("x-mcp-header inside an array")
+	}
 	element := schema.Record{}
 	kind, err := s.Items.typeName()
 	if err != nil {
@@ -211,6 +233,9 @@ func listField(s *jsonSchema, o DeclareOptions) (schema.Field, error) {
 		for name, p := range s.Items.Properties {
 			if p == nil {
 				return schema.Field{}, fmt.Errorf("items property %q: empty schema", name)
+			}
+			if p.Header != nil {
+				return schema.Field{}, errors.New("x-mcp-header inside an array")
 			}
 			f, err := scalarField(p, o)
 			if err != nil {

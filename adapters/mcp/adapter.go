@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -23,13 +25,15 @@ const Protocol = "alan/mcp/tools-call/v1"
 const (
 	// RejectedDisposition: the server answered with a JSON-RPC error that
 	// says it did not process the request (invalid request, unknown method,
-	// invalid params such as an unknown tool, or a protocol-version error).
+	// invalid params such as an unknown tool, or a protocol-version error),
+	// or, over HTTP, refused its credentials (401) or answered 404 to a
+	// legacy session it had ended.
 	RejectedDisposition = "mcp_rejected"
 	// ToolErrorDisposition: the tool returned isError and the deployer
 	// marked its errors as known (Tool.KnownErrors).
 	ToolErrorDisposition = "tool_error"
-	// NotSentDisposition: the request was never written to the server, for
-	// example because it could not be started or had exited.
+	// NotSentDisposition: the server cannot have received the request, for
+	// example because it could not be started or reached, or had exited.
 	NotSentDisposition = "not_sent"
 )
 
@@ -57,11 +61,8 @@ type Adapter struct {
 
 // New validates the configuration. It does not start the server.
 func New(c Config) (*Adapter, error) {
-	if c.Server.Name == "" || c.Server.Command == "" {
-		return nil, errors.New("mcp: server name and command required")
-	}
-	if !utf8.ValidString(c.Server.Name) || strings.ContainsAny(c.Server.Name, "\n\r") {
-		return nil, errors.New("mcp: invalid server name")
+	if err := c.Server.check(); err != nil {
+		return nil, err
 	}
 	if len(c.Tools) == 0 {
 		return nil, errors.New("mcp: at least one tool required")
@@ -73,6 +74,9 @@ func New(c Config) (*Adapter, error) {
 		if t.Declaration.Output["text"].Kind != "string" || len(t.Declaration.Output) != 1 {
 			return nil, fmt.Errorf("mcp: tool %q: output must be {\"text\": string}", effect)
 		}
+		if err := checkHeaderParams(t); err != nil {
+			return nil, fmt.Errorf("mcp: tool %q: %v", effect, err)
+		}
 	}
 	if c.MaxResponseBytes == 0 {
 		c.MaxResponseBytes = 1 << 16
@@ -83,7 +87,12 @@ func New(c Config) (*Adapter, error) {
 	return &Adapter{config: c}, nil
 }
 
-func (a *Adapter) endpoint() string { return "mcp-stdio:" + a.config.Server.Name }
+func (a *Adapter) endpoint() string {
+	if a.config.Server.URL != "" {
+		return "mcp-http:" + a.config.Server.Name
+	}
+	return "mcp-stdio:" + a.config.Server.Name
+}
 
 // Prepare builds the tools/call request. The payload must match the tool's
 // declared input. Empty optional strings and lists are omitted, lists of
@@ -116,6 +125,9 @@ func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 			}
 			args[name] = v.Text
 		case "int":
+			if _, mirrored := t.HeaderParams[name]; mirrored && (v.Number > maxSafeInteger || v.Number < -maxSafeInteger) {
+				return p, fmt.Errorf("mcp: argument %q is mirrored into a header and must be within ±(2^53-1)", name)
+			}
 			args[name] = v.Number
 		case "bool":
 			args[name] = v.Flag
@@ -172,8 +184,12 @@ func scalar(v schema.Value) any {
 //     unknown otherwise, because a failed tool may already have acted;
 //   - RejectedDisposition for a JSON-RPC error that says the request was not
 //     processed; unknown for any other JSON-RPC error;
+//   - RejectedDisposition, over HTTP, for 401 or a 404 to an ended legacy
+//     session; unknown for any other HTTP status without a JSON-RPC answer;
 //   - effects.NotCalledDisposition when the context ended before sending, and
-//     NotSentDisposition when the request could not be written at all;
+//     NotSentDisposition when the server cannot have received the request
+//     (nothing was written to a stdio server, or no byte of the body to an
+//     HTTP server);
 //   - unknown for anything else: a write that may have been partial, a lost
 //     server, a cancelled call, an oversized or malformed result, or a result
 //     that asks for more input (resultType "input_required").
@@ -200,9 +216,10 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) effects.Candi
 		c.Disposition = NotSentDisposition
 		return c
 	}
-	raw, err := client.callTool(ctx, wire.Name, wire.Arguments)
+	raw, err := client.callTool(ctx, wire.Name, wire.Arguments, headerArguments(t, wire.Arguments))
 	if err != nil {
 		var rpc *RPCError
+		var status *HTTPStatusError
 		switch {
 		case errors.Is(err, errNotSent):
 			c.Disposition = NotSentDisposition
@@ -213,6 +230,15 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) effects.Candi
 			c.Response = bounded(rpcText(rpc), p.MaxResponseBytes)
 			switch rpc.Code {
 			case codeInvalidRequest, codeMethodNotFound, codeInvalidParams, codeHeaderMismatch, codeMissingCapability, codeUnsupportedVersion:
+				c.Disposition = RejectedDisposition
+			}
+		case errors.As(err, &status):
+			// Without a JSON-RPC answer, only two statuses say the call was
+			// not processed: refused credentials, and a legacy session the
+			// server had ended. Anything else (a 5xx, a 429 from a proxy, a
+			// redirect) leaves it unknown.
+			c.Response = bounded(status.Error(), p.MaxResponseBytes)
+			if status.StatusCode == http.StatusUnauthorized || status.SessionEnded {
 				c.Disposition = RejectedDisposition
 			}
 		}
@@ -314,7 +340,63 @@ func (a *Adapter) connect(ctx context.Context) (*Client, error) {
 	return client, nil
 }
 
-// Close stops the server process, if one is running.
+// headerArguments returns the values of the tool's x-mcp-header arguments
+// present in the call, as header strings.
+func headerArguments(t Tool, arguments json.RawMessage) map[string]string {
+	if len(t.HeaderParams) == 0 {
+		return nil
+	}
+	var args map[string]json.RawMessage
+	_ = json.Unmarshal(arguments, &args)
+	out := map[string]string{}
+	for arg, header := range t.HeaderParams {
+		raw, ok := args[arg]
+		if !ok {
+			continue
+		}
+		var v any
+		d := json.NewDecoder(strings.NewReader(string(raw)))
+		d.UseNumber()
+		if d.Decode(&v) != nil {
+			continue
+		}
+		switch x := v.(type) {
+		case string:
+			out[header] = x
+		case json.Number:
+			out[header] = x.String()
+		case bool:
+			out[header] = strconv.FormatBool(x)
+		}
+	}
+	return out
+}
+
+// maxSafeInteger is the largest integer a header-mirrored argument may hold.
+const maxSafeInteger = 1<<53 - 1
+
+// checkHeaderParams checks Tool.HeaderParams against the declaration.
+func checkHeaderParams(t Tool) error {
+	seen := map[string]bool{}
+	for arg, header := range t.HeaderParams {
+		if !isToken(header) {
+			return fmt.Errorf("x-mcp-header %q is not a header name", header)
+		}
+		if seen[strings.ToLower(header)] {
+			return fmt.Errorf("x-mcp-header %q is used twice", header)
+		}
+		seen[strings.ToLower(header)] = true
+		switch t.Declaration.Input[arg].Kind {
+		case "string", "int", "bool":
+		default:
+			return fmt.Errorf("x-mcp-header argument %q must be a declared string, int or bool", arg)
+		}
+	}
+	return nil
+}
+
+// Close ends the connection: it stops a stdio server process, or ends a
+// legacy HTTP session.
 func (a *Adapter) Close() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
