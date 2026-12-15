@@ -510,7 +510,7 @@ func readSegmentPrefix(ctx context.Context, q queryer, r listRef) ([][]byte, err
 		return nil, err
 	}
 	if len(items) != r.length || !bytes.Equal(r.chain, chain[:]) {
-		return nil, corrupt("list segment %d holds %d of %d referenced items", r.segment, len(items), r.length)
+		return nil, corrupt("list segment %d does not match its reference (%d of %d items)", r.segment, len(items), r.length)
 	}
 	return items, nil
 }
@@ -578,6 +578,9 @@ func joinScannedDocuments(ctx context.Context, q queryer, table string, records 
 // reference belongs to a retained row. Each reference's own content is
 // checked when its row is reconstructed (readSegmentPrefix).
 func validateListSegments(ctx context.Context, q queryer) error {
+	if err := admissionGate(ctx, q); err != nil {
+		return err
+	}
 	segmented, err := segmentedStore(ctx, q)
 	if err != nil || !segmented {
 		return err
