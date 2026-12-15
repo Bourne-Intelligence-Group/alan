@@ -95,6 +95,17 @@ type Provision struct {
 	// keep a store readable by alan v0.2 or earlier. Stores of every other
 	// line have no log form and are unaffected. See docs/admission-log.md.
 	WithoutAdmissionLog bool `json:",omitempty"`
+	// ListSegments creates the list-segment form (formats 126-135) of the
+	// admission-log store Create would otherwise make. Each list value in
+	// history rows and in intent and attempt records is stored once, in
+	// append-only hash-chained segments, so a run whose lists grow every
+	// step, such as an author.ToolLoop transcript, grows linearly in storage
+	// instead of quadratically. Every row reads back byte for byte as the
+	// admission-log format stores it, and Replay checks the chains. It needs
+	// the admission log: with WithoutAdmissionLog, or on a line without a log
+	// form, Create fails with ErrVersion. alan v0.2 and earlier cannot open
+	// these stores. See docs/list-segments.md.
+	ListSegments bool `json:",omitempty"`
 }
 
 // Subject is a retained agent identity. Generation, Owner and Revision identify

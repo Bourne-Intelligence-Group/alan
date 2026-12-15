@@ -363,60 +363,89 @@ func sameJSONDigest(digest [sha256.Size]byte, v any) bool {
 	return err == nil && sha256.Sum256(canonical) == digest
 }
 
+// intentRow is one intents row with its descriptor reconstructed.
+type intentRow struct {
+	id, subject     string
+	generation, seq int64
+	ordinal         int
+	revision        int64
+	raw             []byte
+}
+
+// eachIntentRow reads every intents row and calls fn with each, its
+// descriptor reconstructed. In a list-segment store the scan is closed first
+// and each descriptor is reconstructed just before fn sees it, so only one
+// full descriptor is held at a time.
+func eachIntentRow(ctx context.Context, q queryer, fn func(intentRow) error) error {
+	rows, err := q.QueryContext(ctx, "SELECT id,subject,generation,sequence,ordinal,source_revision,descriptor FROM intents")
+	if err != nil {
+		return err
+	}
+	var all []intentRow
+	for rows.Next() {
+		var r intentRow
+		if err = rows.Scan(&r.id, &r.subject, &r.generation, &r.seq, &r.ordinal, &r.revision, &r.raw); err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, r)
+	}
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	segmented, err := segmentedStore(ctx, q)
+	if err != nil {
+		return err
+	}
+	for i := range all {
+		r := all[i]
+		all[i].raw = nil
+		if segmented {
+			if r.raw, err = joinDocument(ctx, q, intentDoc(r.id), r.raw); err != nil {
+				return err
+			}
+		}
+		if err = fn(r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r intentRow) decode() (Intent, error) {
+	var intent Intent
+	if err := decode(r.raw, &intent); err != nil {
+		return intent, corrupt("intent JSON: %v", err)
+	}
+	if intent.ID != r.id || intent.Run != (RunID{r.subject, r.generation}) || intent.Sequence != r.seq || intent.Ordinal != r.ordinal {
+		return intent, corrupt("intent identity")
+	}
+	return intent, nil
+}
+
 // readIntentDigests validates every retained intent exactly as readIntents
 // does and returns only its revision and descriptor digest.
 func readIntentDigests(ctx context.Context, q queryer) (map[string]intentDigest, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id,subject,generation,sequence,ordinal,source_revision,descriptor FROM intents")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	out := map[string]intentDigest{}
-	for rows.Next() {
-		var intent Intent
-		var d intentDigest
-		var raw []byte
-		var id, subject string
-		var generation, seq int64
-		var ordinal int
-		if err = rows.Scan(&id, &subject, &generation, &seq, &ordinal, &d.revision, &raw); err != nil {
-			return nil, err
+	err := eachIntentRow(ctx, q, func(r intentRow) error {
+		if _, err := r.decode(); err != nil {
+			return err
 		}
-		if err = decode(raw, &intent); err != nil {
-			return nil, corrupt("intent JSON: %v", err)
-		}
-		if intent.ID != id || intent.Run != (RunID{subject, generation}) || intent.Sequence != seq || intent.Ordinal != ordinal {
-			return nil, corrupt("intent identity")
-		}
-		d.digest = sha256.Sum256(raw)
-		out[id] = d
-	}
-	return out, rows.Err()
+		out[r.id] = intentDigest{revision: r.revision, digest: sha256.Sum256(r.raw)}
+		return nil
+	})
+	return out, err
 }
 func readIntents(ctx context.Context, q queryer) (map[string]retainedIntent, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id,subject,generation,sequence,ordinal,source_revision,descriptor FROM intents")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	out := map[string]retainedIntent{}
-	for rows.Next() {
-		var r retainedIntent
-		var id, subject string
-		var generation, seq int64
-		var ordinal int
-		if err = rows.Scan(&id, &subject, &generation, &seq, &ordinal, &r.revision, &r.raw); err != nil {
-			return nil, err
+	err := eachIntentRow(ctx, q, func(r intentRow) error {
+		intent, err := r.decode()
+		if err == nil {
+			out[r.id] = retainedIntent{Intent: intent, revision: r.revision, raw: r.raw}
 		}
-		if err = decode(r.raw, &r.Intent); err != nil {
-			return nil, corrupt("intent JSON: %v", err)
-		}
-		if r.ID != id || r.Run != (RunID{subject, generation}) || r.Sequence != seq || r.Ordinal != ordinal {
-			return nil, corrupt("intent identity")
-		}
-		out[id] = r
-	}
-	return out, rows.Err()
+		return err
+	})
+	return out, err
 }
 func validateTerminal(ctx context.Context, q queryer, r RunState) error {
 	var seq int64

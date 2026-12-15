@@ -145,6 +145,9 @@ func loadAdapterAttempt(ctx context.Context, q queryer, id string) (AdapterAttem
 	var a AdapterAttempt
 	var b []byte
 	e := q.QueryRowContext(ctx, "SELECT descriptor FROM adapter_attempts WHERE intent_id=?", id).Scan(&b)
+	if e == nil {
+		b, e = loadDocument(ctx, q, adapterAttemptDoc(id), b)
+	}
 	if e != nil {
 		return a, e
 	}
@@ -360,6 +363,9 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 		}
 	}
 	b, e := json.Marshal(a)
+	if e == nil && s.segments != nil {
+		b, e = storeDocument(ctx, tx, s.segments, intent.Run, adapterAttemptDoc(id), b)
+	}
 	if e == nil {
 		_, e = tx.ExecContext(ctx, "INSERT INTO adapter_attempts VALUES(?,?)", id, b)
 	}

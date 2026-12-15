@@ -30,14 +30,53 @@ func (h *historyRow) scanFrom(s interface{ Scan(...any) error }) error {
 // has no row at seq.
 func loadHistoryRow(ctx context.Context, q queryer, id RunID, seq int64) (historyRow, error) {
 	var h historyRow
-	err := h.scanFrom(q.QueryRowContext(ctx, "SELECT "+historyColumns+" FROM history WHERE subject=? AND generation=? AND sequence=?", id.Subject, id.Generation, seq))
+	if err := h.scanFrom(q.QueryRowContext(ctx, "SELECT "+historyColumns+" FROM history WHERE subject=? AND generation=? AND sequence=?", id.Subject, id.Generation, seq)); err != nil {
+		return h, err
+	}
+	segmented, err := segmentedStore(ctx, q)
+	if err == nil && segmented {
+		err = h.join(ctx, q, id)
+	}
 	return h, err
+}
+
+// join replaces a segmented row's skeletons with the documents they stand for.
+func (h *historyRow) join(ctx context.Context, q queryer, id RunID) (err error) {
+	if h.successor, err = joinDocument(ctx, q, historySuccessorDoc(id, h.seq), h.successor); err == nil {
+		h.intents, err = joinDocument(ctx, q, historyIntentsDoc(id, h.seq), h.intents)
+	}
+	return err
 }
 
 // eachHistoryRow streams a run's rows in sequence order, one at a time, so a
 // reader holds one row rather than the run's whole history. fn must not use q:
 // the rows stay open while it runs.
 func eachHistoryRow(ctx context.Context, q queryer, id RunID, fn func(historyRow) error) error {
+	segmented, err := segmentedStore(ctx, q)
+	if err != nil {
+		return err
+	}
+	if segmented {
+		// Skeletons are small; reconstruct each row after the scan, because
+		// reconstruction reads q.
+		var skeletons []historyRow
+		if err = eachStoredHistoryRow(ctx, q, id, func(h historyRow) error { skeletons = append(skeletons, h); return nil }); err != nil {
+			return err
+		}
+		for _, h := range skeletons {
+			if err = h.join(ctx, q, id); err != nil {
+				return err
+			}
+			if err = fn(h); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return eachStoredHistoryRow(ctx, q, id, fn)
+}
+
+func eachStoredHistoryRow(ctx context.Context, q queryer, id RunID, fn func(historyRow) error) error {
 	rows, err := q.QueryContext(ctx, "SELECT "+historyColumns+" FROM history WHERE subject=? AND generation=? ORDER BY sequence", id.Subject, id.Generation)
 	if err != nil {
 		return err
