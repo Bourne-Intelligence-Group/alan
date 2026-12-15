@@ -68,4 +68,6 @@ Measured on a tool loop with 128-byte tool results, counting the bytes of histor
 | 32 | 6.86 MB | 0.60 MB | 8.1 MB | 1.7 MB |
 | 64 | 26.8 MB | 1.21 MB | 29.2 MB | 3.2 MB |
 
+With 1 KiB tool results and 64 turns (765 commits, a 106 KB final transcript; the storage study's `fixed:64:1024` case with `-study.segments`), the file is 5.0 MB instead of 61.9 MB: 48 bytes kept per transcript byte instead of 585. History successors drop from 41.8 MB to 1.5 MB of skeletons plus 0.1 MB of items, and intent, attempt and adapter-attempt descriptors from 17.2 MB to 0.3 MB. The run took 87 s against 83 s, `Open` 16 s against 17 s and `Replay` 16 s against 17 s, peaking at 12 MiB of heap against 10 MiB: both still re-run every step, so their time is unchanged.
+
 Each doubling of the turns multiplies the 126 bytes by about 2.0, against 3.8–3.9 for 110. `TestListSegmentsStoredBytesGrowLinearly` holds the ratio under 2.4.
