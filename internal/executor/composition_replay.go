@@ -397,12 +397,12 @@ func validateCompositionPrefix(ctx context.Context, q queryer, l Limits, c compo
 		return err
 	}
 	for _, run := range runs {
-		history, err := readHistory(ctx, q, run)
+		sequences, err := historySequences(ctx, q, run)
 		if err != nil {
 			return err
 		}
-		for _, h := range history {
-			f, err := compositionExecutionEvidence(ctx, q, run, h.seq)
+		for _, seq := range sequences {
+			f, err := compositionExecutionEvidence(ctx, q, run, seq)
 			if err != nil {
 				return err
 			}
@@ -525,13 +525,13 @@ func validateCompositionPrefix(ctx context.Context, q queryer, l Limits, c compo
 			if continuations != nil {
 				protected = continuations.bySubject[f.Run.Subject]
 			}
-			if protected == nil {
-				err = q.QueryRowContext(ctx, "SELECT successor,intents FROM history WHERE subject=? AND generation=? AND sequence=?", f.Run.Subject, f.Run.Generation, f.Sequence).Scan(&successor, &raw)
-			} else {
-				err = q.QueryRowContext(ctx, "SELECT successor,intents,coalesce(selected_observation,''),source_revision FROM history WHERE subject=? AND generation=? AND sequence=?", f.Run.Subject, f.Run.Generation, f.Sequence).Scan(&successor, &raw, &selected, &revision)
-			}
+			h, err := loadHistoryRow(ctx, q, f.Run, f.Sequence)
 			if err != nil {
 				return err
+			}
+			successor, raw = h.successor, h.intents
+			if protected != nil {
+				selected, revision = h.selected.String, h.revision
 			}
 			var p Projection
 			var intents []Intent

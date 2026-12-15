@@ -146,6 +146,7 @@ type Store struct {
 	composition      *compositionProfile
 
 	execution          *staticExecution
+	intentKinds        *intentKindCache // protected by mu; see intent_kinds.go
 	executionFallbacks uint64
 	dispatchAdmissions bool // scoped ordinary adapter admissions are journaled in this format
 	release            bool // formats 47-54 (Phase 4E release)

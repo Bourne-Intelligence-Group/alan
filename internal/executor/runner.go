@@ -555,16 +555,31 @@ func (s *Store) pendingDeliveries(ctx context.Context) ([]pendingDelivery, error
 	if s.guardExecution(ctx) {
 		return s.pendingExecutionDeliveries(), nil
 	}
-	return pendingDeliveries(ctx, s.conn)
+	if s.intentKinds == nil {
+		s.intentKinds = &intentKindCache{}
+	}
+	kinds, err := s.intentKinds.read(ctx, s.conn)
+	if err != nil {
+		return nil, err
+	}
+	return pendingDeliveriesOf(ctx, s.conn, kinds)
 }
 func pendingDeliveries(ctx context.Context, q queryer) ([]pendingDelivery, error) {
-	pending := []pendingDelivery{}
 	intents, err := readIntents(ctx, q)
 	if err != nil {
 		return nil, err
 	}
+	kinds := make(map[string]string, len(intents))
 	for id, intent := range intents {
-		if intent.Kind == "admission" {
+		kinds[id] = intent.Kind
+	}
+	return pendingDeliveriesOf(ctx, q, kinds)
+}
+func pendingDeliveriesOf(ctx context.Context, q queryer, kinds map[string]string) ([]pendingDelivery, error) {
+	pending := []pendingDelivery{}
+	var err error
+	for id, kind := range kinds {
+		if kind == "admission" {
 			var n int
 			if err = q.QueryRowContext(ctx, "SELECT count(*) FROM template_admissions WHERE operation_id=?", id).Scan(&n); err != nil {
 				return nil, err
@@ -574,7 +589,7 @@ func pendingDeliveries(ctx context.Context, q queryer) ([]pendingDelivery, error
 			}
 			continue
 		}
-		if intent.Kind == "invocation" {
+		if kind == "invocation" {
 			var n int
 			if err = q.QueryRowContext(ctx, "SELECT count(*) FROM composition_outcome_deliveries WHERE operation_id=?", id).Scan(&n); err != nil {
 				return nil, err
@@ -590,7 +605,7 @@ func pendingDeliveries(ctx context.Context, q queryer) ([]pendingDelivery, error
 			}
 			continue
 		}
-		if intent.Kind == "adapter" {
+		if kind == "adapter" {
 			var count int
 			if err = q.QueryRowContext(ctx, "SELECT count(*) FROM settlements WHERE id=?", identity("adapter-outcome", id)).Scan(&count); err != nil {
 				return nil, err
@@ -600,7 +615,7 @@ func pendingDeliveries(ctx context.Context, q queryer) ([]pendingDelivery, error
 			}
 			continue
 		}
-		if intent.Kind == "external" {
+		if kind == "external" {
 			var count int
 			if err = q.QueryRowContext(ctx, "SELECT count(*) FROM settlements WHERE id=?", identity("external-outcome", id)).Scan(&count); err != nil {
 				return nil, err
@@ -610,7 +625,7 @@ func pendingDeliveries(ctx context.Context, q queryer) ([]pendingDelivery, error
 			}
 			continue
 		}
-		if intent.Kind == "lifecycle" {
+		if kind == "lifecycle" {
 			var count int
 			if err = q.QueryRowContext(ctx, "SELECT count(*) FROM settlements WHERE id=?", identity("lifecycle-outcome", id)).Scan(&count); err != nil {
 				return nil, err
@@ -620,7 +635,7 @@ func pendingDeliveries(ctx context.Context, q queryer) ([]pendingDelivery, error
 			}
 			continue
 		}
-		if intent.Kind != "message" {
+		if kind != "message" {
 			continue
 		}
 		var count int

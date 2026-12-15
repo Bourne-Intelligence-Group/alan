@@ -62,12 +62,11 @@ func compositionExecutionEvidence(ctx context.Context, q queryer, run RunID, seq
 		return compositionFact{}, nil
 	}
 	row := compositionHistoryEvidence{Run: run, Sequence: seq}
-	var selected sql.NullString
-	err = q.QueryRowContext(ctx, "SELECT epoch,source_revision,selected_observation,successor,intents FROM history WHERE subject=? AND generation=? AND sequence=?", run.Subject, run.Generation, seq).Scan(&row.Epoch, &row.Revision, &selected, &row.Successor, &row.Intents)
+	h, err := loadHistoryRow(ctx, q, run, seq)
 	if err != nil {
 		return compositionFact{}, err
 	}
-	row.Selected = selected.String
+	row.Epoch, row.Revision, row.Selected, row.Successor, row.Intents = h.epoch, h.revision, h.selected.String, h.successor, h.intents
 	return compositionFact{Version: compositionFactVersion, ID: compositionIdentity("alan/fact/execution/v1", []any{run, seq}), Kind: compositionExecutionFact, RootIDs: []string{root}, Run: run, Sequence: seq, RecordDigest: compositionIdentity("alan/history-row/v1", row)}, nil
 }
 func compositionLifecycleEvidence(ctx context.Context, q queryer, result LifecycleResult) (compositionFact, error) {
@@ -263,12 +262,12 @@ func validateCompositionFacts(ctx context.Context, q queryer) error {
 		if root == "" {
 			continue
 		}
-		history, err := readHistory(ctx, q, run)
+		sequences, err := historySequences(ctx, q, run)
 		if err != nil {
 			return err
 		}
-		for _, h := range history {
-			f, err := compositionExecutionEvidence(ctx, q, run, h.seq)
+		for _, seq := range sequences {
+			f, err := compositionExecutionEvidence(ctx, q, run, seq)
 			if err != nil {
 				return err
 			}
