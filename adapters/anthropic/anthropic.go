@@ -12,14 +12,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Bourne-Intelligence-Group/alan/adapters/internal/httpguard"
 	"github.com/Bourne-Intelligence-Group/alan/adapters/internal/sendproof"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"sort"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/Bourne-Intelligence-Group/alan/effects"
@@ -72,12 +70,12 @@ func New(c Config) (*Adapter, error) {
 	if c.Endpoint == "" {
 		c.Endpoint = OfficialEndpoint
 	}
-	loopback, err := checkEndpoint(c.Endpoint, OfficialEndpoint, c.AllowCustomEndpoint)
+	loopback, err := httpguard.CheckEndpoint(c.Endpoint, OfficialEndpoint, c.AllowCustomEndpoint)
 	if err != nil {
 		return nil, err
 	}
 	keyless := c.APIKey == "" && c.AllowCustomEndpoint && loopback
-	if c.APIKey == "" && !keyless || strings.ContainsAny(c.APIKey, "\r\n") || !utf8.ValidString(c.APIKey) || c.Model == "" || !utf8.ValidString(c.Model) || c.MaxOutputTokens < 1 || c.MaxOutputTokens > MaxOutputTokensLimit || c.MaxResponseBytes < 1 || c.MaxResponseBytes > effects.MaxWireBytes {
+	if c.APIKey == "" && !keyless || httpguard.CheckCredential(c.APIKey) != nil || httpguard.CheckRetained(c.APIKey, c.Endpoint, c.Model) != nil || c.Model == "" || !utf8.ValidString(c.Model) || c.MaxOutputTokens < 1 || c.MaxOutputTokens > MaxOutputTokensLimit || c.MaxResponseBytes < 1 || c.MaxResponseBytes > effects.MaxWireBytes {
 		return nil, errors.New("explicit model, runtime credential and bounded limits required")
 	}
 	if c.Effort != "" && !efforts[c.Effort] {
@@ -214,10 +212,8 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) (c effects.Ca
 	req.Header.Set("Anthropic-Version", APIVersion)
 	// A fresh transport and non-rewindable body disable net/http's connection retry path.
 	req.GetBody = nil
-	dialer := sendproof.New()
-	transport := &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: dialer.DialContext, DisableKeepAlives: true, TLSHandshakeTimeout: 10 * time.Second}
-	defer transport.CloseIdleConnections()
-	client := http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client, dialer := httpguard.Client(p.Endpoint, httpguard.Options{EnvironmentProxy: true, Lookup: lookup})
+	defer client.CloseIdleConnections()
 	response, e := client.Do(req)
 	if e != nil {
 		// Only a dial that never connected proves no byte left the host.
@@ -488,26 +484,6 @@ func bounded(s string, max int) string {
 	return s[:end]
 }
 
-// checkEndpoint accepts the official URL, a literal loopback IP over http,
-// and, when custom is set, any https URL or http to localhost. It reports
-// whether the endpoint is loopback (where a key may be omitted).
-func checkEndpoint(endpoint, official string, custom bool) (loopback bool, err error) {
-	u, e := url.Parse(endpoint)
-	if e != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Host == "" {
-		return false, errors.New("invalid provider endpoint")
-	}
-	if endpoint == official {
-		return false, nil
-	}
-	ip := net.ParseIP(u.Hostname())
-	loopback = ip != nil && ip.IsLoopback() || custom && strings.EqualFold(u.Hostname(), "localhost")
-	switch {
-	case u.Scheme == "http" && loopback:
-		return true, nil
-	case custom && u.Scheme == "https":
-		return loopback, nil
-	case custom:
-		return false, errors.New("custom endpoint must be https, or http to a loopback host")
-	}
-	return false, errors.New("provider requires official HTTPS or literal loopback test endpoint; set AllowCustomEndpoint for another endpoint")
-}
+// lookup resolves plaintext loopback endpoints; nil is the system resolver.
+// Only tests replace it.
+var lookup sendproof.Lookup
