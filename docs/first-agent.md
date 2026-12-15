@@ -197,6 +197,7 @@ func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	offline := fs.Bool("offline", false, "answer with a scripted model")
 	provider := fs.String("provider", "anthropic", "anthropic (ANTHROPIC_API_KEY) or openai (OPENAI_API_KEY)")
 	model := fs.String("model", "", "the provider's model ID")
+	endpoint := fs.String("endpoint", "", "another server with the provider's API, such as http://localhost:11434/v1/responses for Ollama")
 	if err := fs.Parse(args); err != nil {
 		return nil, host.ErrUsage
 	}
@@ -208,9 +209,11 @@ func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 	case *model == "":
 		return nil, errors.New("run needs --offline, or --model and the provider's API key")
 	case *provider == "anthropic":
-		tools["model"], err = anthropic.New(anthropic.Config{APIKey: os.Getenv("ANTHROPIC_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
+		tools["model"], err = anthropic.New(anthropic.Config{APIKey: os.Getenv("ANTHROPIC_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536,
+			Endpoint: *endpoint, AllowCustomEndpoint: *endpoint != ""})
 	case *provider == "openai":
-		tools["model"], err = openai.New(openai.Config{APIKey: os.Getenv("OPENAI_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536})
+		tools["model"], err = openai.New(openai.Config{APIKey: os.Getenv("OPENAI_API_KEY"), Model: *model, MaxOutputTokens: 2048, MaxResponseBytes: 65536,
+			Endpoint: *endpoint, AllowCustomEndpoint: *endpoint != ""})
 	default:
 		return nil, host.ErrUsage
 	}
@@ -297,6 +300,12 @@ export ANTHROPIC_API_KEY=...
 ```
 
 For OpenAI, set `OPENAI_API_KEY` and run with `--provider openai --model MODEL_ID`.
+To use another server that speaks the same API, add `--endpoint URL`. For a
+local Ollama, for example, run `--provider openai --model MODEL --endpoint
+http://localhost:11434/v1/responses` with no key set. The endpoint must be
+https, or http to localhost. Each prepared request records the endpoint, and
+the model must support structured (JSON schema) output. ALAN checks every
+reply against the declared schema either way.
 
 Press Ctrl-C during `run` and run it again: it continues from the store. If the
 process dies while a call is in flight, that call is reported as unresolved by

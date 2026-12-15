@@ -38,13 +38,13 @@ func (s *evidenceSanitizer) text(raw string, layers int) (string, bool) {
 		}
 		value, changed := s.value(value, layers, 0)
 		if !changed {
-			if strings.Contains(raw, s.secret) {
+			if s.contains(raw) {
 				return "", true
 			}
 			return raw, false
 		}
 		encoded, e := json.Marshal(value)
-		if e != nil || strings.Contains(string(encoded), s.secret) {
+		if e != nil || s.contains(string(encoded)) {
 			return "", true
 		}
 		return string(encoded), true
@@ -60,7 +60,7 @@ func (s *evidenceSanitizer) text(raw string, layers int) (string, bool) {
 			return "", true
 		}
 	}
-	if strings.Contains(raw, s.secret) {
+	if s.contains(raw) {
 		return "", true
 	}
 	return raw, false
@@ -97,4 +97,10 @@ func (s *evidenceSanitizer) value(v any, layers, depth int) (any, bool) {
 	default:
 		return v, false
 	}
+}
+
+// contains reports whether text holds the credential. A keyless adapter (a
+// local endpoint without authentication) has no credential to find.
+func (s *evidenceSanitizer) contains(text string) bool {
+	return s.secret != "" && strings.Contains(text, s.secret)
 }

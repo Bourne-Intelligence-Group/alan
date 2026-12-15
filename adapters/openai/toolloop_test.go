@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -54,6 +55,18 @@ func responsesFixture(t *testing.T, turns []map[string]string, requests *atomic.
 // Responses adapter: the transcript list goes to the provider as JSON, and the
 // run survives a restart after every committed step.
 func TestToolLoopWithResponses(t *testing.T) {
+	keyed := func(url string) openai.Config {
+		return openai.Config{APIKey: "fixture-key", Model: "fixture", Endpoint: url, MaxOutputTokens: 256, MaxResponseBytes: 8192}
+	}
+	// ALN-100: a local server without authentication, named localhost.
+	keyless := func(url string) openai.Config {
+		return openai.Config{Model: "fixture", Endpoint: strings.Replace(url, "127.0.0.1", "localhost", 1), MaxOutputTokens: 256, MaxResponseBytes: 8192, AllowCustomEndpoint: true}
+	}
+	t.Run("keyed", func(t *testing.T) { runResponsesLoop(t, keyed) })
+	t.Run("keyless-localhost", func(t *testing.T) { runResponsesLoop(t, keyless) })
+}
+
+func runResponsesLoop(t *testing.T, config func(url string) openai.Config) {
 	text := func(n int) schema.Field { return schema.Field{Kind: "string", MaxBytes: n} }
 	d, err := author.ToolLoop(author.ToolLoopOptions{
 		Name: "openai-loop", Turns: 3, Instructions: "Look the word up, then answer.", ModelCapability: "model",
@@ -80,7 +93,7 @@ func TestToolLoopWithResponses(t *testing.T) {
 	snap := alantest.CheckRestarts(t, alantest.Agent{
 		Provision: p,
 		Adapters: func() map[string]effects.Adapter {
-			model, err := openai.New(openai.Config{APIKey: "fixture-key", Model: "fixture", Endpoint: server.URL, MaxOutputTokens: 256, MaxResponseBytes: 8192})
+			model, err := openai.New(config(server.URL))
 			if err != nil {
 				t.Fatal(err)
 			}
