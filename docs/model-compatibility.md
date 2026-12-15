@@ -17,7 +17,39 @@ A row describes one server version and one model on one date. It is not a claim 
 
 ## Matrix
 
-LIVE_RESULTS_PENDING
+### OpenAI Responses (`adapters/openai`)
+
+| Server | Version and model | Endpoint and auth | Classification | Evidence and deviations |
+| --- | --- | --- | --- | --- |
+| OpenAI (official) | OFFICIAL_OPENAI_MODEL | `https://api.openai.com/v1/responses`, `Authorization: Bearer` | OFFICIAL_OPENAI_CLASS | OFFICIAL_OPENAI_NOTE |
+| Ollama | 0.40.22, `qwen3.5:9b` (9.7B, Q4_K_M) and `gemma4:e4b` (8.0B, Q4_K_M), thinking on by default | `http://localhost:11434/v1/responses`, no key | **Partially compatible** | Live run 2026-12-15 (alan `b47ac68`): qwen 2 of 4 (text, tool-loop turn), gemma 2 of 4 (structured, tool-loop turn). The strict `text.format` schema is not reliably enforced: gemma answered the text case with the bare word `ready`. When qwen spent all 1024 output tokens on hidden reasoning, the server returned `status: completed` with an empty `output_text` and `incomplete_details: null`, so ALAN reports `schema_invalid`, not `incomplete`. Both list failures were 64-byte bounds in the first version of the list case, not protocol faults (the case was loosened afterwards and not rerun live). `store: false` and `truncation: "disabled"` were accepted with HTTP 200, although the documentation lists `truncation` as unsupported. No request-id header. |
+| vLLM | docs at v0.35.0 | `/v1/responses`, optional `--api-key` bearer | Documented, unverified | Path documented; whether `text.format` strict schemas are enforced on this path is not stated on the serving page. |
+| LM Studio | 0.3.29 or later | `/v1/responses` | Documented, unverified | Path documented; `text.format` not mentioned. |
+| OpenRouter | as of 2026-11-05 | `https://openrouter.ai/api/v1/responses`, bearer | Documented, unverified | Stateless; rejects `store: true` (ALAN sends `false`). Structured output on this path not mentioned. Upstream model and routing vary per request. |
+| Azure OpenAI | v1 API | `https://<resource>.openai.azure.com/openai/v1/responses`, `APIKeyHeader: "api-key"` or Entra bearer | Documented, unverified | `text.format` structured output documented. No `api-version` query is needed, which matters because the adapters refuse endpoint URLs with a query. |
+| Other gateways | | | Unknown | Run `TestLiveConformance`. |
+
+### Anthropic Messages (`adapters/anthropic`)
+
+| Server | Version and model | Endpoint and auth | Classification | Evidence and deviations |
+| --- | --- | --- | --- | --- |
+| Anthropic (official) | OFFICIAL_ANTHROPIC_MODEL | `https://api.anthropic.com/v1/messages`, `x-api-key` | OFFICIAL_ANTHROPIC_CLASS | OFFICIAL_ANTHROPIC_NOTE |
+| Ollama | 0.40.22, `qwen3.5:9b` and `gemma4:e4b` | `http://localhost:11434/v1/messages`, no key | **Incompatible** | Live run 2026-12-15: 0 of 8. Every reply was prose with `stop_reason: end_turn` (for example `color: Blue\ncount: 12...`), never JSON: the server does not apply `output_config.format`, which its documentation confirms by listing only `output_config.effort`. Structured output is required by ALAN, so no model can pass on this server version. |
+| vLLM | docs at v0.35.0 | `/v1/messages` | Documented, unverified | Path documented; `output_config.format` not mentioned. |
+| LM Studio | | `/v1/messages`, `x-api-key` or bearer | Unknown | Path documented; structured output not mentioned, so the required feature is unknown. |
+| OpenRouter | as of 2026-10-28 | `https://openrouter.ai/api/v1/messages` | Documented, unverified | Request schema includes `output_config.format` (json_schema). Which header carries the key was not visible in the documentation read. |
+| Azure OpenAI | | | Unknown | No Messages endpoint documented in the pages read. |
+| Other gateways | | | Unknown | Run `TestLiveConformance`. |
+
+Every row is also fixture-verified for its protocol: `go test ./adapters/openai ./adapters/anthropic` checks the adapter against replies in that protocol's shape.
+
+## What the live runs showed about ALAN itself
+
+- **Bounds are not sent.** The adapters declare types, enums and closed objects to the server but not `maxLength` or `maxItems`; bounds are checked on the reply. A model that writes more than a field allows fails `schema_invalid` without having been told the limit. Sending the bounds would change the wire bytes of retained requests and is left for a separate decision.
+- **No repair.** A server that reports `completed` with no answer, or ignores the output schema, gets `schema_invalid` or `protocol_invalid`. The adapters do not retry, reinterpret or extract JSON from prose, by design.
+- **Thinking models need output-token headroom.** `MaxOutputTokens` covers hidden reasoning on both protocols; 1024 was not enough for qwen3.5:9b on two cases.
+- **Request identifiers.** Ollama sends no request-id header, so `Candidate.RequestID` stays empty; response IDs, usage and the returned model were present on every call.
+
 
 ## Sources
 
