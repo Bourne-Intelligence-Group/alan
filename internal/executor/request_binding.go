@@ -52,12 +52,11 @@ func selectedOriginalRequest(ctx context.Context, q queryer, x *authorityPrefix,
 	if consumed.Int64 <= 0 {
 		return "", 0, corrupt("invalid binding consumption")
 	}
-	var selected sql.NullString
-	var revision int64
-	var successor, intents []byte
-	if err = q.QueryRowContext(ctx, "SELECT selected_observation,source_revision,successor,intents FROM history WHERE subject=? AND generation=? AND sequence=?", service.Run.Subject, service.Run.Generation, consumed.Int64).Scan(&selected, &revision, &successor, &intents); err != nil {
+	h, err := loadHistoryRow(ctx, q, service.Run, consumed.Int64)
+	if err != nil {
 		return "", 0, err
 	}
+	selected, revision, successor, intents := h.selected, h.revision, h.successor, h.intents
 	if !selected.Valid || selected.String != observationID || revision != claim.RecipientRevision {
 		return "", 0, corrupt("binding history/consumption mismatch")
 	}
@@ -229,11 +228,11 @@ func validateBindingCommit(ctx context.Context, q queryer, intent retainedIntent
 	if run != intent.Run || sequence != intent.Sequence || ordinal != intent.Ordinal || revision != intent.revision {
 		return corrupt("binding intent index mismatch")
 	}
-	var raw []byte
-	var historyRevision int64
-	if err := q.QueryRowContext(ctx, "SELECT source_revision,intents FROM history WHERE subject=? AND generation=? AND sequence=?", run.Subject, run.Generation, sequence).Scan(&historyRevision, &raw); err != nil {
+	h, err := loadHistoryRow(ctx, q, run, sequence)
+	if err != nil {
 		return err
 	}
+	raw, historyRevision := h.intents, h.revision
 	var emitted []Intent
 	if err := decode(raw, &emitted); err != nil {
 		return err

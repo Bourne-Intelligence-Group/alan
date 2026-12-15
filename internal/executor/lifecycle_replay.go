@@ -21,7 +21,9 @@ func projectionAt(ctx context.Context, q queryer, id RunID, sequence int64) (Pro
 	if sequence == 0 {
 		err = q.QueryRowContext(ctx, "SELECT initial FROM runs WHERE subject=? AND generation=?", id.Subject, id.Generation).Scan(&raw)
 	} else {
-		err = q.QueryRowContext(ctx, "SELECT successor FROM history WHERE subject=? AND generation=? AND sequence=?", id.Subject, id.Generation, sequence).Scan(&raw)
+		var h historyRow
+		h, err = loadHistoryRow(ctx, q, id, sequence)
+		raw = h.successor
 	}
 	if err != nil {
 		return Projection{}, err

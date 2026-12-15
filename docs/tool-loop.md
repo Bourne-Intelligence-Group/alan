@@ -209,6 +209,22 @@ tools := map[string]author.Tool{
   declare yourself. The worst case is large (about six times the string bounds
   per row), so lower `Turns` or `TextBytes` rather than the transcript bound
   when it is too big.
+- **Storage and model requests grow quadratically with the turns.** Each
+  committed step retains the run's whole projection, transcript included, and a
+  turn takes about a dozen steps. Retained bytes are therefore about
+  `steps × projection bytes`, roughly `12 × Turns × TranscriptBytes` at worst,
+  plus the same factor on each `history_<name>` and `result_<name>` list. Each
+  model request carries the transcript and those lists so far, so the requests
+  of one run total up to `Turns` times their combined bounds. Measured with 1 KiB tool results
+  ([evidence](evidence/toolloop-storage/README.md)): 64 turns left a 62 MB store
+  for a 106 KB transcript, and `Replay` and `Open` took about 18 seconds each,
+  because both re-run every step. Since v0.3.0 the runner and `Replay` no
+  longer add a further factor: a run's own time grows about quadratically and
+  `Replay` holds one history row at a time. The transcript's list bound (1 MiB)
+  limits `Turns` to about 79 with 1 KiB results, 8 with 10 KiB and 429 with
+  128 bytes. Nothing is truncated or summarized to stay under it: plan for
+  fewer turns per run, or a new run per task. A more compact history format is
+  under design (CX-20261215-1).
 - Tests stop the owner between commits at every step boundary of a three-turn
   run and resume it in a new owner. Process kills during dispatch are covered by
   the runtime's general crash tests, not by tool-loop-specific ones.

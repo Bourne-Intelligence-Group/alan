@@ -3,6 +3,7 @@ package executor
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -71,11 +72,6 @@ type retainedIntent struct {
 	Intent
 	revision int64
 	raw      []byte
-}
-type historyRow struct {
-	seq, epoch, revision int64
-	selected             sql.NullString
-	successor, intents   []byte
 }
 
 // validateLedger reconstructs ordinary computation. Future lifecycle operations
@@ -161,7 +157,7 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 	if err != nil {
 		return report, err
 	}
-	intents, err := readIntents(ctx, q)
+	intents, err := readIntentDigests(ctx, q)
 	if err != nil {
 		return report, err
 	}
@@ -201,45 +197,46 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 		if projection.Status != "open" {
 			return report, corrupt("initial run is closed")
 		}
-		history, e := readHistory(ctx, q, id)
-		if e != nil {
-			return report, e
-		}
-		var previousEpoch int64
-		for i, h := range history {
+		var previousEpoch, rows int64
+		e = eachHistoryRow(ctx, q, id, func(h historyRow) error {
+			rows++
 			// Formats 3–8 retain one authority revision for a subject. Neither
 			// reopening nor Retry changes the revision in its original grant.
-			if h.seq != int64(i+1) || h.epoch < 1 || h.epoch < previousEpoch || h.epoch > run.Epoch || h.revision != run.Revision {
-				return report, corrupt("history identity/authority for %+v sequence %d", id, h.seq)
+			if h.seq != rows || h.epoch < 1 || h.epoch < previousEpoch || h.epoch > run.Epoch || h.revision != run.Revision {
+				return corrupt("history identity/authority for %+v sequence %d", id, h.seq)
 			}
 			previousEpoch = h.epoch
 			var selected *Observation
 			if h.selected.Valid {
 				ob, ok := observations[h.selected.String]
 				if !ok || usedObs[h.selected.String] || ob.Run != id || !ob.consumed.Valid || ob.consumed.Int64 != h.seq {
-					return report, corrupt("observation selection %s", h.selected.String)
+					return corrupt("observation selection %s", h.selected.String)
 				}
 				selected = &ob.Observation
 				usedObs[h.selected.String] = true
 			}
 			result, e := Reduce(p, projection, selected, id, h.seq, limits)
 			if e != nil {
-				return report, corrupt("reduction for %+v sequence %d: %v", id, h.seq, e)
+				return corrupt("reduction for %+v sequence %d: %v", id, h.seq, e)
 			}
 			if !sameJSON(h.successor, result.Projection) || !sameJSON(h.intents, result.Intents) {
-				return report, corrupt("history mismatch for %+v sequence %d", id, h.seq)
+				return corrupt("history mismatch for %+v sequence %d", id, h.seq)
 			}
 			for _, intent := range result.Intents {
 				stored, ok := intents[intent.ID]
-				if !ok || usedIntents[intent.ID] || stored.revision != h.revision || !sameJSON(stored.raw, intent) {
-					return report, corrupt("intent mismatch %s", intent.ID)
+				if !ok || usedIntents[intent.ID] || stored.revision != h.revision || !sameJSONDigest(stored.digest, intent) {
+					return corrupt("intent mismatch %s", intent.ID)
 				}
 				usedIntents[intent.ID] = true
 			}
 			projection = result.Projection
 			report.HistoryCount++
+			return nil
+		})
+		if e != nil {
+			return report, e
 		}
-		if run.Epoch < 1 || run.Sequence != int64(len(history)) {
+		if run.Epoch < 1 || run.Sequence != rows {
 			return report, corrupt("current projection/sequence for %+v", id)
 		}
 		if e = reconcileProjection(ctx, q, run, projection); e != nil {
@@ -351,6 +348,51 @@ func readObservationRows(rows *sql.Rows, l Limits) (map[string]retainedObservati
 	}
 	return out, rows.Err()
 }
+
+// intentDigest is what replay keeps of a retained intent: its revision and the
+// SHA-256 of its exact descriptor bytes. Keeping the digest rather than the
+// bytes holds replay's memory to O(intents), not O(total intent bytes), when
+// each intent carries a growing transcript (CX-20261215-1).
+type intentDigest struct {
+	revision int64
+	digest   [sha256.Size]byte
+}
+
+func sameJSONDigest(digest [sha256.Size]byte, v any) bool {
+	canonical, err := json.Marshal(v)
+	return err == nil && sha256.Sum256(canonical) == digest
+}
+
+// readIntentDigests validates every retained intent exactly as readIntents
+// does and returns only its revision and descriptor digest.
+func readIntentDigests(ctx context.Context, q queryer) (map[string]intentDigest, error) {
+	rows, err := q.QueryContext(ctx, "SELECT id,subject,generation,sequence,ordinal,source_revision,descriptor FROM intents")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]intentDigest{}
+	for rows.Next() {
+		var intent Intent
+		var d intentDigest
+		var raw []byte
+		var id, subject string
+		var generation, seq int64
+		var ordinal int
+		if err = rows.Scan(&id, &subject, &generation, &seq, &ordinal, &d.revision, &raw); err != nil {
+			return nil, err
+		}
+		if err = decode(raw, &intent); err != nil {
+			return nil, corrupt("intent JSON: %v", err)
+		}
+		if intent.ID != id || intent.Run != (RunID{subject, generation}) || intent.Sequence != seq || intent.Ordinal != ordinal {
+			return nil, corrupt("intent identity")
+		}
+		d.digest = sha256.Sum256(raw)
+		out[id] = d
+	}
+	return out, rows.Err()
+}
 func readIntents(ctx context.Context, q queryer) (map[string]retainedIntent, error) {
 	rows, err := q.QueryContext(ctx, "SELECT id,subject,generation,sequence,ordinal,source_revision,descriptor FROM intents")
 	if err != nil {
@@ -373,22 +415,6 @@ func readIntents(ctx context.Context, q queryer) (map[string]retainedIntent, err
 			return nil, corrupt("intent identity")
 		}
 		out[id] = r
-	}
-	return out, rows.Err()
-}
-func readHistory(ctx context.Context, q queryer, id RunID) ([]historyRow, error) {
-	rows, err := q.QueryContext(ctx, "SELECT sequence,epoch,source_revision,selected_observation,successor,intents FROM history WHERE subject=? AND generation=? ORDER BY sequence", id.Subject, id.Generation)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []historyRow{}
-	for rows.Next() {
-		var h historyRow
-		if err = rows.Scan(&h.seq, &h.epoch, &h.revision, &h.selected, &h.successor, &h.intents); err != nil {
-			return nil, err
-		}
-		out = append(out, h)
 	}
 	return out, rows.Err()
 }
