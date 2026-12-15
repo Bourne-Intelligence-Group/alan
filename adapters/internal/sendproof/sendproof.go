@@ -18,7 +18,9 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -61,4 +63,63 @@ func (d *Dialer) NotSent(err error) bool {
 	d.mu.Unlock()
 	var op *net.OpError
 	return !connected && errors.As(err, &op) && op.Op == "dial"
+}
+
+// ErrNotLoopback is the dial error of a loopback-only Dialer asked to connect
+// anywhere else. Nothing was sent, so NotSent holds for it.
+var ErrNotLoopback = errors.New("plaintext endpoint must connect only to loopback addresses")
+
+// Lookup resolves a host name to addresses. A nil Lookup selects
+// net.DefaultResolver. Tests inject one so they need no DNS.
+type Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+
+// NewLoopback returns a Dialer that connects only to loopback addresses. The
+// check is made at connection establishment, not on the URL: a host name is
+// resolved once, every answer must be loopback (a mixed answer is refused),
+// and the dial then goes to those literal addresses, so a second resolution
+// cannot substitute another address. The socket's own remote address is
+// checked again before connect. Use it for every plaintext endpoint.
+func NewLoopback(lookup Lookup) *Dialer {
+	if lookup == nil {
+		lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		}
+	}
+	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil || !ap.Addr().Unmap().IsLoopback() {
+			return ErrNotLoopback
+		}
+		return nil
+	}}
+	return &Dialer{dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+		refuse := func(err error) error { return &net.OpError{Op: "dial", Net: network, Err: err} }
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, refuse(err)
+		}
+		var addrs []netip.Addr
+		if a, err := netip.ParseAddr(host); err == nil {
+			addrs = []netip.Addr{a}
+		} else if addrs, err = lookup(ctx, host); err != nil {
+			return nil, refuse(errors.New("loopback endpoint did not resolve"))
+		}
+		if len(addrs) == 0 {
+			return nil, refuse(ErrNotLoopback)
+		}
+		for _, a := range addrs {
+			if !a.Unmap().IsLoopback() {
+				return nil, refuse(ErrNotLoopback)
+			}
+		}
+		var last error
+		for _, a := range addrs {
+			c, err := d.DialContext(ctx, network, net.JoinHostPort(a.Unmap().String(), port))
+			if err == nil {
+				return c, nil
+			}
+			last = err
+		}
+		return nil, last
+	}}
 }
