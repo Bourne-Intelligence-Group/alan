@@ -21,7 +21,8 @@ type Tool struct {
 	// Name is the tool's MCP name; it is also the effect name.
 	Name string
 	// Declaration is the tool as author.ToolLoop or author.Effect needs it.
-	// Its output is {"text": string}.
+	// Its output is {"text": string}, plus the outputSchema properties when
+	// DeclareOptions.StructuredOutput is set.
 	Declaration author.Tool
 	// Optional lists arguments the server's schema does not require. The
 	// adapter omits an optional string or list argument when it is empty.
@@ -36,6 +37,14 @@ type Tool struct {
 	// specification requires. Declare fills it; it must name a declared
 	// string, int or bool argument.
 	HeaderParams map[string]string
+	// OptionalResults lists result fields the tool's outputSchema does not
+	// require. When structuredContent leaves one out, the adapter fills its
+	// typed default. A required field that is missing or of the wrong type
+	// makes the result schema_invalid.
+	OptionalResults []string
+	// ScalarResultLists lists result fields that are JSON arrays of scalars,
+	// retained as lists of {ValueField: x}.
+	ScalarResultLists []string
 	// KnownErrors marks the tool's isError results as known outcomes: the
 	// deployer asserts that this tool reports an error only when it did not
 	// act. Without it, an isError result leaves the call unknown.
@@ -52,6 +61,11 @@ type DeclareOptions struct {
 	ListItems int
 	// TextBytes bounds the text the tool returns. Zero means 4096.
 	TextBytes int
+	// StructuredOutput declares the properties of the tool's outputSchema
+	// as result fields beside "text", under the same rules as arguments.
+	// The adapter reads them from the result's structuredContent. A tool
+	// without an outputSchema gets only "text".
+	StructuredOutput bool
 }
 
 type jsonSchema struct {
@@ -115,7 +129,56 @@ func Declare(info ToolInfo, o DeclareOptions) (Tool, error) {
 		return fail("inputSchema must be an object")
 	}
 	t := Tool{Name: info.Name}
-	input := schema.Record{}
+	props, err := declareProperties(root, o, true)
+	if err != nil {
+		return fail("%v", err)
+	}
+	t.Optional, t.ScalarLists, t.HeaderParams = props.optional, props.scalarLists, props.headers
+	input := props.record
+	if err := checkHeaderParams(Tool{HeaderParams: t.HeaderParams, Declaration: author.Tool{Input: input}}); err != nil {
+		return fail("%v", err)
+	}
+	output := schema.Record{"text": {Kind: "string", MaxBytes: o.TextBytes}}
+	if o.StructuredOutput && len(info.OutputSchema) > 0 {
+		var out jsonSchema
+		if err := json.Unmarshal(info.OutputSchema, &out); err != nil {
+			return fail("outputSchema: %v", err)
+		}
+		if t, err := out.typeName(); err != nil || t != "object" {
+			return fail("outputSchema must be an object")
+		}
+		results, err := declareProperties(out, o, false)
+		if err != nil {
+			return fail("outputSchema: %v", err)
+		}
+		for name, f := range results.record {
+			switch name {
+			case "text", schema.ResultValid, schema.ResultDisposition:
+				return fail("outputSchema: property %q clashes with a field the adapter owns; declare this tool by hand", name)
+			}
+			output[name] = f
+		}
+		t.OptionalResults, t.ScalarResultLists = results.optional, results.scalarLists
+	}
+	t.Declaration = author.Tool{
+		Capability: o.Capability,
+		Input:      input,
+		Output:     output,
+	}
+	return t, nil
+}
+
+type declaredProps struct {
+	record      schema.Record
+	optional    []string
+	scalarLists []string
+	headers     map[string]string
+}
+
+// declareProperties converts an object schema's properties. x-mcp-header is
+// read only for an input schema.
+func declareProperties(root jsonSchema, o DeclareOptions, input bool) (declaredProps, error) {
+	d := declaredProps{record: schema.Record{}}
 	names := make([]string, 0, len(root.Properties))
 	for name := range root.Properties {
 		names = append(names, name)
@@ -124,53 +187,45 @@ func Declare(info ToolInfo, o DeclareOptions) (Tool, error) {
 	for _, name := range names {
 		prop := root.Properties[name]
 		if prop == nil {
-			return fail("property %q: empty schema", name)
+			return d, fmt.Errorf("property %q: empty schema", name)
 		}
 		kind, err := prop.typeName()
 		if err != nil {
-			return fail("property %q: %v", name, err)
+			return d, fmt.Errorf("property %q: %v", name, err)
 		}
 		var f schema.Field
 		switch kind {
 		case "array":
 			f, err = listField(prop, o)
 			if err == nil && f.Element[ValueField].Kind != "" && len(f.Element) == 1 && prop.Items.Properties == nil {
-				t.ScalarLists = append(t.ScalarLists, name)
+				d.scalarLists = append(d.scalarLists, name)
 			}
 		default:
 			f, err = scalarField(prop, o)
 		}
 		if err != nil {
-			return fail("property %q: %v", name, err)
+			return d, fmt.Errorf("property %q: %v", name, err)
 		}
-		input[name] = f
-		if prop.Header != nil {
+		d.record[name] = f
+		if input && prop.Header != nil {
 			if kind != "string" && kind != "integer" && kind != "boolean" {
-				return fail("property %q: x-mcp-header on a %s", name, kind)
+				return d, fmt.Errorf("property %q: x-mcp-header on a %s", name, kind)
 			}
-			if t.HeaderParams == nil {
-				t.HeaderParams = map[string]string{}
+			if d.headers == nil {
+				d.headers = map[string]string{}
 			}
-			t.HeaderParams[name] = *prop.Header
+			d.headers[name] = *prop.Header
 		}
 		if !slices.Contains(root.Required, name) {
-			t.Optional = append(t.Optional, name)
+			d.optional = append(d.optional, name)
 		}
 	}
 	for _, name := range root.Required {
 		if _, ok := root.Properties[name]; !ok {
-			return fail("required property %q is not declared", name)
+			return d, fmt.Errorf("required property %q is not declared", name)
 		}
 	}
-	if err := checkHeaderParams(Tool{HeaderParams: t.HeaderParams, Declaration: author.Tool{Input: input}}); err != nil {
-		return fail("%v", err)
-	}
-	t.Declaration = author.Tool{
-		Capability: o.Capability,
-		Input:      input,
-		Output:     schema.Record{"text": {Kind: "string", MaxBytes: o.TextBytes}},
-	}
-	return t, nil
+	return d, nil
 }
 
 func scalarField(s *jsonSchema, o DeclareOptions) (schema.Field, error) {

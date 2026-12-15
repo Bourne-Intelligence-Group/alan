@@ -289,6 +289,9 @@ type ToolInfo struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"inputSchema"`
+	// OutputSchema is the schema of the tool's structuredContent, if the
+	// server declares one. Declare reads it with StructuredOutput.
+	OutputSchema json.RawMessage `json:"outputSchema,omitempty"`
 }
 
 // ListTools returns every tool the server lists, following pagination.
