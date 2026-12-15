@@ -64,14 +64,17 @@ Everything else is the same: `Start`, `ListTools`, `Declare` and `New` take
 this `Server` as they take a stdio one.
 
 - The URL must be https, or plain http to `localhost` or a loopback address.
-  User info and fragments are refused. A query string is allowed.
+  User info and fragments are refused. A query string is allowed. A plain
+  http call never goes through a proxy, and the client connects only to a
+  loopback address: `localhost` is resolved when the connection is made, and
+  an answer that is not loopback is refused (the call is `not_sent`).
 - The URL and headers are not retained. The prepared endpoint is
   `mcp-http:<name>`, so a token in `Header` or in the query stays out of the
   store. A request prepared for a stdio server is not sent to an HTTP one of
   the same name, or the reverse.
 - `Header` may not set `Accept`, `Content-*`, `Host` or any `Mcp-*` header;
   the client sets those. For a private CA or a client certificate, set
-  `TLSClientConfig`. A proxy comes from the environment (`HTTPS_PROXY`). The
+  `TLSClientConfig`. For an https URL, a proxy comes from the environment (`HTTPS_PROXY`), with TLS running end to end through it. The
   client builds its own HTTP transport and takes no `http.Client`, so no
   retrying middleware can resend a call.
 - Redirects are never followed, so a call cannot land on a URL you did not
