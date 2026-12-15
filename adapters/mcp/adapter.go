@@ -1,11 +1,14 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -23,13 +26,15 @@ const Protocol = "alan/mcp/tools-call/v1"
 const (
 	// RejectedDisposition: the server answered with a JSON-RPC error that
 	// says it did not process the request (invalid request, unknown method,
-	// invalid params such as an unknown tool, or a protocol-version error).
+	// invalid params such as an unknown tool, or a protocol-version error),
+	// or, over HTTP, refused its credentials (401) or answered 404 to a
+	// legacy session it had ended.
 	RejectedDisposition = "mcp_rejected"
 	// ToolErrorDisposition: the tool returned isError and the deployer
 	// marked its errors as known (Tool.KnownErrors).
 	ToolErrorDisposition = "tool_error"
-	// NotSentDisposition: the request was never written to the server, for
-	// example because it could not be started or had exited.
+	// NotSentDisposition: the server cannot have received the request, for
+	// example because it could not be started or reached, or had exited.
 	NotSentDisposition = "not_sent"
 )
 
@@ -57,11 +62,8 @@ type Adapter struct {
 
 // New validates the configuration. It does not start the server.
 func New(c Config) (*Adapter, error) {
-	if c.Server.Name == "" || c.Server.Command == "" {
-		return nil, errors.New("mcp: server name and command required")
-	}
-	if !utf8.ValidString(c.Server.Name) || strings.ContainsAny(c.Server.Name, "\n\r") {
-		return nil, errors.New("mcp: invalid server name")
+	if err := c.Server.check(); err != nil {
+		return nil, err
 	}
 	if len(c.Tools) == 0 {
 		return nil, errors.New("mcp: at least one tool required")
@@ -70,8 +72,11 @@ func New(c Config) (*Adapter, error) {
 		if effect != t.Name {
 			return nil, fmt.Errorf("mcp: effect %q must equal its tool name %q", effect, t.Name)
 		}
-		if t.Declaration.Output["text"].Kind != "string" || len(t.Declaration.Output) != 1 {
-			return nil, fmt.Errorf("mcp: tool %q: output must be {\"text\": string}", effect)
+		if t.Declaration.Output["text"].Kind != "string" {
+			return nil, fmt.Errorf("mcp: tool %q: output needs a string field \"text\"", effect)
+		}
+		if err := checkHeaderParams(t); err != nil {
+			return nil, fmt.Errorf("mcp: tool %q: %v", effect, err)
 		}
 	}
 	if c.MaxResponseBytes == 0 {
@@ -83,7 +88,12 @@ func New(c Config) (*Adapter, error) {
 	return &Adapter{config: c}, nil
 }
 
-func (a *Adapter) endpoint() string { return "mcp-stdio:" + a.config.Server.Name }
+func (a *Adapter) endpoint() string {
+	if a.config.Server.URL != "" {
+		return "mcp-http:" + a.config.Server.Name
+	}
+	return "mcp-stdio:" + a.config.Server.Name
+}
 
 // Prepare builds the tools/call request. The payload must match the tool's
 // declared input. Empty optional strings and lists are omitted, lists of
@@ -100,8 +110,8 @@ func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 	if err := r.Output.Check(); err != nil {
 		return p, err
 	}
-	if out := r.Output.Record["text"]; out.Kind != "string" || len(r.Output.Record) != 1 {
-		return p, errors.New("mcp: output must be {\"text\": string}")
+	if out := r.Output.Record["text"]; out.Kind != "string" {
+		return p, errors.New("mcp: output needs a string field \"text\"")
 	}
 	if err := r.Input.Record.Validate(r.Payload); err != nil {
 		return p, err
@@ -116,6 +126,9 @@ func (a *Adapter) Prepare(r effects.Request) (effects.Prepared, error) {
 			}
 			args[name] = v.Text
 		case "int":
+			if _, mirrored := t.HeaderParams[name]; mirrored && (v.Number > maxSafeInteger || v.Number < -maxSafeInteger) {
+				return p, fmt.Errorf("mcp: argument %q is mirrored into a header and must be within ±(2^53-1)", name)
+			}
 			args[name] = v.Number
 		case "bool":
 			args[name] = v.Flag
@@ -172,8 +185,12 @@ func scalar(v schema.Value) any {
 //     unknown otherwise, because a failed tool may already have acted;
 //   - RejectedDisposition for a JSON-RPC error that says the request was not
 //     processed; unknown for any other JSON-RPC error;
+//   - RejectedDisposition, over HTTP, for 401 or a 404 to an ended legacy
+//     session; unknown for any other HTTP status without a JSON-RPC answer;
 //   - effects.NotCalledDisposition when the context ended before sending, and
-//     NotSentDisposition when the request could not be written at all;
+//     NotSentDisposition when the server cannot have received the request
+//     (nothing was written to a stdio server, or no byte of the body to an
+//     HTTP server);
 //   - unknown for anything else: a write that may have been partial, a lost
 //     server, a cancelled call, an oversized or malformed result, or a result
 //     that asks for more input (resultType "input_required").
@@ -200,9 +217,10 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) effects.Candi
 		c.Disposition = NotSentDisposition
 		return c
 	}
-	raw, err := client.callTool(ctx, wire.Name, wire.Arguments)
+	raw, err := client.callTool(ctx, wire.Name, wire.Arguments, headerArguments(t, wire.Arguments))
 	if err != nil {
 		var rpc *RPCError
+		var status *HTTPStatusError
 		switch {
 		case errors.Is(err, errNotSent):
 			c.Disposition = NotSentDisposition
@@ -215,6 +233,15 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) effects.Candi
 			case codeInvalidRequest, codeMethodNotFound, codeInvalidParams, codeHeaderMismatch, codeMissingCapability, codeUnsupportedVersion:
 				c.Disposition = RejectedDisposition
 			}
+		case errors.As(err, &status):
+			// Without a JSON-RPC answer, only two statuses say the call was
+			// not processed: refused credentials, and a legacy session the
+			// server had ended. Anything else (a 5xx, a 429 from a proxy, a
+			// redirect) leaves it unknown.
+			c.Response = bounded(status.Error(), p.MaxResponseBytes)
+			if status.StatusCode == http.StatusUnauthorized || status.SessionEnded {
+				c.Disposition = RejectedDisposition
+			}
 		}
 		return c
 	}
@@ -223,11 +250,12 @@ func (a *Adapter) Execute(ctx context.Context, p effects.Prepared) effects.Candi
 		return c
 	}
 	c.Response = string(raw)
-	return decodeResult(p.Request.Output.Record["text"].MaxBytes, t.KnownErrors, c)
+	return decodeResult(p.Request.Output.Record, t, c)
 }
 
 // decodeResult interprets a tools/call result retained in c.Response.
-func decodeResult(textBytes int, knownErrors bool, c effects.Candidate) effects.Candidate {
+func decodeResult(output schema.Record, t Tool, c effects.Candidate) effects.Candidate {
+	textBytes, knownErrors := output["text"].MaxBytes, t.KnownErrors
 	var r struct {
 		ResultType        string            `json:"resultType"`
 		Content           []json.RawMessage `json:"content"`
@@ -251,8 +279,109 @@ func decodeResult(textBytes int, knownErrors bool, c effects.Candidate) effects.
 		text = string(r.StructuredContent)
 	}
 	c.Payload = map[string]schema.Value{"text": schema.Text(bounded(text, textBytes))}
+	if len(output) > 1 {
+		structuredFields(output, t, r.StructuredContent, c.Payload)
+	}
 	c.Disposition = "validated"
 	return c
+}
+
+// structuredFields copies the declared result fields from structuredContent
+// into payload. An optional field that is absent gets its typed default. A
+// field that is absent but required, or does not convert, is left out, so the
+// runtime finds the payload invalid against the declared output and records
+// schema_invalid: the call happened, and its result is not used.
+func structuredFields(output schema.Record, t Tool, raw json.RawMessage, payload map[string]schema.Value) {
+	var obj map[string]json.RawMessage
+	d := json.NewDecoder(strings.NewReader(string(raw)))
+	d.UseNumber()
+	_ = d.Decode(&obj)
+	for name, f := range output {
+		if name == "text" {
+			continue
+		}
+		v, present := obj[name]
+		if !present || string(v) == "null" {
+			if slices.Contains(t.OptionalResults, name) {
+				payload[name] = schema.Default(f)
+			}
+			continue
+		}
+		if value, ok := jsonValue(f, v, slices.Contains(t.ScalarResultLists, name)); ok {
+			payload[name] = value
+		}
+	}
+}
+
+// jsonValue converts one JSON value to a value of field f.
+func jsonValue(f schema.Field, raw json.RawMessage, scalarList bool) (schema.Value, bool) {
+	if f.Kind != "list" {
+		return jsonScalar(f, raw)
+	}
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) != nil {
+		return schema.Value{}, false
+	}
+	rows := make([]map[string]schema.Value, 0, len(items))
+	for _, item := range items {
+		row := map[string]schema.Value{}
+		if scalarList {
+			v, ok := jsonScalar(f.Element[ValueField], item)
+			if !ok {
+				return schema.Value{}, false
+			}
+			row[ValueField] = v
+		} else {
+			var obj map[string]json.RawMessage
+			if json.Unmarshal(item, &obj) != nil {
+				return schema.Value{}, false
+			}
+			for k, ef := range f.Element {
+				v, ok := jsonScalar(ef, obj[k])
+				if !ok {
+					return schema.Value{}, false
+				}
+				row[k] = v
+			}
+		}
+		rows = append(rows, row)
+	}
+	return schema.List(rows...), true
+}
+
+func jsonScalar(f schema.Field, raw json.RawMessage) (schema.Value, bool) {
+	switch f.Kind {
+	case "string":
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return schema.Value{}, false
+		}
+		return schema.Text(s), true
+	case "int":
+		// json.Number would also accept a quoted number; an int must be a
+		// bare JSON number.
+		if t := bytes.TrimSpace(raw); len(t) == 0 || (t[0] != '-' && (t[0] < '0' || t[0] > '9')) {
+			return schema.Value{}, false
+		}
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.UseNumber()
+		var num json.Number
+		if d.Decode(&num) != nil {
+			return schema.Value{}, false
+		}
+		n, err := num.Int64()
+		if err != nil {
+			return schema.Value{}, false
+		}
+		return schema.Int(n), true
+	case "bool":
+		var b bool
+		if json.Unmarshal(raw, &b) != nil {
+			return schema.Value{}, false
+		}
+		return schema.Bool(b), true
+	}
+	return schema.Value{}, false
 }
 
 // renderContent joins text blocks with newlines. Other blocks appear as a
@@ -314,7 +443,63 @@ func (a *Adapter) connect(ctx context.Context) (*Client, error) {
 	return client, nil
 }
 
-// Close stops the server process, if one is running.
+// headerArguments returns the values of the tool's x-mcp-header arguments
+// present in the call, as header strings.
+func headerArguments(t Tool, arguments json.RawMessage) map[string]string {
+	if len(t.HeaderParams) == 0 {
+		return nil
+	}
+	var args map[string]json.RawMessage
+	_ = json.Unmarshal(arguments, &args)
+	out := map[string]string{}
+	for arg, header := range t.HeaderParams {
+		raw, ok := args[arg]
+		if !ok {
+			continue
+		}
+		var v any
+		d := json.NewDecoder(strings.NewReader(string(raw)))
+		d.UseNumber()
+		if d.Decode(&v) != nil {
+			continue
+		}
+		switch x := v.(type) {
+		case string:
+			out[header] = x
+		case json.Number:
+			out[header] = x.String()
+		case bool:
+			out[header] = strconv.FormatBool(x)
+		}
+	}
+	return out
+}
+
+// maxSafeInteger is the largest integer a header-mirrored argument may hold.
+const maxSafeInteger = 1<<53 - 1
+
+// checkHeaderParams checks Tool.HeaderParams against the declaration.
+func checkHeaderParams(t Tool) error {
+	seen := map[string]bool{}
+	for arg, header := range t.HeaderParams {
+		if !isToken(header) {
+			return fmt.Errorf("x-mcp-header %q is not a header name", header)
+		}
+		if seen[strings.ToLower(header)] {
+			return fmt.Errorf("x-mcp-header %q is used twice", header)
+		}
+		seen[strings.ToLower(header)] = true
+		switch t.Declaration.Input[arg].Kind {
+		case "string", "int", "bool":
+		default:
+			return fmt.Errorf("x-mcp-header argument %q must be a declared string, int or bool", arg)
+		}
+	}
+	return nil
+}
+
+// Close ends the connection: it stops a stdio server process, or ends a
+// legacy HTTP session.
 func (a *Adapter) Close() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

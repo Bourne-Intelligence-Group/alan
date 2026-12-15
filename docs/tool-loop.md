@@ -83,7 +83,9 @@ tools](mcp.md).
    with exactly its declared arguments.
 5. Append the result. A tool's `text` is appended when valid. Otherwise its
    disposition is appended, such as `rejected` or `grant_denied` when the store
-   holds no grant for that tool. The model sees it on the next turn.
+   holds no grant for that tool. The model sees it on the next turn. Any other
+   result fields go into the row or a result history (see
+   [Structured results](#structured-results)).
 
 After `Turns` turns without `finish`, the run fails. Each turn makes one model
 request and at most one tool request.
@@ -125,8 +127,53 @@ tools := map[string]author.Tool{
   arguments empty.
 - Each history element costs a loop iteration and an append, so a turn with a
   full list commits more steps. Raise `RunOptions.MaxSteps` if you set it.
-- Element fields may not be named `turn`. Lists cannot nest, and tool outputs
-  stay scalar: a tool returns structured data by rendering it into `text`.
+- Element fields may not be named `turn`. Lists cannot nest.
+
+## Structured results
+
+A tool's output may hold fields beside `text`: scalars, and bounded lists of
+flat records (port of alan-research Phase 4M, [port note](research-ports/structured-tool-results.md)):
+
+```go
+lots := schema.Field{Kind: "list", MaxItems: 4, MaxBytes: 512,
+    Element: schema.Record{"lot": {Kind: "string", MaxBytes: 8}, "qty": {Kind: "int"}}}
+tools := map[string]author.Tool{
+    "inventory": {Capability: "stock", Input: schema.Record{"sku": {Kind: "string", MaxBytes: 16}},
+        Output: schema.Record{
+            "text":  {Kind: "string", MaxBytes: 256},
+            "stock": {Kind: "int"},
+            "level": {Kind: "string", MaxBytes: 4, Enum: []string{"ok", "low"}},
+            "lots":  lots,
+        }},
+}
+```
+
+- Each scalar result is a column of the transcript row. On a valid result of
+  the tool that returns it, the column holds the returned value. Everywhere
+  else it holds the typed default (`0`, `false` or `""`): on proposal rows, on
+  rows of other tools, and on a result that is invalid or a known failure. A
+  row never shows an earlier call's value, because the loop resets every
+  result to its default at the start of each turn.
+- A defaulted column looks like a real `0` or `""`. Read `text` first: on an
+  invalid or failed result it holds the disposition, such as `schema_invalid`,
+  so the model can tell "the tool said 0" from "the tool failed". A string
+  result with an enum gets a column without the enum, because `""` is not one
+  of its values.
+- Each list result has a history, `result_lots`, built like an argument
+  history: the list's element plus `turn`, `Turns × MaxItems` rows, the
+  worst-case byte bound. Only a valid result of the tool that returned the
+  list adds to it. The model receives it beside the transcript.
+- Two tools that return the same field name must declare it identically. A
+  result may not share a name with an argument or use a name the loop
+  reserves (`tool`, `turn`, `kind`, `valid`, `disposition`), and a list
+  result's element may not have a field named `turn`.
+- `ToolLoopTranscriptBytes` counts the result columns, so a row costs more
+  with each scalar result. A result history over the list limits is refused,
+  as for argument histories.
+- A function tool returns the fields in its map. A result that misses a
+  declared field, or breaks a bound, is `schema_invalid`: the call happened
+  and its result is not used. The [MCP adapter](mcp.md#structured-output) maps
+  a server's `outputSchema` and `structuredContent` to these fields.
 
 ## Limits
 
@@ -149,7 +196,7 @@ tools := map[string]author.Tool{
   endpoint cannot tolerate a second similar call needs its own idempotency key.
 - The model is untrusted and the adapters are trusted deployment code. A tool
   adapter that ignores its declared input is outside these guarantees.
-- Tool results are scalar, and arguments are scalars or lists of flat records.
+- Arguments and results are scalars or lists of flat records. Nothing nests.
   The transcript is bounded by `2 × Turns` rows and `TranscriptBytes`.
 - **The transcript bound covers the worst case.** The model writes the
   transcript's rows, so a bound sized for typical replies lets a model reply
