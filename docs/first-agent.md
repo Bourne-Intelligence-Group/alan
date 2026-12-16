@@ -17,11 +17,16 @@ enabled and a C compiler.
 
 ## 1. Create the module
 
+<!-- tutorial-setup -->
 ```sh
 mkdir support-agent && cd support-agent
 go mod init example.org/support-agent
 go get github.com/Bourne-Intelligence-Group/alan@main
 ```
+
+`go get` records which version of ALAN the module uses. Its checksums for
+ALAN's own dependencies, such as the SQLite driver, are added by `go mod tidy`
+once the code is written (step 6).
 
 Create `main.go`. Start it with `package main` and put the following sections after it, in order.
 
@@ -263,9 +268,13 @@ func main() { app.Main() }
 
 ## 6. Run it
 
-Each command is a separate process.
+`go mod tidy` adds what the imports need to `go.mod` and `go.sum`; without it
+`go build` stops with `missing go.sum entry`. It keeps the version step 1 chose.
+Each `./support` command is a separate process.
 
+<!-- tutorial-run -->
 ```sh
+go mod tidy
 go build -o support .
 ./support init   agent.sqlite "My order A-17 arrived broken. Can I get a refund?"
 ./support run    agent.sqlite --offline
@@ -365,6 +374,7 @@ func TestRefundSurvivesRestarts(t *testing.T) {
 }
 ```
 
+<!-- tutorial-test -->
 ```sh
 go test ./...
 ```

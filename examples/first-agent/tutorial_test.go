@@ -59,6 +59,9 @@ func TestTutorialMatchesExample(t *testing.T) {
 
 // TestTutorialOutput runs the commands of the tutorial's "Run it" section and
 // compares what they print with the block marked <!-- tutorial-output -->.
+// It runs inside this repository's module, so it cannot see clean-module
+// failures such as missing go.sum entries; tools/qualify_tutorial.py
+// follows the tutorial in a new module outside the checkout.
 func TestTutorialOutput(t *testing.T) {
 	doc, err := os.ReadFile("../../docs/first-agent.md")
 	if err != nil {
