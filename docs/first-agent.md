@@ -1,10 +1,11 @@
 # Your first durable agent
 
 This tutorial builds a small support agent from an empty directory. A model
-reads a customer's message, looks up the order and may refund it. Every step,
-proposal and tool result is kept in SQLite, so the process can be killed at any
-point and a new one continues. A refund that may have happened is never made
-again by itself.
+reads a customer's message, looks up the order and may refund it once a person
+approves. Every step, proposal, decision and tool result is kept in SQLite, so
+the process can be killed at any point, or the agent left waiting for the
+person for days, and a new process continues. A refund that may have happened
+is never made again by itself.
 
 You will write one Go file and one test file. The finished program is
 [`examples/first-agent`](../examples/first-agent/main.go), and `go test` checks
@@ -123,7 +124,9 @@ func payments(ledger string) effects.Adapter {
 requested: it checks the proposal against the declared tools and their
 arguments, and requests only a matching tool. A refused or failed tool comes
 back to the model as text. After `Turns` turns without `finish`, the run
-fails. The byte bounds cap what the model and tools can write. The transcript
+fails. `Approval: true` on the refund makes the loop stop before each refund
+until a person approves or denies that exact call; a denial comes back to the
+model as text too. The byte bounds cap what the model and tools can write. The transcript
 bound is left out, so `ToolLoop` sizes it for the worst case: a transcript that
 could overflow would let one long model reply stall the run.
 
@@ -139,14 +142,16 @@ var agentRun = runtime.RunID{Subject: agent, Generation: 1}
 func text(n int) schema.Field { return schema.Field{Kind: "string", MaxBytes: n} }
 
 // program declares the loop: the model proposes lookup, refund or finish,
-// and the retained program requests only a declared tool.
+// and the retained program requests only a declared tool. A refund waits
+// for a person to approve it.
 func program() (author.Artifact, error) {
 	d, err := author.ToolLoop(author.ToolLoopOptions{
 		Name:  "first-agent",
 		Turns: 5,
 		Instructions: "You are a shop's support agent. Each turn choose exactly one tool. " +
 			"lookup(order) returns the order's record. refund(order) refunds it. " +
-			"Refund only a refundable order the customer asked about. Leave unused arguments empty. " +
+			"Refund only a refundable order the customer asked about; a person approves each refund. " +
+			"Leave unused arguments empty. " +
 			"When done, choose finish and put your reply to the customer in text.",
 		ModelCapability: "model",
 		TaskBytes:       512,
@@ -154,7 +159,7 @@ func program() (author.Artifact, error) {
 		TextBytes:       256,
 		Tools: map[string]author.Tool{
 			"lookup": {Capability: "shop", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
-			"refund": {Capability: "payments", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
+			"refund": {Capability: "payments", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}, Approval: true},
 		},
 	})
 	if err != nil {
@@ -228,8 +233,9 @@ func adapters(store string, args []string) (map[string]effects.Adapter, error) {
 
 ## 5. Add the commands
 
-Package `host` supplies `init`, `run`, `status` and `replay`. The application
-adds a `status` hook that prints the transcript.
+Package `host` supplies `init`, `run`, `status` and `replay`, and with
+`Approvals: true` also `approve` and `deny`, which decide the call a run waits
+on. The application adds a `status` hook that prints the transcript.
 
 <!-- tutorial:main -->
 ```go
@@ -246,6 +252,9 @@ func status(snap *runtime.ExecutionSnapshot, out io.Writer) error {
 		if row["kind"].Text == "proposal" {
 			detail = row["order"].Text
 		}
+		if note := row[author.ToolLoopApprovalNote].Text; note != "" {
+			detail += " (" + note + ")"
+		}
 		line := fmt.Sprintf("  turn %d %-8s %-6s %s", row["turn"].Number, row["kind"].Text, row["tool"].Text, detail)
 		fmt.Fprintln(out, strings.TrimRight(line, " "))
 	}
@@ -260,6 +269,7 @@ var app = host.App{
 	Provision: provision,
 	Adapters:  adapters,
 	Status:    status,
+	Approvals: true,
 	Options:   runtime.RunOptions{MaxSteps: 1000, MaxDispatch: 64},
 }
 
@@ -276,28 +286,41 @@ Each `./support` command is a separate process.
 ```sh
 go mod tidy
 go build -o support .
-./support init   agent.sqlite "My order A-17 arrived broken. Can I get a refund?"
-./support run    agent.sqlite --offline
-./support status agent.sqlite
-./support replay agent.sqlite
+./support init    agent.sqlite "My order A-17 arrived broken. Can I get a refund?"
+./support run     agent.sqlite --offline
+./support status  agent.sqlite
+./support approve agent.sqlite "Photo of the broken teapot checked"
+./support run     agent.sqlite --offline
+./support status  agent.sqlite
+./support replay  agent.sqlite
 ```
 
 <!-- tutorial-output -->
 ```text
 created agent.sqlite: runs=1
-run: steps=34 dispatched=5 open=0
+run: steps=24 dispatched=3 open=1
+support/1 open waiting for approval of refund order="A-17"
+  turn 0 proposal lookup A-17
+  turn 0 result   lookup delivered 2026-12-10, 1 teapot, 24.00 EUR, refundable
+  turn 1 proposal refund A-17
+approved refund for support/1 (turn 1); run again to continue
+run: steps=21 dispatched=2 open=0
 support/1 succeeded
   turn 0 proposal lookup A-17
   turn 0 result   lookup delivered 2026-12-10, 1 teapot, 24.00 EUR, refundable
   turn 1 proposal refund A-17
-  turn 1 result   refund refunded A-17
+  turn 1 result   refund refunded A-17 (Photo of the broken teapot checked)
   turn 2 proposal finish
 reply: Sorry about the teapot. Order A-17 is refunded.
-replay: commits=34 requests=5 succeeded=1; no calls made
+replay: commits=45 requests=5 succeeded=1; no calls made
 ```
 
-`agent.sqlite.refunds` holds one line. `replay` checks every committed step
-offline and calls nothing.
+The first `run` stops before the refund: the model's proposal is retained and
+nothing is sent. The process exits, and the decision can come any time later.
+`approve` admits the person's decision for that call; `deny` would instead
+give the model `approval_denied` and the note, and it would choose again. The
+second `run` makes the refund and finishes. `agent.sqlite.refunds` holds one
+line. `replay` checks every committed step offline and calls nothing.
 
 To use a real model, start again with a new store and pass a model ID:
 
@@ -306,6 +329,8 @@ export ANTHROPIC_API_KEY=...
 ./support init agent2.sqlite "My order A-17 arrived broken. Can I get a refund?"
 ./support run  agent2.sqlite --model MODEL_ID
 ./support status agent2.sqlite
+./support approve agent2.sqlite    # or deny, if the model proposed a wrong refund
+./support run  agent2.sqlite --model MODEL_ID
 ```
 
 For OpenAI, set `OPENAI_API_KEY` and run with `--provider openai --model MODEL_ID`.
@@ -325,7 +350,8 @@ process dies while a call is in flight, that call is reported as unresolved by
 Create `main_test.go`, starting with `package main`. `alantest.CheckRestarts` runs the agent twice with the
 scripted model: straight through, and with the owner closed and reopened after
 every committed step. It fails unless both end the same way, `Replay` accepts
-both stores and no tool call ran twice.
+both stores and no tool call ran twice. `Decide` answers for the person each
+time the agent waits for an approval.
 
 <!-- tutorial:test -->
 ```go
@@ -336,6 +362,7 @@ import (
 	"testing"
 
 	"github.com/Bourne-Intelligence-Group/alan/alantest"
+	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
@@ -353,6 +380,8 @@ func newAgent(t *testing.T, script ...alantest.Proposal) (alantest.Agent, *[]str
 			ledgers = append(ledgers, ledger)
 			return map[string]effects.Adapter{"model": alantest.Model(script...), "shop": shop, "payments": payments(ledger)}
 		},
+		// Decide stands in for the person who approves refunds.
+		Decide: func(author.ToolCall) (bool, string) { return true, "approved in test" },
 	}, &ledgers
 }
 
@@ -382,8 +411,8 @@ go test ./...
 `CheckRestarts` stops the owner between commits. It does not kill the process
 during a call; [testing an agent](testing.md) says what it covers. The
 [example's other tests](../examples/first-agent/outcomes_test.go) also check that a
-refused refund reaches the model as text and that a refund that failed after it
-may have happened leaves the agent waiting, with the call unknown.
+refused or denied refund reaches the model as text and that a refund that failed
+after it may have happened leaves the agent waiting, with the call unknown.
 
 ## Next
 

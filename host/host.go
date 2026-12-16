@@ -32,9 +32,11 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/observe"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // App describes one application. Provision is required. The other hooks are
@@ -66,6 +68,11 @@ type App struct {
 	// Events receives the lines that run --events writes. Nil means
 	// os.Stderr, so the command's own output on stdout is unchanged.
 	Events io.Writer
+	// Approvals offers the approve and deny commands, for an application
+	// whose tool loop has tools that need approval (author.Tool.Approval).
+	// Each decides the one call waiting for a decision; with several, name
+	// the run's subject with --run.
+	Approvals bool
 }
 
 // ErrUsage reports a command line that App does not accept.
@@ -84,7 +91,11 @@ func (a App) Usage() string {
 	if a.Input != nil {
 		lines = append(lines, "  "+name+" admit STORE [ARGS...]")
 	}
-	lines = append(lines, "  "+name+" run [--events text|json] STORE [ARGS...]", "  "+name+" status STORE", "  "+name+" replay STORE")
+	lines = append(lines, "  "+name+" run [--events text|json] STORE [ARGS...]")
+	if a.Approvals {
+		lines = append(lines, "  "+name+" approve STORE [--run SUBJECT] [NOTE]", "  "+name+" deny STORE [--run SUBJECT] [NOTE]")
+	}
+	lines = append(lines, "  "+name+" status STORE", "  "+name+" replay STORE")
 	return strings.Join(lines, "\n")
 }
 
@@ -153,6 +164,11 @@ func (a App) Execute(ctx context.Context, args []string, out io.Writer) error {
 		return a.admit(ctx, store, rest, out)
 	case "run":
 		return a.run(ctx, store, rest, events, out)
+	case "approve", "deny":
+		if !a.Approvals {
+			return ErrUsage
+		}
+		return a.decide(ctx, store, args[0] == "approve", rest, out)
 	case "status":
 		if len(rest) != 0 {
 			return ErrUsage
@@ -247,6 +263,67 @@ func (a App) run(ctx context.Context, store string, args []string, events string
 	return nil
 }
 
+// decide admits the operator's decision on the tool call a run waits on.
+func (a App) decide(ctx context.Context, store string, approved bool, args []string, out io.Writer) error {
+	subject := ""
+	if len(args) > 0 && args[0] == "--run" {
+		if len(args) < 2 {
+			return ErrUsage
+		}
+		subject, args = args[1], args[2:]
+	}
+	if len(args) > 1 {
+		return ErrUsage
+	}
+	note := ""
+	if len(args) == 1 {
+		note = args[0]
+	}
+	snapshot, err := runtime.InspectExecution(ctx, store, a.limits())
+	if err != nil {
+		return err
+	}
+	calls := PendingToolCalls(snapshot)
+	if subject != "" {
+		kept := calls[:0]
+		for _, c := range calls {
+			if c.Run.Subject == subject {
+				kept = append(kept, c)
+			}
+		}
+		calls = kept
+	}
+	switch len(calls) {
+	case 0:
+		return errors.New("no tool call is waiting for a decision")
+	case 1:
+	default:
+		return fmt.Errorf("%d tool calls are waiting for a decision; name the run with --run SUBJECT", len(calls))
+	}
+	call := calls[0]
+	if _, err := Admit(ctx, store, a.limits(), call.Decide(approved, note)); err != nil {
+		return err
+	}
+	verb := "denied"
+	if approved {
+		verb = "approved"
+	}
+	fmt.Fprintf(out, "%s %s for %s/%d (turn %d); run again to continue\n", verb, call.Tool, call.Run.Subject, call.Run.Generation, call.Turn)
+	return nil
+}
+
+// PendingToolCalls returns every tool call that a run in the snapshot waits
+// to have approved or denied (author.PendingToolCall), in run order.
+func PendingToolCalls(snapshot *runtime.ExecutionSnapshot) []author.ToolCall {
+	var calls []author.ToolCall
+	for _, r := range snapshot.Runs {
+		if c, ok := author.PendingToolCall(snapshot, r.ID); ok {
+			calls = append(calls, c)
+		}
+	}
+	return calls
+}
+
 func (a App) status(ctx context.Context, store string, out io.Writer) error {
 	snapshot, err := runtime.InspectExecution(ctx, store, a.limits())
 	if err != nil {
@@ -334,7 +411,9 @@ func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 	}
 	for _, r := range snapshot.Runs {
 		line := fmt.Sprintf("%s/%d %s", r.ID.Subject, r.ID.Generation, r.Projection.Status)
-		if waiting[r.ID] && r.Wait != nil {
+		if call, ok := author.PendingToolCall(snapshot, r.ID); ok {
+			line += " waiting for approval of " + call.Tool + describeArguments(call.Arguments)
+		} else if waiting[r.ID] && r.Wait != nil {
 			line += " waiting for " + strings.TrimSpace(r.Wait.Kind+" "+r.Wait.Obligation)
 		}
 		fmt.Fprintln(out, line)
@@ -353,6 +432,28 @@ func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 			fmt.Fprintf(out, "  %s %s: result retained, not yet delivered\n", e.Capability, e.Name)
 		}
 	}
+}
+
+// describeArguments writes scalar arguments as " name=value", in name order.
+func describeArguments(args map[string]schema.Value) string {
+	names := make([]string, 0, len(args))
+	for name := range args {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	for _, name := range names {
+		v := args[name]
+		switch v.Kind {
+		case "string":
+			fmt.Fprintf(&b, " %s=%q", name, v.Text)
+		case "int":
+			fmt.Fprintf(&b, " %s=%d", name, v.Number)
+		case "bool":
+			fmt.Fprintf(&b, " %s=%t", name, v.Flag)
+		}
+	}
+	return b.String()
 }
 
 // both returns an Observer that hands each event to a, when set, then b. A

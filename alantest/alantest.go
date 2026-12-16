@@ -7,7 +7,9 @@
 // [CheckRestarts] runs the same agent twice, once straight through and once
 // closing and reopening the owner after every committed step, and fails the
 // test unless both end the same way, Replay accepts both stores, and no
-// adapter call was executed twice.
+// adapter call was executed twice. When a tool loop waits for an operator to
+// approve a call ([author.Tool].Approval), [Agent].Decide answers for the
+// operator.
 //
 //	func TestAgent(t *testing.T) {
 //		snap := alantest.CheckRestarts(t, alantest.Agent{
@@ -46,6 +48,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
@@ -66,6 +69,12 @@ type Agent struct {
 	Options runtime.RunOptions
 	// Limits are the store limits. Nil means runtime.DefaultLimits().
 	Limits *runtime.Limits
+	// Decide answers for the operator when a run waits for approval of a
+	// tool call (author.PendingToolCall). Each time the agent has no more
+	// work, every pending call gets the decision Decide returns, admitted
+	// with author.ToolCall.Decide, and the agent runs again. Nil leaves
+	// pending calls waiting.
+	Decide func(author.ToolCall) (approved bool, note string)
 }
 
 // maxRestarts bounds CheckRestarts, so that a program that never quiesces
@@ -158,14 +167,26 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 	}
 	opens := 1
 	if !step {
-		var report runtime.RunReport
-		report, err = store.Run(ctx, options)
-		opens = report.Steps
-		if cerr := store.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
-			return nil, 0, fmt.Errorf("run: %w", err)
+		opens = 0
+		for {
+			report, err := store.Run(ctx, options)
+			opens += report.Steps
+			if cerr := store.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
+				return nil, 0, fmt.Errorf("run: %w", err)
+			}
+			decided, err := decide(ctx, path, limits, a.Decide)
+			if err != nil {
+				return nil, opens, err
+			}
+			if !decided {
+				break
+			}
+			if store, err = runtime.Open(ctx, path, limits); err != nil {
+				return nil, opens, fmt.Errorf("open: %w", err)
+			}
 		}
 	} else {
 		options.MaxSteps, options.MaxDispatch = 1, 1
@@ -178,7 +199,13 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 				return nil, opens, fmt.Errorf("run after %d restarts: %w", opens-1, err)
 			}
 			if err == nil && progress.Quiescent {
-				break
+				decided, err := decide(ctx, path, limits, a.Decide)
+				if err != nil {
+					return nil, opens, err
+				}
+				if !decided {
+					break
+				}
 			}
 			if opens >= maxRestarts {
 				return nil, opens, fmt.Errorf("no quiescence after %d restarts", opens)
@@ -200,6 +227,46 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 		return nil, opens, fmt.Errorf("inspect: %w", err)
 	}
 	return snap, opens, nil
+}
+
+// decide admits the operator's decision for every tool call a run of the
+// closed store at path waits on. It reports whether it admitted any.
+func decide(ctx context.Context, path string, limits runtime.Limits, operator func(author.ToolCall) (bool, string)) (bool, error) {
+	if operator == nil {
+		return false, nil
+	}
+	snap, err := runtime.InspectExecution(ctx, path, limits)
+	if err != nil {
+		return false, fmt.Errorf("inspect: %w", err)
+	}
+	var calls []author.ToolCall
+	for _, r := range snap.Runs {
+		if call, ok := author.PendingToolCall(snap, r.ID); ok {
+			calls = append(calls, call)
+		}
+	}
+	if len(calls) == 0 {
+		return false, nil
+	}
+	store, err := runtime.Open(ctx, path, limits)
+	if err != nil {
+		return false, fmt.Errorf("open: %w", err)
+	}
+	for _, call := range calls {
+		approved, note := operator(call)
+		result, err := store.AdmitInput(ctx, call.Decide(approved, note))
+		if err == nil && !result.Accepted {
+			err = fmt.Errorf("refused (%+v)", result)
+		}
+		if err != nil {
+			store.Close()
+			return false, fmt.Errorf("decide %s turn %d: %w", call.Tool, call.Turn, err)
+		}
+	}
+	if err = store.Close(); err != nil {
+		return false, fmt.Errorf("close: %w", err)
+	}
+	return true, nil
 }
 
 func compare(straight, stepped *runtime.ExecutionSnapshot) []string {

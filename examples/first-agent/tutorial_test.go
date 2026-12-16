@@ -78,6 +78,9 @@ func TestTutorialOutput(t *testing.T) {
 		{"init", store, "My order A-17 arrived broken. Can I get a refund?"},
 		{"run", store, "--offline"},
 		{"status", store},
+		{"approve", store, "Photo of the broken teapot checked"},
+		{"run", store, "--offline"},
+		{"status", store},
 		{"replay", store},
 	} {
 		if err := app.Execute(context.Background(), args, &out); err != nil {

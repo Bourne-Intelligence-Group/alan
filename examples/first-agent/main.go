@@ -3,6 +3,8 @@
 //
 //	first-agent init   STORE TASK
 //	first-agent run    STORE [--offline | [--provider anthropic|openai] --model ID [--endpoint URL]]
+//	first-agent approve STORE [NOTE]
+//	first-agent deny   STORE [NOTE]
 //	first-agent status STORE
 //	first-agent replay STORE
 package main
@@ -84,14 +86,16 @@ var agentRun = runtime.RunID{Subject: agent, Generation: 1}
 func text(n int) schema.Field { return schema.Field{Kind: "string", MaxBytes: n} }
 
 // program declares the loop: the model proposes lookup, refund or finish,
-// and the retained program requests only a declared tool.
+// and the retained program requests only a declared tool. A refund waits
+// for a person to approve it.
 func program() (author.Artifact, error) {
 	d, err := author.ToolLoop(author.ToolLoopOptions{
 		Name:  "first-agent",
 		Turns: 5,
 		Instructions: "You are a shop's support agent. Each turn choose exactly one tool. " +
 			"lookup(order) returns the order's record. refund(order) refunds it. " +
-			"Refund only a refundable order the customer asked about. Leave unused arguments empty. " +
+			"Refund only a refundable order the customer asked about; a person approves each refund. " +
+			"Leave unused arguments empty. " +
 			"When done, choose finish and put your reply to the customer in text.",
 		ModelCapability: "model",
 		TaskBytes:       512,
@@ -99,7 +103,7 @@ func program() (author.Artifact, error) {
 		TextBytes:       256,
 		Tools: map[string]author.Tool{
 			"lookup": {Capability: "shop", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
-			"refund": {Capability: "payments", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}},
+			"refund": {Capability: "payments", Input: schema.Record{"order": text(16)}, Output: schema.Record{"text": text(256)}, Approval: true},
 		},
 	})
 	if err != nil {
@@ -178,6 +182,9 @@ func status(snap *runtime.ExecutionSnapshot, out io.Writer) error {
 		if row["kind"].Text == "proposal" {
 			detail = row["order"].Text
 		}
+		if note := row[author.ToolLoopApprovalNote].Text; note != "" {
+			detail += " (" + note + ")"
+		}
 		line := fmt.Sprintf("  turn %d %-8s %-6s %s", row["turn"].Number, row["kind"].Text, row["tool"].Text, detail)
 		fmt.Fprintln(out, strings.TrimRight(line, " "))
 	}
@@ -192,6 +199,7 @@ var app = host.App{
 	Provision: provision,
 	Adapters:  adapters,
 	Status:    status,
+	Approvals: true,
 	Options:   runtime.RunOptions{MaxSteps: 1000, MaxDispatch: 64},
 }
 

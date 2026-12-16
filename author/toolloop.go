@@ -19,9 +19,17 @@ const ToolLoopFinish = "finish"
 // transcript's result rows, and lists of flat records, which the loop keeps
 // in result histories (alan-research Phase 4M). The model sees all of them
 // on its next turn.
+//
+// Approval makes the loop ask an operator before every call of this tool. The
+// run waits until an operator's decision is admitted (PendingToolCall and
+// ToolCall.Decide); the call is requested only if the decision names that
+// turn and tool and approves it. Otherwise the row says ToolLoopApprovalDenied or
+// ToolLoopApprovalMismatch, with the operator's note, and the model chooses
+// again.
 type Tool struct {
 	Capability    string
 	Input, Output schema.Record
+	Approval      bool
 }
 
 // ToolLoopOptions declares a bounded loop in which a model proposes the next
@@ -58,6 +66,18 @@ const (
 	// ToolLoopResultPrefix names the history the loop keeps for each list a
 	// tool returns: "result_" + the output field's name.
 	ToolLoopResultPrefix = "result_"
+	// ToolLoopApprovalObligation is the obligation of the local input that
+	// carries an operator's decision on a tool call (ToolCall.Decide).
+	ToolLoopApprovalObligation = "tool-approval"
+	// ToolLoopApprovalNote is the transcript column, present when any tool
+	// needs approval, that holds the operator's note on a decided call.
+	ToolLoopApprovalNote = "approval_note"
+	// ToolLoopApprovalDenied and ToolLoopApprovalMismatch are the result
+	// rows of a call that was not made: the operator denied it, or the
+	// decision the run received names another turn or tool.
+	ToolLoopApprovalDenied   = "approval_denied"
+	ToolLoopApprovalMismatch = "approval_mismatch"
+	toolLoopApprovalPort     = "approval"
 )
 
 // ToolLoopTranscript returns the declared transcript list. Each turn appends a
@@ -262,7 +282,44 @@ func toolLoopFields(o ToolLoopOptions) (args, results schema.Record, err error) 
 			results[field] = f
 		}
 	}
+	if toolLoopGated(o) {
+		if _, ok := args[ToolLoopApprovalNote]; ok {
+			return fail("argument name %q is reserved when a tool needs approval", ToolLoopApprovalNote)
+		}
+		if _, ok := results[ToolLoopApprovalNote]; ok {
+			return fail("result name %q is reserved when a tool needs approval", ToolLoopApprovalNote)
+		}
+		results[ToolLoopApprovalNote] = schema.Field{Kind: "string", MaxBytes: o.TextBytes}
+	}
 	return args, results, nil
+}
+
+// toolLoopGated reports whether any tool needs approval.
+func toolLoopGated(o ToolLoopOptions) bool {
+	for _, tool := range o.Tools {
+		if tool.Approval {
+			return true
+		}
+	}
+	return false
+}
+
+// toolLoopApprovalRecord is the operator's decision on one call: the turn
+// and tool it answers, the decision and a note.
+func toolLoopApprovalRecord(o ToolLoopOptions) schema.Record {
+	var gated []string
+	for name, tool := range o.Tools {
+		if tool.Approval {
+			gated = append(gated, name)
+		}
+	}
+	slices.Sort(gated)
+	return schema.Record{
+		"turn":     {Kind: "int"},
+		"tool":     {Kind: "string", MaxBytes: toolLoopNameBytes(o), Enum: gated},
+		"approved": {Kind: "bool"},
+		"note":     {Kind: "string", MaxBytes: o.TextBytes},
+	}
 }
 
 func sameField(a, b schema.Field) bool {
@@ -435,6 +492,9 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 			}
 			call = append(call, ForEach(Var("out_"+field), bind, Append(ToolLoopResultPrefix+field, rowValues)))
 		}
+		if o.Tools[name].Approval {
+			call = toolLoopApproval(name, call)
+		}
 		dispatch = []Step{IfEqual(Var("tool"), String(name), call, dispatch)}
 	}
 	turn := append(reset,
@@ -453,7 +513,7 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 		row("result", Var("result")),
 		Add("turn", Var("turn"), Integer(1)),
 	)
-	return Definition{
+	d := Definition{
 		Name:        o.Name,
 		Inputs:      schema.Record{"task": {Kind: "string", MaxBytes: o.TaskBytes}},
 		Outputs:     outputs,
@@ -461,5 +521,32 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 		Values:      initial,
 		Effects:     effects,
 		Steps:       []Step{Repeat(o.Turns, turn...), Failure()},
-	}, nil
+	}
+	if toolLoopGated(o) {
+		d.Ports = map[string]Port{toolLoopApprovalPort: {Peer: "local", Obligation: ToolLoopApprovalObligation, Receive: toolLoopApprovalRecord(o), Local: true}}
+	}
+	return d, nil
+}
+
+// toolLoopApproval wraps a gated tool's call steps: wait for an operator's
+// decision and make the call only if the decision names this turn and this
+// tool and approves it. A run proposes once per turn, so the turn and tool
+// name one retained proposal. Otherwise the call is not made and the result
+// row says why. The note goes into the row's approval_note column either way.
+func toolLoopApproval(name string, call []Step) []Step {
+	notMade := func(disposition string) []Step {
+		return []Step{
+			Set("result", String(disposition)),
+			Set("result_valid", Boolean(false)),
+			Set("result_disposition", String(disposition)),
+		}
+	}
+	return []Step{
+		Receive(toolLoopApprovalPort, map[string]string{"turn": "approval_turn", "tool": "approval_tool", "approved": "approval_approved", "note": "out_" + ToolLoopApprovalNote}),
+		IfEqual(Var("approval_turn"), Var("turn"), []Step{
+			IfEqual(Var("approval_tool"), String(name), []Step{
+				IfEqual(Var("approval_approved"), Boolean(true), call, notMade(ToolLoopApprovalDenied)),
+			}, notMade(ToolLoopApprovalMismatch)),
+		}, notMade(ToolLoopApprovalMismatch)),
+	}
 }
