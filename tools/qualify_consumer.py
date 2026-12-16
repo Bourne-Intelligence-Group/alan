@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 MODULE = "github.com/Bourne-Intelligence-Group/alan"
-VERSION = "v0.2.0"
+VERSION = "v0.3.0"
 DRIVER = "github.com/mattn/go-sqlite3"
 PUBLIC = "https://proxy.golang.org"
 REQUIRED_FILES = {

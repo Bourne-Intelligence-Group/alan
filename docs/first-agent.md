@@ -11,10 +11,10 @@ You will write one Go file and one test file. The finished program is
 [`examples/first-agent`](../examples/first-agent/main.go), and `go test` checks
 that the code below matches it.
 
-**Version.** The tutorial uses `effects.Func` and `alantest`, which are on
-`main` and will ship in v0.3.0 ([unreleased notes](releases/v0.3.0.md)). Until
-that tag exists, install `@main` as shown. You need Go 1.27.5 or later with CGO
-enabled and a C compiler.
+**Version.** The tutorial uses v0.3.0, the first release with `effects.Func`,
+`alantest` and tool-call approvals ([release notes](releases/v0.3.0.md)). Until
+that tag exists, use `@main` in step 1 instead. You need Go 1.27.5 or later
+with CGO enabled and a C compiler.
 
 ## 1. Create the module
 
@@ -22,7 +22,7 @@ enabled and a C compiler.
 ```sh
 mkdir support-agent && cd support-agent
 go mod init example.org/support-agent
-go get github.com/Bourne-Intelligence-Group/alan@main
+go get github.com/Bourne-Intelligence-Group/alan@v0.3.0
 ```
 
 `go get` records which version of ALAN the module uses. Its checksums for
