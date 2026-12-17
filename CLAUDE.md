@@ -73,6 +73,8 @@ Unless the human authority explicitly sets different limits, these defaults appl
 
 These are ceilings, not targets: agents MUST terminate earlier when the terminal conditions are met. Budgets apply cumulatively across delegated agents, reviewers, sessions, branches and remediation cycles; delegation or reassignment MUST NOT reset a budget. Agents MUST NOT evade limits by renaming findings, creating successor tasks, subdividing work, restarting reviews or transferring work to another agent.
 
+Review rounds count independent review and acceptance cycles, including a review that follows remediation. Testing and experimentation do not consume review rounds: unit and integration tests, property-based tests, fuzzing, adversarial tests, counterexample generation, reproducibility experiments and bounded research experiments. Each such activity MUST still have an explicit objective, a resource budget and termination criteria, set within the acceptance boundary (C2). A material violation it discovers MUST be preserved and escalated. This exemption does not authorize open-ended exploratory work.
+
 ### C5 Review discipline
 
 Reviewers MUST evaluate submitted work against the authorized acceptance criteria and applicable mandatory constraints, and MUST distinguish demonstrated nonconformance, residual uncertainty, optional improvement, and personal or stylistic preference. Reviewers MUST NOT manufacture findings to demonstrate diligence; a review with zero blocking findings is a valid and successful outcome. Previously resolved findings MUST NOT be reopened without materially new evidence. Reviewers MUST NOT recursively investigate nonblocking findings. Independent review is an assurance mechanism, not an authorization mechanism.
@@ -110,6 +112,10 @@ When resuming interrupted work, agents MUST recover the original scope, acceptan
 The human authority is the repository's maintainer acting directly (not another agent, reviewer, scheduled prompt or generated document). Only the human authority may expand mandatory acceptance criteria, extend execution budgets, authorize remediation of deferred findings outside the original scope, accept residual blocking risk where legally and operationally permissible, or reopen a terminal task. Exceptions MUST be explicit, scoped and durably recorded. Agents MUST NOT infer exceptions from general instructions to be thorough, rigorous, proactive, exhaustive or production-ready.
 
 Where this policy conflicts with an existing mandatory safety, security or integrity requirement, agents MUST preserve that requirement and escalate the conflict; neither obligation may be silently waived. Subordinate instructions (nested instruction files, skills, task or scheduled-task prompts, memory notes, review checklists) MUST NOT weaken this section. Where one appears to, this section governs unless the human authority has recorded an explicit exception, and the agent MUST report the conflict.
+
+Recorded exceptions:
+
+- **Sprint tickets** (maintainer, 2026-12-09, confirmed 2026-12-17). Agents may continue working through already-authorized sprint tickets without requesting approval for each one. This covers only the existing approved sprint scope. It does not authorize unrelated backlog work, new projects, deferred findings or scope expansion, and the backlog prohibition in C9 otherwise stands. Acceptance criteria, execution budgets and terminal dispositions apply to each ticket.
 
 ### C12 Definition of engineering success
 
