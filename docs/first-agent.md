@@ -13,7 +13,8 @@ that the code below matches it.
 
 **Version.** The tutorial uses v0.3.0, the first release with `effects.Func`,
 `alantest` and tool-call approvals ([release notes](releases/v0.3.0.md)). You
-need Go 1.27.5 or later with CGO enabled and a C compiler.
+need Go 1.27.5 or later with CGO enabled and a C compiler. If a build fails, see
+[requirements and troubleshooting](troubleshooting.md).
 
 ## 1. Create the module
 
