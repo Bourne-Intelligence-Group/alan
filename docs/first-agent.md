@@ -413,10 +413,117 @@ during a call; [testing an agent](testing.md) says what it covers. The
 refused or denied refund reaches the model as text and that a refund that failed
 after it may have happened leaves the agent waiting, with the call unknown.
 
+## 8. Hand a task to a sub-agent
+
+A tool can be another agent. When the model calls it, ALAN starts that agent
+as a child run in the same store, waits for it to finish, and gives its answer
+back as the tool's result. The child has its own model, tools, transcript and
+turn limit, and it survives restarts like the agent that called it. This
+chapter follows the [sub-agent example](../examples/sub-agent/main.go), a lead
+that hands research to a researcher. It is a separate program from the
+support agent.
+
+**Version.** Sub-agents are newer than v0.3.0 and not yet in a release
+([unreleased notes](releases/v0.4.0.md)). To try them, run the example from a
+checkout of the ALAN repository, or use `go get github.com/Bourne-Intelligence-Group/alan/runtime@main`
+in your own module until v0.4.0 is tagged.
+
+The researcher is an ordinary tool loop, built with `author.ToolLoopAgent`
+instead of `author.ToolLoop`. That makes it a template that receives a `task`
+and answers with `text`. Give it its own `ModelCapability`, so that its model
+calls are told apart from the lead's:
+
+<!-- subagent:researcher -->
+```go
+researcher, err := author.ToolLoopAgent(author.ToolLoopOptions{
+	Name: "researcher", Turns: 4,
+	Instructions:    "Search the notes, then finish with a one-line answer.",
+	ModelCapability: "researcher-model",
+	TaskBytes:       128, AnswerBytes: 256, TextBytes: 256,
+	Tools: map[string]author.Tool{
+		"search": {Capability: "notes", Input: schema.Record{"query": text(64)}, Output: schema.Record{"text": text(256)}},
+	},
+})
+```
+
+The lead's `research` tool names the researcher in `Agent` instead of a
+capability. Its argument (`task`) and result (`text`) come from the template:
+
+<!-- subagent:lead -->
+```go
+d, err := author.ToolLoop(author.ToolLoopOptions{
+	Name: "lead", Turns: 4,
+	Instructions:    "Delegate research with the research tool, then answer.",
+	ModelCapability: "lead-model",
+	TaskBytes:       128, AnswerBytes: 256, TextBytes: 256,
+	Tools: map[string]author.Tool{"research": {Agent: researcher}},
+})
+```
+
+A child runs under the lead's *resource root*, which lists what the lead may
+start and use and bounds how much. `Application.Root` derives the templates and
+capabilities from the compiled lead; you choose the limits:
+
+<!-- subagent:root -->
+```go
+app := author.Application{"lead": {Artifact: artifact, Inputs: map[string]schema.Value{"task": schema.Text(task)}}}
+p, err := app.Provision()
+if err != nil {
+	return runtime.Provision{}, err
+}
+// The root bounds everything the lead starts: at most 3 researchers,
+// 20 effects (model and tool calls) in all, one level deep. Root fills in
+// the researcher's template and every capability the lead and the
+// researcher use; a template that needs one not listed is refused.
+root, err := app.Root("lead", runtime.ResourceLimits{MaxInvocations: 3, MaxCreatedRuns: 3, MaxDepth: 1, MaxEffects: 20, MaxInFlight: 1})
+if err != nil {
+	return runtime.Provision{}, err
+}
+p.Composition.Roots = []runtime.ResourceRoot{root}
+```
+
+Run it from the repository root. It uses scripted models for both agents, so
+it needs no API key:
+
+```sh
+go run ./examples/sub-agent
+```
+
+<!-- subagent-output -->
+```text
+lead: succeeded, answer "The store opens at 10:00 on Saturday."
+  turn 0 proposal research: 
+  turn 0 result research: Saturdays: 10:00.
+  turn 1 proposal finish: The store opens at 10:00 on Saturday.
+researcher: succeeded, answer "Saturdays: 10:00."
+  turn 0 proposal search: 
+  turn 0 result search: The store opens at 9:00 on weekdays and 10:00 on Saturdays.
+  turn 1 proposal finish: Saturdays: 10:00.
+replay: accepted, no calls made
+```
+
+The researcher's answer is the lead's `research` result. If the researcher
+fails (for example it runs out of turns), the lead's model sees `failed` as
+that result and can choose again. If the root refuses to start it, the model
+sees `rejected`. If the researcher gets stuck on a call whose outcome is
+unknown, the lead waits at its `research` call, and nothing is sent twice.
+The `host` `status` command then names the child after the lead and the tool:
+
+<!-- subagent-stuck -->
+```text
+lead/1 open waiting for sub-agent research
+lead/1 > research open waiting for adapter search
+  notes search: sent with no result retained; in flight if a run is active, otherwise unresolved and never sent again (in lead/1 > research)
+```
+
+`alantest.CheckRestarts` covers the lead and its children together, as the
+example's test shows. [Handing a task to a sub-agent](tool-loop.md#handing-a-task-to-a-sub-agent)
+has the full rules.
+
 ## Next
 
-- [A model that chooses tools](tool-loop.md): the loop's rules and limits, and
-  how an operator releases an unknown call.
+- [A model that chooses tools](tool-loop.md): the loop's rules and limits, how
+  an operator releases an unknown call, and [sub-agents](tool-loop.md#handing-a-task-to-a-sub-agent).
 - [Run an application with `host`](host.md) and [watch a run](observability.md).
 - [Agents that live a long time](long-lived-agents.md) and
   [supervising a worker](supervision.md).
