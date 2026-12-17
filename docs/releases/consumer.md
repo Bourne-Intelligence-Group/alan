@@ -3,14 +3,14 @@
 Run on a local Unix filesystem with Go 1.27.5 or newer (the minimum `go.mod` declares; the qualifier itself runs with `GOTOOLCHAIN=local`, so the installed Go must already meet it), a C compiler, CGO, Git and Python 3. The producer needs a verified copy of the SQLite dependency or connectivity to obtain it. From the runtime checkout, select the exact committed revision for the candidate.
 
 ```sh
-python3 tools/qualify_consumer.py --candidate HEAD --output /tmp/alan-v0.2.0-candidate.json
+python3 tools/qualify_consumer.py --candidate HEAD --output /tmp/alan-v0.3.0-candidate.json
 ```
 
-The producer resolves the version named by `VERSION` in the qualifier (v0.2.0, the next release) inside a disposable local Git repository, verifies the resolved commit, and asks Go to build the standard distribution ZIP. It serves the module and the pinned SQLite dependency through a directory implementing the Go proxy protocol. The driver ZIP and module descriptor must match the candidate's checked-in go.sum. This local candidate uses those hashes and the local Git revision for provenance. The public checksum database first records the released version after publication.
+The producer resolves the version named by `VERSION` in the qualifier (v0.3.0, the next release) inside a disposable local Git repository, verifies the resolved commit, and asks Go to build the standard distribution ZIP. It serves the module and the pinned SQLite dependency through a directory implementing the Go proxy protocol. The driver ZIP and module descriptor must match the candidate's checked-in go.sum. This local candidate uses those hashes and the local Git revision for provenance. The public checksum database first records the released version after publication.
 
 The consumer starts outside the checkout with empty, private module and build caches, workspace mode off and a new application module. It executes the install, build and the separate process invocations from the packaged README. The application checks the stored state, result and call count. The driver checks actual output, public documentation, imports, absence of replacements, selected module checksums and module verification. CI runs the candidate path for proposed changes. The manifest identifies the commit, Go module sums, selected SQLite binding and checksums, tested platform and application outputs. It records both the compressed ZIP digest and a content inventory covering every shipped file. The inventory is independent of ZIP compression and entry order. License, public source, release notes, the complete example and two historical fixtures are required in the package.
 
-The tutorial in [first-agent.md](../first-agent.md) installs `@main`, so it gets its own clean-module check. `tools/qualify_tutorial.py` serves a disposable Git repository whose `main` branch is the candidate commit, and the SQLite driver from a local proxy. In a new module outside the checkout it runs the tutorial's setup commands, writes `main.go` and `main_test.go` from the tutorial's Go blocks, runs the "Run it" commands and compares their output with the tutorial, then runs the tutorial's `go test`. CI runs it next to the consumer check.
+The tutorial in [first-agent.md](../first-agent.md) installs the module with its own commands, so it gets its own clean-module check. `tools/qualify_tutorial.py` serves a disposable Git repository in which the `VERSION` tag and `main` are the candidate commit, and the SQLite driver from a local proxy. In a new module outside the checkout it runs the tutorial's setup commands, writes `main.go` and `main_test.go` from the tutorial's Go blocks, runs the "Run it" commands and compares their output with the tutorial, then runs the tutorial's `go test`. CI runs it next to the consumer check.
 
 ```sh
 python3 tools/qualify_tutorial.py --candidate HEAD
@@ -19,7 +19,7 @@ python3 tools/qualify_tutorial.py --candidate HEAD
 Keep the passing candidate JSON with the release decision. After authorized publication, run the following command with that exact manifest.
 
 ```sh
-python3 tools/qualify_consumer.py --published /tmp/alan-v0.2.0-candidate.json --output /tmp/alan-v0.2.0-published.json
+python3 tools/qualify_consumer.py --published /tmp/alan-v0.3.0-candidate.json --output /tmp/alan-v0.3.0-published.json
 ```
 
 The published check confirms the Git tag’s commit before downloading that version from the public Go proxy with the public checksum database. It compares the module and go.mod sums, SQLite selection and content inventory from the integrated candidate, then records results from the same clean consumer. Preserve a published tag at its original commit. A correction requires a separately qualified patch version. Tag the commit recorded in the manifest. If the intended release commit changes during integration, qualify that revision and retain its manifest before publication. Creating a public tag is a separate maintainer action.

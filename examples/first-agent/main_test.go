@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Bourne-Intelligence-Group/alan/alantest"
+	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
 
@@ -25,6 +26,8 @@ func newAgent(t *testing.T, script ...alantest.Proposal) (alantest.Agent, *[]str
 			ledgers = append(ledgers, ledger)
 			return map[string]effects.Adapter{"model": alantest.Model(script...), "shop": shop, "payments": payments(ledger)}
 		},
+		// Decide stands in for the person who approves refunds.
+		Decide: func(author.ToolCall) (bool, string) { return true, "approved in test" },
 	}, &ledgers
 }
 

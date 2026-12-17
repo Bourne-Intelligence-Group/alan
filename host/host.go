@@ -21,6 +21,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,13 +29,16 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
 
+	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/observe"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
+	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
 // App describes one application. Provision is required. The other hooks are
@@ -66,6 +70,11 @@ type App struct {
 	// Events receives the lines that run --events writes. Nil means
 	// os.Stderr, so the command's own output on stdout is unchanged.
 	Events io.Writer
+	// Approvals offers the approve and deny commands, for an application
+	// whose tool loop has tools that need approval (author.Tool.Approval).
+	// Each decides the one call waiting for a decision; with several, name
+	// the run's subject with --run.
+	Approvals bool
 }
 
 // ErrUsage reports a command line that App does not accept.
@@ -84,7 +93,11 @@ func (a App) Usage() string {
 	if a.Input != nil {
 		lines = append(lines, "  "+name+" admit STORE [ARGS...]")
 	}
-	lines = append(lines, "  "+name+" run [--events text|json] STORE [ARGS...]", "  "+name+" status STORE", "  "+name+" replay STORE")
+	lines = append(lines, "  "+name+" run [--events text|json] STORE [ARGS...]")
+	if a.Approvals {
+		lines = append(lines, "  "+name+" approve STORE [--run SUBJECT] [NOTE]", "  "+name+" deny STORE [--run SUBJECT] [NOTE]")
+	}
+	lines = append(lines, "  "+name+" status STORE", "  "+name+" replay STORE")
 	return strings.Join(lines, "\n")
 }
 
@@ -153,6 +166,11 @@ func (a App) Execute(ctx context.Context, args []string, out io.Writer) error {
 		return a.admit(ctx, store, rest, out)
 	case "run":
 		return a.run(ctx, store, rest, events, out)
+	case "approve", "deny":
+		if !a.Approvals {
+			return ErrUsage
+		}
+		return a.decide(ctx, store, args[0] == "approve", rest, out)
 	case "status":
 		if len(rest) != 0 {
 			return ErrUsage
@@ -247,6 +265,67 @@ func (a App) run(ctx context.Context, store string, args []string, events string
 	return nil
 }
 
+// decide admits the operator's decision on the tool call a run waits on.
+func (a App) decide(ctx context.Context, store string, approved bool, args []string, out io.Writer) error {
+	subject := ""
+	if len(args) > 0 && args[0] == "--run" {
+		if len(args) < 2 {
+			return ErrUsage
+		}
+		subject, args = args[1], args[2:]
+	}
+	if len(args) > 1 {
+		return ErrUsage
+	}
+	note := ""
+	if len(args) == 1 {
+		note = args[0]
+	}
+	snapshot, err := runtime.InspectExecution(ctx, store, a.limits())
+	if err != nil {
+		return err
+	}
+	calls := PendingToolCalls(snapshot)
+	if subject != "" {
+		kept := calls[:0]
+		for _, c := range calls {
+			if c.Run.Subject == subject {
+				kept = append(kept, c)
+			}
+		}
+		calls = kept
+	}
+	switch len(calls) {
+	case 0:
+		return errors.New("no tool call is waiting for a decision")
+	case 1:
+	default:
+		return fmt.Errorf("%d tool calls are waiting for a decision; name the run with --run SUBJECT", len(calls))
+	}
+	call := calls[0]
+	if _, err := Admit(ctx, store, a.limits(), call.Decide(approved, note)); err != nil {
+		return err
+	}
+	verb := "denied"
+	if approved {
+		verb = "approved"
+	}
+	fmt.Fprintf(out, "%s %s for %s/%d (turn %d); run again to continue\n", verb, call.Tool, call.Run.Subject, call.Run.Generation, call.Turn)
+	return nil
+}
+
+// PendingToolCalls returns every tool call that a run in the snapshot waits
+// to have approved or denied (author.PendingToolCall), in run order.
+func PendingToolCalls(snapshot *runtime.ExecutionSnapshot) []author.ToolCall {
+	var calls []author.ToolCall
+	for _, r := range snapshot.Runs {
+		if c, ok := author.PendingToolCall(snapshot, r.ID); ok {
+			calls = append(calls, c)
+		}
+	}
+	return calls
+}
+
 func (a App) status(ctx context.Context, store string, out io.Writer) error {
 	snapshot, err := runtime.InspectExecution(ctx, store, a.limits())
 	if err != nil {
@@ -325,6 +404,12 @@ func Run(ctx context.Context, store string, limits runtime.Limits, options runti
 // Summarize writes each run's status and every effect that is waiting or
 // unresolved. An unresolved effect was reserved and may have been sent, has
 // no retained result, and is never sent again automatically.
+//
+// A run created by an invocation, such as a sub-agent, is named after its
+// caller and the invoking declaration ("lead/1 > research"), with "#2",
+// "#3" for later invocations of the same declaration by the same caller.
+// Such runs are listed after the provisioned runs, and their waiting or
+// unresolved effects end with "(in NAME)".
 func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 	waiting := map[runtime.RunID]bool{}
 	for _, p := range snapshot.Pending {
@@ -332,27 +417,146 @@ func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 			waiting[p.Run] = true
 		}
 	}
+	names := runNames(snapshot)
+	var provisioned, created []*runtime.ExecutionRun
 	for _, r := range snapshot.Runs {
+		if _, ok := names[r.ID]; ok {
+			created = append(created, r)
+		} else {
+			provisioned = append(provisioned, r)
+		}
+	}
+	slices.SortStableFunc(created, func(a, b *runtime.ExecutionRun) int { return strings.Compare(names[a.ID], names[b.ID]) })
+	for _, r := range append(provisioned, created...) {
 		line := fmt.Sprintf("%s/%d %s", r.ID.Subject, r.ID.Generation, r.Projection.Status)
-		if waiting[r.ID] && r.Wait != nil {
-			line += " waiting for " + strings.TrimSpace(r.Wait.Kind+" "+r.Wait.Obligation)
+		if name, ok := names[r.ID]; ok {
+			line = name + " " + r.Projection.Status
+		}
+		if call, ok := author.PendingToolCall(snapshot, r.ID); ok {
+			line += " waiting for approval of " + call.Tool + describeArguments(call.Arguments)
+		} else if waiting[r.ID] && r.Wait != nil {
+			if r.Wait.Kind == "invocation" {
+				line += " waiting for sub-agent " + r.Wait.Obligation
+			} else {
+				line += " waiting for " + strings.TrimSpace(r.Wait.Kind+" "+r.Wait.Obligation)
+			}
 		}
 		fmt.Fprintln(out, line)
 	}
 	for _, e := range snapshot.Effects {
+		where := ""
+		if name, ok := names[e.Source]; ok {
+			where = " (in " + name + ")"
+		}
 		switch e.State {
 		case runtime.EffectCommitted, runtime.EffectAuthorized:
-			fmt.Fprintf(out, "  %s %s: requested, not yet sent\n", e.Capability, e.Name)
+			fmt.Fprintf(out, "  %s %s: requested, not yet sent%s\n", e.Capability, e.Name, where)
 		case runtime.EffectReservedUnknown:
 			if e.Consequence == runtime.ConsequenceNoDispatch {
-				fmt.Fprintf(out, "  %s %s: reserved, not sent\n", e.Capability, e.Name)
+				fmt.Fprintf(out, "  %s %s: reserved, not sent%s\n", e.Capability, e.Name, where)
 			} else {
-				fmt.Fprintf(out, "  %s %s: sent with no result retained; in flight if a run is active, otherwise unresolved and never sent again\n", e.Capability, e.Name)
+				fmt.Fprintf(out, "  %s %s: sent with no result retained; in flight if a run is active, otherwise unresolved and never sent again%s\n", e.Capability, e.Name, where)
 			}
 		case runtime.EffectResultUnsettled:
-			fmt.Fprintf(out, "  %s %s: result retained, not yet delivered\n", e.Capability, e.Name)
+			fmt.Fprintf(out, "  %s %s: result retained, not yet delivered%s\n", e.Capability, e.Name, where)
 		}
 	}
+}
+
+// runNames names every run created by an invocation after its caller's name
+// and the invoking declaration. Provisioned runs are absent from the map.
+func runNames(snapshot *runtime.ExecutionSnapshot) map[runtime.RunID]string {
+	type invocation struct {
+		operation *runtime.Intent
+		runs      []runtime.RunID
+	}
+	byOperation := map[string]*invocation{}
+	origin := map[runtime.RunID]*invocation{}
+	for _, r := range snapshot.Runs {
+		if r.OriginOperationID == "" {
+			continue
+		}
+		op, ok := snapshot.Operation(r.OriginOperationID)
+		if !ok {
+			continue
+		}
+		i := byOperation[op.ID]
+		if i == nil {
+			i = &invocation{operation: op}
+			byOperation[op.ID] = i
+		}
+		i.runs = append(i.runs, r.ID)
+		origin[r.ID] = i
+	}
+	invocations := make([]*invocation, 0, len(byOperation))
+	for _, i := range byOperation {
+		slices.SortFunc(i.runs, func(a, b runtime.RunID) int { return strings.Compare(a.Subject, b.Subject) })
+		invocations = append(invocations, i)
+	}
+	slices.SortFunc(invocations, func(a, b *invocation) int {
+		return cmp.Or(strings.Compare(a.operation.Run.Subject, b.operation.Run.Subject),
+			cmp.Compare(a.operation.Run.Generation, b.operation.Run.Generation),
+			cmp.Compare(a.operation.Sequence, b.operation.Sequence),
+			cmp.Compare(a.operation.Ordinal, b.operation.Ordinal))
+	})
+	// "#k" for the k-th invocation of one declaration by one caller, and
+	// ".m" for the m-th member of a template with several.
+	suffix := map[runtime.RunID]string{}
+	ordinal := map[string]int{}
+	for _, i := range invocations {
+		key := fmt.Sprint(i.operation.Run, "\x00", i.operation.Obligation)
+		ordinal[key]++
+		base := ""
+		if ordinal[key] > 1 {
+			base = fmt.Sprintf("#%d", ordinal[key])
+		}
+		for m, run := range i.runs {
+			suffix[run] = base
+			if m > 0 {
+				suffix[run] += fmt.Sprintf(".%d", m+1)
+			}
+		}
+	}
+	names := map[runtime.RunID]string{}
+	var name func(id runtime.RunID, depth int) string
+	name = func(id runtime.RunID, depth int) string {
+		if n, ok := names[id]; ok {
+			return n
+		}
+		i, ok := origin[id]
+		if !ok || depth > len(origin) {
+			return fmt.Sprintf("%s/%d", id.Subject, id.Generation)
+		}
+		n := name(i.operation.Run, depth+1) + " > " + i.operation.Obligation + suffix[id]
+		names[id] = n
+		return n
+	}
+	for id := range origin {
+		name(id, 0)
+	}
+	return names
+}
+
+// describeArguments writes scalar arguments as " name=value", in name order.
+func describeArguments(args map[string]schema.Value) string {
+	names := make([]string, 0, len(args))
+	for name := range args {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	for _, name := range names {
+		v := args[name]
+		switch v.Kind {
+		case "string":
+			fmt.Fprintf(&b, " %s=%q", name, v.Text)
+		case "int":
+			fmt.Fprintf(&b, " %s=%d", name, v.Number)
+		case "bool":
+			fmt.Fprintf(&b, " %s=%t", name, v.Flag)
+		}
+	}
+	return b.String()
 }
 
 // both returns an Observer that hands each event to a, when set, then b. A

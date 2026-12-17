@@ -9,6 +9,7 @@ var app = host.App{
 	Input:     input,     // admit STORE [ARGS...]: one runtime.Input
 	Adapters:  adapters,  // run STORE [ARGS...]: the trusted adapters for this run
 	Status:    status,    // optional: replaces the default status summary
+	Approvals: true,      // optional: approve and deny for tools that need approval
 }
 
 func main() { app.Main() }
@@ -23,7 +24,8 @@ func main() { app.Main() }
 | `init STORE [ARGS...]` | Calls `Provision` and `runtime.Create`. It refuses an existing store. |
 | `admit STORE [ARGS...]` | Calls `Input` and `Store.AdmitInput`. A refused input is an error that wraps `host.ErrRejected`. Redelivering the same transport ID and content does not start a second job. Offered only when `Input` is set. |
 | `run [--events text\|json] STORE [ARGS...]` | Calls `Adapters`, opens the store and runs until no supported work remains. It prints steps, dispatched work, open runs and calls that ended without a known result. If a committed request needs a capability that this process did not register, it says so and exits 0; the request stays unspent for a later run. `--events` (or `--events=FORMAT`) also logs each live event to `App.Events`, standard error by default, as text or JSON lines; see [watching a run](observability.md). |
-| `status STORE` | Reads the store with `runtime.InspectExecution`. By default it prints each run's status, what an open run waits for, and every request that is waiting, sent without a retained result, or not yet delivered. A call sent without a retained result is in flight while a run is active and unresolved otherwise. |
+| `approve STORE [--run SUBJECT] [NOTE]`, `deny STORE [--run SUBJECT] [NOTE]` | Decides the tool call a run waits to have approved ([approving a call](tool-loop.md#approving-a-call)): finds it with `author.PendingToolCall` and admits `ToolCall.Decide`. With several waiting, `--run` names the run's subject. The decision takes effect on the next `run`. Offered only when `Approvals` is set. |
+| `status STORE` | Reads the store with `runtime.InspectExecution`. By default it prints each run's status, what an open run waits for (for a tool call that needs approval, the tool and its arguments), and every request that is waiting, sent without a retained result, or not yet delivered. A call sent without a retained result is in flight while a run is active and unresolved otherwise. A run that a [sub-agent](tool-loop.md#handing-a-task-to-a-sub-agent) tool or another invocation created is named after its caller and the tool (`lead/1 > research`, then `research#2` for a second call), listed after the provisioned runs, and its waiting or unresolved calls end with `(in lead/1 > research)`. A run waiting on one says `waiting for sub-agent research`. |
 | `replay STORE` | Verifies retained history with `runtime.Replay`. It makes no calls. |
 
 Each command is its own process, opens the store, and closes it before exiting. `ARGS` belong to the application: the hooks receive them and can return `host.ErrUsage`.

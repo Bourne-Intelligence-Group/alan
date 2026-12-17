@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Follow docs/first-agent.md in a clean module outside the checkout.
 
-The tutorial installs the module with `@main`. This script serves a disposable
-Git repository whose `main` branch is the candidate commit, so `@main` resolves
-to exactly that commit. It then runs the tutorial's commands as a new user
+The tutorial installs the release being prepared, `@VERSION` from
+qualify_consumer.py. This script serves a disposable Git repository in which
+that tag, and `main`, are the candidate commit, so the install resolves to
+exactly that commit. It then runs the tutorial's commands as a new user
 would: the setup block, main.go and main_test.go assembled from the tutorial's
 Go blocks, the "Run it" block (whose output must equal the tutorial-output
 block) and the test block. The repository's own tests run inside the module and
@@ -15,7 +16,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from qualify_consumer import DRIVER, MODULE, command, download, environment, proxy_copy, require
+from qualify_consumer import DRIVER, MODULE, VERSION, command, download, environment, proxy_copy, require
 
 DOC = "docs/first-agent.md"
 EXAMPLE = "examples/first-agent"
@@ -60,6 +61,7 @@ def main():
         bare = work / "main.git"
         command(["git", "clone", "--quiet", "--bare", "--shared", "--no-tags", str(repo), str(bare)], work)
         command(["git", "update-ref", "refs/heads/main", sha], bare)
+        command(["git", "update-ref", "refs/tags/" + VERSION, sha], bare)
         command(["git", "symbolic-ref", "HEAD", "refs/heads/main"], bare)
         # The SQLite driver comes from a local proxy holding the version the
         # candidate pins; the producer may use its ordinary module cache.
@@ -94,7 +96,8 @@ def main():
         config = json.loads(command(["go", "mod", "edit", "-json"], app, env))
         require(not config.get("Replace"), "the tutorial module should not need replacements")
         selected = json.loads(command(["go", "list", "-m", "-json", MODULE], app, env))
-        require(selected["Version"].endswith("-" + sha[:12]), "@main resolved to " + selected["Version"])
+        require(selected["Version"] == VERSION, "the tutorial resolved " + selected["Version"] + ", not " + VERSION)
+        require(selected.get("Origin", {}).get("Hash", sha) == sha, "the tutorial resolved another commit")
         command(["go", "mod", "verify"], app, env)
         result = {"commit": sha, "module_version": selected["Version"], "output": output.splitlines(),
                   "test": tests.splitlines(), "go_version": command(["go", "version"], app, env)}

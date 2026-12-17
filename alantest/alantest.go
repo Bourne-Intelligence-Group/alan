@@ -7,7 +7,9 @@
 // [CheckRestarts] runs the same agent twice, once straight through and once
 // closing and reopening the owner after every committed step, and fails the
 // test unless both end the same way, Replay accepts both stores, and no
-// adapter call was executed twice.
+// adapter call was executed twice. When a tool loop waits for an operator to
+// approve a call ([author.Tool].Approval), [Agent].Decide answers for the
+// operator.
 //
 //	func TestAgent(t *testing.T) {
 //		snap := alantest.CheckRestarts(t, alantest.Agent{
@@ -38,14 +40,17 @@ package alantest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
@@ -66,6 +71,12 @@ type Agent struct {
 	Options runtime.RunOptions
 	// Limits are the store limits. Nil means runtime.DefaultLimits().
 	Limits *runtime.Limits
+	// Decide answers for the operator when a run waits for approval of a
+	// tool call (author.PendingToolCall). Each time the agent has no more
+	// work, every pending call gets the decision Decide returns, admitted
+	// with author.ToolCall.Decide, and the agent runs again. Nil leaves
+	// pending calls waiting.
+	Decide func(author.ToolCall) (approved bool, note string)
 }
 
 // maxRestarts bounds CheckRestarts, so that a program that never quiesces
@@ -158,14 +169,26 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 	}
 	opens := 1
 	if !step {
-		var report runtime.RunReport
-		report, err = store.Run(ctx, options)
-		opens = report.Steps
-		if cerr := store.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
-			return nil, 0, fmt.Errorf("run: %w", err)
+		opens = 0
+		for {
+			report, err := store.Run(ctx, options)
+			opens += report.Steps
+			if cerr := store.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
+				return nil, 0, fmt.Errorf("run: %w", err)
+			}
+			decided, err := decide(ctx, path, limits, a.Decide)
+			if err != nil {
+				return nil, opens, err
+			}
+			if !decided {
+				break
+			}
+			if store, err = runtime.Open(ctx, path, limits); err != nil {
+				return nil, opens, fmt.Errorf("open: %w", err)
+			}
 		}
 	} else {
 		options.MaxSteps, options.MaxDispatch = 1, 1
@@ -178,7 +201,13 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 				return nil, opens, fmt.Errorf("run after %d restarts: %w", opens-1, err)
 			}
 			if err == nil && progress.Quiescent {
-				break
+				decided, err := decide(ctx, path, limits, a.Decide)
+				if err != nil {
+					return nil, opens, err
+				}
+				if !decided {
+					break
+				}
 			}
 			if opens >= maxRestarts {
 				return nil, opens, fmt.Errorf("no quiescence after %d restarts", opens)
@@ -202,25 +231,79 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 	return snap, opens, nil
 }
 
+// decide admits the operator's decision for every tool call a run of the
+// closed store at path waits on. It reports whether it admitted any.
+func decide(ctx context.Context, path string, limits runtime.Limits, operator func(author.ToolCall) (bool, string)) (bool, error) {
+	if operator == nil {
+		return false, nil
+	}
+	snap, err := runtime.InspectExecution(ctx, path, limits)
+	if err != nil {
+		return false, fmt.Errorf("inspect: %w", err)
+	}
+	var calls []author.ToolCall
+	for _, r := range snap.Runs {
+		if call, ok := author.PendingToolCall(snap, r.ID); ok {
+			calls = append(calls, call)
+		}
+	}
+	if len(calls) == 0 {
+		return false, nil
+	}
+	store, err := runtime.Open(ctx, path, limits)
+	if err != nil {
+		return false, fmt.Errorf("open: %w", err)
+	}
+	for _, call := range calls {
+		approved, note := operator(call)
+		result, err := store.AdmitInput(ctx, call.Decide(approved, note))
+		if err == nil && !result.Accepted {
+			err = fmt.Errorf("refused (%+v)", result)
+		}
+		if err != nil {
+			store.Close()
+			return false, fmt.Errorf("decide %s turn %d: %w", call.Tool, call.Turn, err)
+		}
+	}
+	if err = store.Close(); err != nil {
+		return false, fmt.Errorf("close: %w", err)
+	}
+	return true, nil
+}
+
 func compare(straight, stepped *runtime.ExecutionSnapshot) []string {
 	var out []string
-	runs := map[runtime.RunID]runtime.Projection{}
+	// Runs that exist in both stores were provisioned and keep their IDs.
+	// A run created at run time, such as an invoked sub-agent, has an ID
+	// derived from its store's random namespace, so the two stores name it
+	// differently. Such runs are matched by program, generation and
+	// projection, with every created run's ID written as a placeholder.
+	ids := map[runtime.RunID]bool{}
 	for _, r := range straight.Runs {
-		runs[r.ID] = r.Projection
+		ids[r.ID] = true
 	}
+	shared := map[runtime.RunID]bool{}
 	for _, r := range stepped.Runs {
-		want, ok := runs[r.ID]
-		if !ok {
-			out = append(out, fmt.Sprintf("run %s/%d exists only after restarts", r.ID.Subject, r.ID.Generation))
-			continue
-		}
-		delete(runs, r.ID)
-		if !reflect.DeepEqual(want, r.Projection) {
-			out = append(out, fmt.Sprintf("run %s/%d differs after restarts:\n straight: %+v\n restarted: %+v", r.ID.Subject, r.ID.Generation, want, r.Projection))
+		if ids[r.ID] {
+			shared[r.ID] = true
 		}
 	}
-	for id := range runs {
-		out = append(out, fmt.Sprintf("run %s/%d missing after restarts", id.Subject, id.Generation))
+	straightRuns, straightCreated := canonicalRuns(straight, shared)
+	steppedRuns, steppedCreated := canonicalRuns(stepped, shared)
+	for id, want := range straightRuns {
+		if got := steppedRuns[id]; got != want {
+			out = append(out, fmt.Sprintf("run %s/%d differs after restarts:\n straight: %s\n restarted: %s", id.Subject, id.Generation, want, got))
+		}
+	}
+	for key, n := range straightCreated {
+		if m := steppedCreated[key]; m != n {
+			out = append(out, fmt.Sprintf("created run occurs %d times straight and %d times after restarts: %s", n, m, key))
+		}
+	}
+	for key, m := range steppedCreated {
+		if _, ok := straightCreated[key]; !ok {
+			out = append(out, fmt.Sprintf("created run occurs 0 times straight and %d times after restarts: %s", m, key))
+		}
 	}
 	if len(straight.Operations) != len(stepped.Operations) {
 		out = append(out, fmt.Sprintf("operations: %d straight, %d after restarts", len(straight.Operations), len(stepped.Operations)))
@@ -230,6 +313,45 @@ func compare(straight, stepped *runtime.ExecutionSnapshot) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// canonicalRuns renders each run of s as its program, status, data and
+// position, with the subject of every run not in shared replaced by a
+// placeholder. Shared runs are keyed by ID; the others are counted by
+// their rendering.
+func canonicalRuns(s *runtime.ExecutionSnapshot, shared map[runtime.RunID]bool) (map[runtime.RunID]string, map[string]int) {
+	var created []string
+	for _, r := range s.Runs {
+		if !shared[r.ID] {
+			created = append(created, r.ID.Subject)
+		}
+	}
+	// Longest first, so that no subject is replaced inside a longer one.
+	sort.Slice(created, func(i, j int) bool { return len(created[i]) > len(created[j]) })
+	render := func(r *runtime.ExecutionRun) string {
+		raw, err := json.Marshal(struct {
+			Program    string
+			Generation int64
+			Projection runtime.Projection
+		}{r.ProgramID, r.ID.Generation, r.Projection})
+		if err != nil {
+			return fmt.Sprintf("unrenderable run: %v", err)
+		}
+		text := string(raw)
+		for _, subject := range created {
+			text = strings.ReplaceAll(text, subject, "<created run>")
+		}
+		return text
+	}
+	byID, counts := map[runtime.RunID]string{}, map[string]int{}
+	for _, r := range s.Runs {
+		if shared[r.ID] {
+			byID[r.ID] = render(r)
+		} else {
+			counts[render(r)]++
+		}
+	}
+	return byID, counts
 }
 
 func effectStates(s *runtime.ExecutionSnapshot) map[string]int {

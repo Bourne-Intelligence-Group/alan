@@ -68,6 +68,25 @@ operations and of effects in each state, `Replay` accepts both, and no adapter
 call was executed more than once in either store. It returns the second
 store's snapshot.
 
+A run created while the agent runs, such as a [sub-agent](tool-loop.md#handing-a-task-to-a-sub-agent),
+has an ID derived from its store, so the two stores name it differently.
+`CheckRestarts` matches such runs by program, generation and projection, with
+the IDs of created runs written as a placeholder, and compares the rest by ID.
+
+### Tool calls that need approval
+
+When a tool loop waits for a person to approve a call
+([approving a call](tool-loop.md#approving-a-call)), `Agent.Decide` answers
+for the person. Whenever the agent has no more work, `Run` and both runs of
+`CheckRestarts` give every waiting call the decision `Decide` returns and run
+again. With `Decide` nil the call stays waiting.
+
+```go
+agent.Decide = func(c author.ToolCall) (bool, string) {
+	return c.Arguments["order"].Text == "A-17", "checked by the test"
+}
+```
+
 ### What it does not check
 
 - **Kills during a call.** The owner stops cleanly between commits. A process

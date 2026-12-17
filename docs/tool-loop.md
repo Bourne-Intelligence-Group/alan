@@ -231,6 +231,128 @@ tools := map[string]author.Tool{
   run and resume it in a new owner. Process kills during dispatch are covered by
   the runtime's general crash tests, not by tool-loop-specific ones.
 
+## Approving a call
+
+A tool with `Approval: true` is never called on the model's word alone. Before
+each call of it, the run stops and waits for a person's decision on that call,
+retained in the store like everything else:
+
+```go
+"refund": {Capability: "payments", Input: schema.Record{"order": text(16)},
+    Output: schema.Record{"text": text(256)}, Approval: true},
+```
+
+1. The model proposes the call. The proposal row is appended, and the run
+   waits at a local input with obligation `tool-approval`. Nothing is sent,
+   and the process can exit; the wait can last as long as the person needs.
+2. `author.PendingToolCall(snapshot, run)` returns the waiting call: its turn,
+   tool, scalar arguments, and `Proposal`, the identity of the model request
+   whose reply proposed it.
+3. `call.Decide(approved, note)` returns the `runtime.Input` that records the
+   decision; admit it with `Store.AdmitInput`. The next `Run` continues.
+   A `host.App` with `Approvals: true` offers the same as the
+   [`approve` and `deny` commands](host.md#commands).
+4. If the decision approves, the tool is requested as usual and its result row
+   carries the note in the `approval_note` column. If it denies, no request is
+   made, the result row says `approval_denied` with the note, and the model
+   chooses again on its next turn.
+
+What a decision approves:
+
+- **Exactly one proposed call.** A decision carries the turn and tool, and a
+  run proposes once per turn and retains the proposal, so the pair names one
+  call with its arguments. The run uses the next decision it is given; one
+  for another turn or tool is used up without any call and recorded as
+  `approval_mismatch`, and the model chooses again. A decision can therefore
+  never make a call it did not name.
+- **The first decision is final.** The input's transport ID is derived from
+  `Proposal`, so repeating a decision is a duplicate and admitting a different
+  one for the same call fails with `runtime.ErrConflict`. `Proposal` exists only
+  after the proposal is retained, so take the `ToolCall` from
+  `PendingToolCall` rather than writing one ahead of time; a hand-written
+  decision gets its own identity and, at worst, is spent as a mismatch.
+- **Who decides is the application's job.** Anyone who can admit input to the
+  store can decide, as with every local input. ALAN records what was decided,
+  not who the person was.
+- In tests, `alantest.Agent.Decide` answers for the person
+  ([testing an agent](testing.md#tool-calls-that-need-approval)).
+
+A loop without a gated tool compiles to the same program as before, and a
+gated loop needs no new store format: the decision is an ordinary retained
+input, and `Replay` checks it like any other.
+
+## Handing a task to a sub-agent
+
+A tool can be another agent. Set `Tool.Agent` to a template instead of a
+capability, and a call to that tool starts the template as a child run in the
+same store, with the call's arguments as its input. The child's response is
+the tool's result. `author.ToolLoopAgent` builds such a template from another
+tool loop, so one model-driven agent can delegate a subtask to another:
+
+```go
+researcher, err := author.ToolLoopAgent(author.ToolLoopOptions{
+    Name: "researcher", Turns: 4, Instructions: "Search the notes, then finish.",
+    ModelCapability: "researcher-model", TaskBytes: 128, AnswerBytes: 256, TextBytes: 256,
+    Tools: map[string]author.Tool{"search": {Capability: "notes", /* ... */}},
+})
+lead, err := author.ToolLoop(author.ToolLoopOptions{
+    Name: "lead", Turns: 4, Instructions: "Delegate research, then answer.",
+    ModelCapability: "lead-model", TaskBytes: 128, AnswerBytes: 256, TextBytes: 256,
+    Tools: map[string]author.Tool{"research": {Agent: researcher}},
+})
+```
+
+The [sub-agent example](../examples/sub-agent/main.go) runs this offline.
+
+- **The child's contract.** A `ToolLoopAgent` receives `{"task"}` on its entry
+  port `ToolLoopAgentPort` and, on a finish proposal, sends `{"text": answer}`
+  before it succeeds. So the lead's tool takes the argument `task` and returns
+  `text`. Any template whose response has a plain string field `text` can be
+  a tool; leave `Input` and `Output` nil to use the template's, or declare
+  them identically. The child's `AnswerBytes` must fit the lead's
+  `TextBytes`.
+- **Outcomes.** A child that sends its response gives a valid result row. A
+  child that ends without one gives a known result whose text is its status:
+  `failed` (for a tool loop, an invalid proposal or `Turns` without a
+  finish), `cancelled`, `abandoned`, or `rejected` when the root refused to
+  start it. The lead's model sees that row and can choose again. A child that
+  stays open, for example at a tool call whose outcome is unknown, keeps the
+  lead waiting at that call, as an unknown adapter outcome does: nothing is
+  sent again and the lead's model is not asked again. The child's run is in
+  the store; `runtime.InspectExecution` shows it and what it waits for, and
+  the [`host`](host.md) `status` command names it after the lead and the tool:
+
+  ```text
+  lead/1 open waiting for sub-agent research
+  lead/1 > research open waiting for adapter define
+    dictionary define: sent with no result retained; in flight if a run is active, otherwise unresolved and never sent again (in lead/1 > research)
+  ```
+- **The resource root.** The store must be a composition with a resource root
+  for the lead. `Application.Root` derives it from the lead's artifact: every
+  template the lead may start, at any depth, in `Templates`, and in
+  `Capabilities` every capability the lead and those templates use (a child
+  that needs an unlisted one is `rejected`). You choose the `Limits`, which
+  bound what the lead may start: `MaxInvocations` and `MaxCreatedRuns` count
+  children, `MaxEffects` counts every model and tool call under the root, and
+  `MaxDepth` how deep children may nest.
+
+  ```go
+  app := author.Application{"lead": {Artifact: artifact, Inputs: inputs}}
+  p, err := app.Provision()
+  root, err := app.Root("lead", runtime.ResourceLimits{MaxInvocations: 3, MaxCreatedRuns: 3, MaxDepth: 1, MaxEffects: 20, MaxInFlight: 1})
+  p.Composition.Roots = []runtime.ResourceRoot{root}
+  ```
+- **Separate models.** Each agent's model and tools go to the adapters
+  registered for their capabilities. Give the child its own `ModelCapability`
+  when its model should differ from the lead's, as `alantest.Model` scripts
+  must.
+- **No approval in the child.** A template has no operator port, so
+  `ToolLoopAgent` refuses a tool with `Approval`. A tool in the lead may still
+  need approval, including an agent tool.
+- **Restarts.** `alantest.CheckRestarts` covers the lead and its children: runs
+  created at run time are matched between its two stores by program and
+  projection, since their IDs differ from store to store.
+
 ## Releasing an unknown call
 
 A store created with `Provision.UnknownRelease` (format 47, or 49 with assets)
