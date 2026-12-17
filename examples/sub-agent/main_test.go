@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/Bourne-Intelligence-Group/alan/alantest"
@@ -40,5 +41,20 @@ func TestRestartAfterEveryStep(t *testing.T) {
 	snap := alantest.CheckRestarts(t, alantest.Agent{Provision: p, Adapters: adapters})
 	if r, _ := snap.Run(runtime.RunID{Subject: "lead", Generation: 1}); r.Projection.Status != "succeeded" || len(snap.Runs) != 2 {
 		t.Fatalf("lead %+v, %d runs", r.Projection, len(snap.Runs))
+	}
+}
+
+// The derived root lists the researcher's template and the three
+// capabilities, as the hand-written root did before author.Application.Root.
+func TestDerivedRoot(t *testing.T) {
+	p, err := provision("q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := p.Composition.Roots[0]
+	if len(root.Templates) != 1 || len(p.Composition.Templates) != 1 || root.Templates[0] != p.Composition.Templates[0].ID ||
+		!slices.Equal(root.Capabilities, []string{"lead-model", "notes", "researcher-model"}) ||
+		!slices.Equal(root.Members, []runtime.RunID{lead}) || root.Run != lead {
+		t.Fatalf("root %+v", root)
 	}
 }

@@ -156,3 +156,37 @@ func artifactSemantics(a Artifact) string {
 	_ = json.Unmarshal(a.Bytes(), &p)
 	return p.Semantics
 }
+
+// Root returns the resource root for the component name of a: its first
+// generation as the root run and only member, every template its artifact
+// may invoke (directly or from inside another template) in Templates, and
+// in Capabilities the capabilities of its own effects and of every such
+// template's members. limits is used as given: how much the root may start
+// and spend stays the caller's choice. Set the result in the provision's
+// Composition.Roots. A component that invokes nothing gets a root with no
+// templates, which Create accepts only in a composition.
+func (a Application) Root(name string, limits runtime.ResourceLimits) (runtime.ResourceRoot, error) {
+	instance, ok := a[name]
+	if !ok || instance.Artifact.id == "" {
+		return runtime.ResourceRoot{}, fmt.Errorf("root: no component %q", name)
+	}
+	capabilities := map[string]bool{}
+	for _, e := range instance.Artifact.Metadata().Effects {
+		capabilities[e.Capability] = true
+	}
+	templates := map[string]bool{}
+	if instance.Artifact.catalogue != "" {
+		var c templateCatalogue
+		if err := json.Unmarshal([]byte(instance.Artifact.catalogue), &c); err != nil {
+			return runtime.ResourceRoot{}, err
+		}
+		for _, t := range c.Templates {
+			templates[t.ID] = true
+			for _, capability := range t.Capabilities {
+				capabilities[capability] = true
+			}
+		}
+	}
+	run := runtime.RunID{Subject: name, Generation: 1}
+	return runtime.ResourceRoot{Run: run, Members: []runtime.RunID{run}, Templates: keys(templates), Capabilities: keys(capabilities), Limits: limits}, nil
+}

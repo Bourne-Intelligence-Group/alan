@@ -321,12 +321,20 @@ The [sub-agent example](../examples/sub-agent/main.go) runs this offline.
   sent again and the lead's model is not asked again. The child's run is in
   the store; `runtime.InspectExecution` shows it and what it waits for.
 - **The resource root.** The store must be a composition with a resource root
-  for the lead. Set `Composition.Roots` on the provision: list the child's
-  template in `Templates`, and in `Capabilities` every capability the lead and
-  its children use (a child that needs an unlisted one is `rejected`).
-  `Limits` bound what the lead may start: `MaxInvocations` and
-  `MaxCreatedRuns` count children, `MaxEffects` counts every model and tool
-  call under the root, and `MaxDepth` how deep children may nest.
+  for the lead. `Application.Root` derives it from the lead's artifact: every
+  template the lead may start, at any depth, in `Templates`, and in
+  `Capabilities` every capability the lead and those templates use (a child
+  that needs an unlisted one is `rejected`). You choose the `Limits`, which
+  bound what the lead may start: `MaxInvocations` and `MaxCreatedRuns` count
+  children, `MaxEffects` counts every model and tool call under the root, and
+  `MaxDepth` how deep children may nest.
+
+  ```go
+  app := author.Application{"lead": {Artifact: artifact, Inputs: inputs}}
+  p, err := app.Provision()
+  root, err := app.Root("lead", runtime.ResourceLimits{MaxInvocations: 3, MaxCreatedRuns: 3, MaxDepth: 1, MaxEffects: 20, MaxInFlight: 1})
+  p.Composition.Roots = []runtime.ResourceRoot{root}
+  ```
 - **Separate models.** Each agent's model and tools go to the adapters
   registered for their capabilities. Give the child its own `ModelCapability`
   when its model should differ from the lead's, as `alantest.Model` scripts

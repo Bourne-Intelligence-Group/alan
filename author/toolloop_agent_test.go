@@ -3,6 +3,7 @@ package author_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -267,5 +268,73 @@ func TestToolLoopSubAgentSharesTheRootBudget(t *testing.T) {
 	}
 	if r.Projection.Status != "failed" || strings.Join(agentResultRows(t, snap, lead), "|") != "failed" {
 		t.Fatalf("lead %+v", r.Projection)
+	}
+}
+
+// Application.Root derives the root of a lead whose sub-agent has its own
+// sub-agent: both templates and every capability, at any depth.
+func TestApplicationRootCoversNestedSubAgents(t *testing.T) {
+	researcher := subAgent(t)
+	manager, err := author.ToolLoopAgent(author.ToolLoopOptions{
+		Name: "manager", Turns: 3, Instructions: "Delegate, then finish.",
+		ModelCapability: "manager-model", TaskBytes: 64, AnswerBytes: 128, TextBytes: 128,
+		Tools: map[string]author.Tool{"research": {Agent: researcher}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := author.ToolLoop(author.ToolLoopOptions{
+		Name: "lead", Turns: 3, Instructions: "Delegate, then answer.",
+		ModelCapability: "lead-model", TaskBytes: 64, AnswerBytes: 128, TextBytes: 128,
+		Tools: map[string]author.Tool{"manage": {Agent: manager}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifact, err := author.Compile(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := author.Application{"lead": {Artifact: artifact, Inputs: map[string]schema.Value{"task": schema.Text("what does durable mean?")}}}
+	if _, err = app.Root("missing", runtime.ResourceLimits{}); err == nil {
+		t.Fatal("root of a missing component")
+	}
+	limits := runtime.ResourceLimits{MaxInvocations: 2, MaxCreatedRuns: 2, MaxDepth: 2, MaxEffects: 32, MaxInFlight: 1}
+	root, err := app.Root("lead", limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lead := runtime.RunID{Subject: "lead", Generation: 1}
+	wantTemplates := []string{manager.ID(), researcher.ID()}
+	slices.Sort(wantTemplates)
+	if root.Run != lead || !slices.Equal(root.Members, []runtime.RunID{lead}) || !slices.Equal(root.Templates, wantTemplates) ||
+		!slices.Equal(root.Capabilities, []string{"dictionary", "lead-model", "manager-model", "researcher-model"}) || root.Limits != limits {
+		t.Fatalf("root %+v", root)
+	}
+	p, err := app.Provision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Composition.Roots = []runtime.ResourceRoot{root}
+	base := delegatingAgent(t, researcher, nil, nil)
+	snap := alantest.CheckRestarts(t, alantest.Agent{Provision: p, Adapters: func() map[string]effects.Adapter {
+		m := base.Adapters()
+		m["lead-model"] = alantest.Model(
+			alantest.Call("manage", map[string]schema.Value{"task": schema.Text("find out what durable means")}),
+			alantest.Finish("durable means able to last"),
+		)
+		m["manager-model"] = alantest.Model(
+			alantest.Call("research", map[string]schema.Value{"task": schema.Text("define durable")}),
+			alantest.Finish("it means able to last"),
+		)
+		m["researcher-model"] = alantest.Model(
+			alantest.Call("define", map[string]schema.Value{"word": schema.Text("durable")}),
+			alantest.Finish("able to last"),
+		)
+		return m
+	}})
+	r, _ := snap.Run(lead)
+	if r.Projection.Status != "succeeded" || len(snap.Runs) != 3 || strings.Join(agentResultRows(t, snap, lead), "|") != "it means able to last" {
+		t.Fatalf("lead %+v, %d runs", r.Projection, len(snap.Runs))
 	}
 }
