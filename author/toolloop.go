@@ -26,10 +26,68 @@ const ToolLoopFinish = "finish"
 // turn and tool and approves it. Otherwise the row says ToolLoopApprovalDenied or
 // ToolLoopApprovalMismatch, with the operator's note, and the model chooses
 // again.
+//
+// A tool with Agent set is a sub-agent: the loop invokes that template with
+// the call's arguments instead of requesting an adapter, waits for the child
+// to finish, and reads the child's response as the tool's result. Leave
+// Capability empty for such a tool. Input and Output may be left nil, and
+// then are the template's input and output; if set, they must equal them.
+// The child's response needs the plain string field "text", like any tool's
+// output. A child that ends without a response (it failed, was cancelled or
+// abandoned, or the invocation was refused) gives a result row with its
+// status as the disposition ("failed", "cancelled", "abandoned" or
+// "rejected"). A child that stays open keeps the loop waiting at that call,
+// as an unknown tool outcome does. ToolLoopAgent builds a template from
+// another tool loop.
 type Tool struct {
 	Capability    string
 	Input, Output schema.Record
 	Approval      bool
+	Agent         Template
+}
+
+// isAgent reports whether the tool invokes a template.
+func (t Tool) isAgent() bool { return t.Agent.raw != "" }
+
+// toolLoopResolve returns o with each agent tool's Input and Output filled in
+// from its template, after checking that declared ones match it.
+func toolLoopResolve(o ToolLoopOptions) (ToolLoopOptions, error) {
+	tools := make(map[string]Tool, len(o.Tools))
+	for name, tool := range o.Tools {
+		if tool.isAgent() {
+			if tool.Capability != "" {
+				return o, fmt.Errorf("tool loop: tool %q: an agent tool has no capability", name)
+			}
+			in, out, err := tool.Agent.Schemas()
+			if err != nil {
+				return o, fmt.Errorf("tool loop: tool %q: agent template: %w", name, err)
+			}
+			for _, pair := range []struct {
+				what           string
+				declared, have schema.Record
+			}{{"input", tool.Input, in.Record}, {"output", tool.Output, out.Record}} {
+				if pair.declared != nil && !sameRecord(pair.declared, pair.have) {
+					return o, fmt.Errorf("tool loop: tool %q: declared %s differs from the agent template's", name, pair.what)
+				}
+			}
+			tool.Input, tool.Output = in.Record, out.Record
+		}
+		tools[name] = tool
+	}
+	o.Tools = tools
+	return o, nil
+}
+
+func sameRecord(a, b schema.Record) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, f := range a {
+		if g, ok := b[k]; !ok || !sameField(f, g) {
+			return false
+		}
+	}
+	return true
 }
 
 // ToolLoopOptions declares a bounded loop in which a model proposes the next
@@ -221,6 +279,9 @@ func toolLoopFields(o ToolLoopOptions) (args, results schema.Record, err error) 
 	fail := func(format string, a ...any) (schema.Record, schema.Record, error) {
 		return nil, nil, fmt.Errorf("tool loop: "+format, a...)
 	}
+	if o, err = toolLoopResolve(o); err != nil {
+		return nil, nil, err
+	}
 	if o.Turns < 1 || o.TaskBytes < 1 || o.AnswerBytes < 1 || o.TextBytes < 1 || o.TranscriptBytes < 0 {
 		return fail("positive turns and byte bounds required")
 	}
@@ -235,8 +296,8 @@ func toolLoopFields(o ToolLoopOptions) (args, results schema.Record, err error) 
 		if name == ToolLoopFinish || name == toolLoopModelEffect {
 			return fail("tool name %q is reserved", name)
 		}
-		if tool.Capability == "" {
-			return fail("tool %q: capability required", name)
+		if tool.Capability == "" && !tool.isAgent() {
+			return fail("tool %q: capability or agent required", name)
 		}
 		text, ok := tool.Output["text"]
 		if !ok || text.Kind != "string" || len(text.Enum) != 0 || text.MaxBytes > o.TextBytes {
@@ -361,8 +422,48 @@ func sameField(a, b schema.Field) bool {
 //
 // Compile the result with Compile and provision it like any other definition.
 func ToolLoop(o ToolLoopOptions) (Definition, error) {
+	return toolLoop(o, false)
+}
+
+// ToolLoopAgentPort is the entry port of a ToolLoopAgent template: it
+// receives {"task"} and sends {"text"}, the answer.
+const ToolLoopAgentPort = "task"
+
+// ToolLoopAgent builds a tool loop as a template that another program can
+// invoke, such as a tool loop whose Tool names it in Agent. The child
+// receives its task as the invocation's input {"task"} instead of a run
+// input, and on a finish proposal sends {"text": answer} as the invocation's
+// response before it succeeds. If it fails (an invalid proposal, or Turns
+// without a finish) it sends nothing, and the caller sees "failed". Its model
+// and tool calls go to the adapters registered for their capabilities in the
+// run that executes it, so give the child its own ModelCapability when its
+// model should be told apart from the caller's. The child cannot use
+// Approval: a template has no local operator port.
+func ToolLoopAgent(o ToolLoopOptions) (Template, error) {
+	if toolLoopGated(o) {
+		return Template{}, fmt.Errorf("tool loop agent: Approval needs an operator port, which a template does not have")
+	}
+	d, err := toolLoop(o, true)
+	if err != nil {
+		return Template{}, err
+	}
+	a, err := Compile(d)
+	if err != nil {
+		return Template{}, err
+	}
+	name := o.Name
+	if name == "" {
+		name = "agent"
+	}
+	return NewTemplate(Application{name: {Artifact: a}}, name, ToolLoopAgentPort)
+}
+
+func toolLoop(o ToolLoopOptions, invocable bool) (Definition, error) {
 	args, results, err := toolLoopFields(o)
 	if err != nil {
+		return Definition{}, err
+	}
+	if o, err = toolLoopResolve(o); err != nil {
 		return Definition{}, err
 	}
 	transcript, err := toolLoopTranscript(o, args, results)
@@ -412,7 +513,12 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 		Input:      modelInput,
 		Output:     proposal,
 	}}
+	invocations := map[string]Template{}
 	for name, tool := range o.Tools {
+		if tool.isAgent() {
+			invocations[name] = tool.Agent
+			continue
+		}
 		effects[name] = Effect{Capability: tool.Capability, Input: tool.Input, Output: tool.Output}
 	}
 	proposalBindings := map[string]string{"tool": "tool", "text": "draft", schema.ResultValid: "proposal_valid"}
@@ -475,6 +581,9 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 			Request("call", name, values, nil),
 			Await(name, "call", bindings),
 		}
+		if o.Tools[name].isAgent() {
+			call = toolLoopInvoke(name, values, bindings)
+		}
 		// Copy each returned list into its result history, in this tool's
 		// branch only. An invalid result binds an empty list, so it adds
 		// nothing.
@@ -497,6 +606,10 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 		}
 		dispatch = []Step{IfEqual(Var("tool"), String(name), call, dispatch)}
 	}
+	finish := []Step{Set("answer", Var("draft")), Success()}
+	if invocable {
+		finish = []Step{Set("answer", Var("draft")), Send(ToolLoopAgentPort, map[string]Expr{"text": Var("draft")}), Success()}
+	}
 	turn := append(reset,
 		Request("proposal", toolLoopModelEffect, modelValues, nil),
 		Await(toolLoopModelEffect, "proposal", proposalBindings),
@@ -505,7 +618,7 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 	)
 	turn = append(turn, record...)
 	turn = append(turn,
-		IfEqual(Var("tool"), String(ToolLoopFinish), []Step{Set("answer", Var("draft")), Success()}, nil),
+		IfEqual(Var("tool"), String(ToolLoopFinish), finish, nil),
 	)
 	turn = append(turn, dispatch...)
 	turn = append(turn,
@@ -521,6 +634,16 @@ func ToolLoop(o ToolLoopOptions) (Definition, error) {
 		Values:      initial,
 		Effects:     effects,
 		Steps:       []Step{Repeat(o.Turns, turn...), Failure()},
+	}
+	if len(invocations) > 0 {
+		d.Invocations = invocations
+	}
+	if invocable {
+		d.Inputs = nil
+		d.Ports = map[string]Port{ToolLoopAgentPort: {Peer: "caller", Obligation: ToolLoopAgentPort,
+			Receive: schema.Record{"task": {Kind: "string", MaxBytes: o.TaskBytes}},
+			Send:    schema.Record{"text": {Kind: "string", MaxBytes: o.AnswerBytes}}}}
+		d.Steps = append([]Step{Receive(ToolLoopAgentPort, map[string]string{"task": "task"})}, d.Steps...)
 	}
 	if toolLoopGated(o) {
 		d.Ports = map[string]Port{toolLoopApprovalPort: {Peer: "local", Obligation: ToolLoopApprovalObligation, Receive: toolLoopApprovalRecord(o), Local: true}}
@@ -548,5 +671,25 @@ func toolLoopApproval(name string, call []Step) []Step {
 				IfEqual(Var("approval_approved"), Boolean(true), call, notMade(ToolLoopApprovalDenied)),
 			}, notMade(ToolLoopApprovalMismatch)),
 		}, notMade(ToolLoopApprovalMismatch)),
+	}
+}
+
+// toolLoopInvoke is an agent tool's call: invoke its template with the
+// call's arguments and wait for the child's outcome. A response is a valid
+// result, bound like an adapter's; no response is a known result whose
+// disposition is the child's status.
+func toolLoopInvoke(name string, values map[string]Expr, bindings map[string]string) []Step {
+	response := map[string]string{}
+	for field, v := range bindings {
+		if field != schema.ResultValid && field != schema.ResultDisposition {
+			response[field] = v
+		}
+	}
+	return []Step{
+		Invoke("call", name, values, nil),
+		AwaitInvocation(name, "call", InvocationOutcomeBindings{Status: "agent_status", Reason: "agent_reason", ResponsePresent: "agent_response", Response: response}),
+		IfEqual(Var("agent_response"), Boolean(true),
+			[]Step{Set("result_valid", Boolean(true)), Set("result_disposition", String(""))},
+			[]Step{Set("result_valid", Boolean(false)), Set("result_disposition", Var("agent_status"))}),
 	}
 }
