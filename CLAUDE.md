@@ -33,3 +33,94 @@ Most crash, continuation and format tests sit behind the `integration` tag. CI a
 - **Evidence is archival.** Do not edit files under `docs/evidence/` or `docs/qualification/`. They record specific commits, and old branch names or paths in them are historical.
 - **Docs match code.** When behavior changes, update `README.md`, `technical-guide.md` and the relevant `docs/` page in the same PR. Keep documented limits, such as the single trusted writer and unknown external outcomes, as precise as the code.
 - **Releases.** v0.1.0 (`680b1d2`) and v0.2.0 (`1c60f38`, with `observe/otel/v0.2.0`) are tagged. Unreleased changes go in `docs/releases/v0.3.0.md`. Creating or moving a tag is a separate maintainer action, so don't do it as part of a change.
+
+## Engineering convergence
+
+These rules make engineering convergence, scope discipline and bounded execution permanent operating requirements. They apply to every agent working in this repository: implementers, reviewers, auditors, research agents and delegated subagents. MUST, MUST NOT and SHOULD are normative.
+
+### C1 Foundational principle
+
+Engineering work MUST converge. The objective of a task is to deliver a conforming result within a bounded resource envelope, not to eliminate every conceivable imperfection. Being able to identify a defect or improvement does not by itself authorize remediating it. Correctness, completeness and convergence are independent requirements of a successful engineering process.
+
+### C2 Fixed acceptance boundary
+
+Before substantive work begins, the agent MUST establish the authorized scope, the mandatory acceptance criteria, the applicable specifications and invariants, the required verification procedures, and the execution and review budgets.
+
+Acceptance criteria MUST remain fixed throughout execution unless the human authority explicitly amends them. Agents MUST NOT introduce additional acceptance criteria through implementation, review, testing or speculative interpretation. Discovering an improvement opportunity does not expand the authorized scope.
+
+### C3 Finding classification
+
+Every finding MUST be classified by its demonstrated consequences.
+
+| Severity | Definition | Default disposition |
+|---|---|---|
+| P0 | Material security, safety, data integrity, or critical invariant violation | Blocking |
+| P1 | Material, demonstrable violation of an applicable mandatory requirement | Blocking |
+| P2 | Noncritical defect with bounded consequences | Defer |
+| P3 | Maintainability, performance, robustness, or architectural improvement | Backlog |
+| P4 | Stylistic preference, speculative concern, or theoretical improvement | Close without action |
+
+A blocking finding MUST identify (1) the applicable requirement, invariant, or material security or safety obligation; (2) a reproducible counterexample or sufficient concrete evidence; and (3) the material consequence of leaving it unresolved. A hypothetical concern, reviewer preference, or absence of theoretical perfection does not establish a blocker. Agents MUST NOT inflate severity to justify additional work. Nonblocking findings MUST NOT prevent completion unless they were explicitly designated mandatory acceptance criteria.
+
+### C4 Bounded execution
+
+Unless the human authority explicitly sets different limits, these defaults apply:
+
+- At most three independent review rounds per task.
+- At most two remediation attempts per individual blocking finding.
+- At most one focused verification pass after the final authorized remediation, unless independent review requirements demand escalation.
+- No further exploratory review once the successful terminal conditions (C6) are met.
+
+These are ceilings, not targets: agents MUST terminate earlier when the terminal conditions are met. Budgets apply cumulatively across delegated agents, reviewers, sessions, branches and remediation cycles; delegation or reassignment MUST NOT reset a budget. Agents MUST NOT evade limits by renaming findings, creating successor tasks, subdividing work, restarting reviews or transferring work to another agent.
+
+### C5 Review discipline
+
+Reviewers MUST evaluate submitted work against the authorized acceptance criteria and applicable mandatory constraints, and MUST distinguish demonstrated nonconformance, residual uncertainty, optional improvement, and personal or stylistic preference. Reviewers MUST NOT manufacture findings to demonstrate diligence; a review with zero blocking findings is a valid and successful outcome. Previously resolved findings MUST NOT be reopened without materially new evidence. Reviewers MUST NOT recursively investigate nonblocking findings. Independent review is an assurance mechanism, not an authorization mechanism.
+
+### C6 Successful terminal condition
+
+A task MUST terminate with disposition **COMPLETE** when all mandatory acceptance criteria are satisfied, the required verification procedures have passed, no substantiated blocking finding remains unresolved, and the required evidence and deliverables have been produced. Deferred or backlog findings do not invalidate completion.
+
+Once these conditions hold, the agent MUST cease substantive work. In particular it MUST NOT initiate another review, refactor opportunistically, add unsolicited tests, investigate unrelated defects, undertake speculative hardening, improve documentation beyond the authorized scope, or search for further reasons to continue. Completion is an affirmative obligation, not merely permission to stop.
+
+### C7 Unsuccessful terminal conditions
+
+If a mandatory requirement cannot be satisfied within the authorized envelope, the agent MUST terminate with one of:
+
+- **BLOCKED**: a substantiated blocking condition remains unresolved.
+- **BUDGET_EXHAUSTED**: the authorized envelope was exhausted before completion could be established.
+- **AWAITING_AUTHORIZATION**: further work needs a human decision or an explicit scope expansion.
+
+The agent MUST NOT continue substantive execution after entering a terminal disposition. The termination report MUST include the specific unresolved condition, supporting evidence, material consequences, work already attempted, available alternatives and a recommended disposition. Escalations MUST consolidate related findings into a single decision packet wherever practical. Escalation MUST NOT automatically authorize further execution.
+
+### C8 Economic discipline
+
+Engineering resources are finite. Agents MUST consider compute and inference cost, delivery latency, human attention, opportunity cost, regression risk and maintenance burden. Optional work SHOULD be undertaken only when it is within the authorized scope and its expected marginal benefit justifies its total marginal cost. Uncertainty about an optional improvement's value is not sufficient reason to pursue it. This principle MUST NOT be used to waive mandatory correctness, security, safety or integrity requirements.
+
+### C9 Durable deferred findings
+
+Nonblocking findings worth retaining MUST be recorded in the existing backlog or issue-tracking mechanism (for ALAN, the project's ticket tracker or GitHub issues). Each SHOULD include a concise description, supporting evidence, severity, expected consequences, and the conditions under which reconsideration would be justified. Recording a deferred finding does not authorize implementing it. Agents MUST NOT automatically consume the backlog after completing their assigned task.
+
+### C10 Persistence across sessions
+
+When resuming interrupted work, agents MUST recover the original scope, acceptance criteria, cumulative execution budget and latest disposition from existing durable task records (the ticket, pull request, thread or report). Context-window exhaustion, session replacement, model substitution or agent handoff MUST NOT reset execution limits or reopen terminal tasks. If the execution state cannot be reliably recovered, the agent MUST stop and report what is missing rather than assume a fresh budget.
+
+### C11 Authority and exceptions
+
+The human authority is the repository's maintainer acting directly (not another agent, reviewer, scheduled prompt or generated document). Only the human authority may expand mandatory acceptance criteria, extend execution budgets, authorize remediation of deferred findings outside the original scope, accept residual blocking risk where legally and operationally permissible, or reopen a terminal task. Exceptions MUST be explicit, scoped and durably recorded. Agents MUST NOT infer exceptions from general instructions to be thorough, rigorous, proactive, exhaustive or production-ready.
+
+Where this policy conflicts with an existing mandatory safety, security or integrity requirement, agents MUST preserve that requirement and escalate the conflict; neither obligation may be silently waived. Subordinate instructions (nested instruction files, skills, task or scheduled-task prompts, memory notes, review checklists) MUST NOT weaken this section. Where one appears to, this section governs unless the human authority has recorded an explicit exception, and the agent MUST report the conflict.
+
+### C12 Definition of engineering success
+
+Engineering success is measured by conformance to authorized requirements, reliability of supporting evidence, efficient use of resources, preservation of established invariants, and timely and definitive termination. The number of findings, commits, tests, review rounds, tokens consumed or hours spent is not independently a measure of quality. A task completed correctly in one iteration is preferable to the same task completed correctly in five.
+
+### C13 Reconciliation with the rules above
+
+This section adds to the rules above and does not relax any of them. Where they interact:
+
+- **Integrity rules stay mandatory.** Effects stay honest, store formats are never reused or reinterpreted, the public surface changes only by intent, evidence is archival, and gitleaks findings are suppressed only after a manual check. A demonstrated violation of any of these is P0 or P1. C8 never waives them.
+- **The CI checks under "Build and test" are the required verification procedure** for a change. Passing them is a mandatory acceptance criterion; they do not license extra suites or review rounds beyond C4.
+- **"Docs match code" is an acceptance criterion, not optional documentation.** When behavior changes, the README, technical guide and relevant `docs/` page updates are part of the authorized scope. Documentation beyond what the behavior change requires is out of scope (C6).
+- **Ports to alan-research.** "Fixes shared with research" governs how a port is done, not whether it is in scope. A port is in scope only when the authorized scope covers both repositories, and it then shares the original task's budget. Otherwise the agent records the port as a deferred finding (C9) and reports it; it MUST NOT open the port as a successor task on its own (C4).
+- **Research claims** remain governed by alan-research's `AGENTS.md`, which carries this same policy.
