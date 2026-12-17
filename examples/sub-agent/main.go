@@ -54,20 +54,20 @@ func provision(task string) (runtime.Provision, error) {
 	if err != nil {
 		return runtime.Provision{}, err
 	}
-	p, err := author.Application{"lead": {Artifact: artifact, Inputs: map[string]schema.Value{"task": schema.Text(task)}}}.Provision()
+	app := author.Application{"lead": {Artifact: artifact, Inputs: map[string]schema.Value{"task": schema.Text(task)}}}
+	p, err := app.Provision()
 	if err != nil {
 		return runtime.Provision{}, err
 	}
 	// The root bounds everything the lead starts: at most 3 researchers,
-	// 20 effects (model and tool calls) in all, one level deep. It also lists
-	// every capability a researcher may use; a template that needs another
-	// one is refused ("rejected").
-	p.Composition.Roots = []runtime.ResourceRoot{{
-		Run: lead, Members: []runtime.RunID{lead},
-		Templates:    []string{researcher.ID()},
-		Capabilities: []string{"lead-model", "notes", "researcher-model"},
-		Limits:       runtime.ResourceLimits{MaxInvocations: 3, MaxCreatedRuns: 3, MaxDepth: 1, MaxEffects: 20, MaxInFlight: 1},
-	}}
+	// 20 effects (model and tool calls) in all, one level deep. Root fills in
+	// the researcher's template and every capability the lead and the
+	// researcher use; a template that needs one not listed is refused.
+	root, err := app.Root("lead", runtime.ResourceLimits{MaxInvocations: 3, MaxCreatedRuns: 3, MaxDepth: 1, MaxEffects: 20, MaxInFlight: 1})
+	if err != nil {
+		return runtime.Provision{}, err
+	}
+	p.Composition.Roots = []runtime.ResourceRoot{root}
 	return p, nil
 }
 

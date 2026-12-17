@@ -21,6 +21,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +29,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -402,6 +404,12 @@ func Run(ctx context.Context, store string, limits runtime.Limits, options runti
 // Summarize writes each run's status and every effect that is waiting or
 // unresolved. An unresolved effect was reserved and may have been sent, has
 // no retained result, and is never sent again automatically.
+//
+// A run created by an invocation, such as a sub-agent, is named after its
+// caller and the invoking declaration ("lead/1 > research"), with "#2",
+// "#3" for later invocations of the same declaration by the same caller.
+// Such runs are listed after the provisioned runs, and their waiting or
+// unresolved effects end with "(in NAME)".
 func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 	waiting := map[runtime.RunID]bool{}
 	for _, p := range snapshot.Pending {
@@ -409,29 +417,124 @@ func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 			waiting[p.Run] = true
 		}
 	}
+	names := runNames(snapshot)
+	var provisioned, created []*runtime.ExecutionRun
 	for _, r := range snapshot.Runs {
+		if _, ok := names[r.ID]; ok {
+			created = append(created, r)
+		} else {
+			provisioned = append(provisioned, r)
+		}
+	}
+	slices.SortStableFunc(created, func(a, b *runtime.ExecutionRun) int { return strings.Compare(names[a.ID], names[b.ID]) })
+	for _, r := range append(provisioned, created...) {
 		line := fmt.Sprintf("%s/%d %s", r.ID.Subject, r.ID.Generation, r.Projection.Status)
+		if name, ok := names[r.ID]; ok {
+			line = name + " " + r.Projection.Status
+		}
 		if call, ok := author.PendingToolCall(snapshot, r.ID); ok {
 			line += " waiting for approval of " + call.Tool + describeArguments(call.Arguments)
 		} else if waiting[r.ID] && r.Wait != nil {
-			line += " waiting for " + strings.TrimSpace(r.Wait.Kind+" "+r.Wait.Obligation)
+			if r.Wait.Kind == "invocation" {
+				line += " waiting for sub-agent " + r.Wait.Obligation
+			} else {
+				line += " waiting for " + strings.TrimSpace(r.Wait.Kind+" "+r.Wait.Obligation)
+			}
 		}
 		fmt.Fprintln(out, line)
 	}
 	for _, e := range snapshot.Effects {
+		where := ""
+		if name, ok := names[e.Source]; ok {
+			where = " (in " + name + ")"
+		}
 		switch e.State {
 		case runtime.EffectCommitted, runtime.EffectAuthorized:
-			fmt.Fprintf(out, "  %s %s: requested, not yet sent\n", e.Capability, e.Name)
+			fmt.Fprintf(out, "  %s %s: requested, not yet sent%s\n", e.Capability, e.Name, where)
 		case runtime.EffectReservedUnknown:
 			if e.Consequence == runtime.ConsequenceNoDispatch {
-				fmt.Fprintf(out, "  %s %s: reserved, not sent\n", e.Capability, e.Name)
+				fmt.Fprintf(out, "  %s %s: reserved, not sent%s\n", e.Capability, e.Name, where)
 			} else {
-				fmt.Fprintf(out, "  %s %s: sent with no result retained; in flight if a run is active, otherwise unresolved and never sent again\n", e.Capability, e.Name)
+				fmt.Fprintf(out, "  %s %s: sent with no result retained; in flight if a run is active, otherwise unresolved and never sent again%s\n", e.Capability, e.Name, where)
 			}
 		case runtime.EffectResultUnsettled:
-			fmt.Fprintf(out, "  %s %s: result retained, not yet delivered\n", e.Capability, e.Name)
+			fmt.Fprintf(out, "  %s %s: result retained, not yet delivered%s\n", e.Capability, e.Name, where)
 		}
 	}
+}
+
+// runNames names every run created by an invocation after its caller's name
+// and the invoking declaration. Provisioned runs are absent from the map.
+func runNames(snapshot *runtime.ExecutionSnapshot) map[runtime.RunID]string {
+	type invocation struct {
+		operation *runtime.Intent
+		runs      []runtime.RunID
+	}
+	byOperation := map[string]*invocation{}
+	origin := map[runtime.RunID]*invocation{}
+	for _, r := range snapshot.Runs {
+		if r.OriginOperationID == "" {
+			continue
+		}
+		op, ok := snapshot.Operation(r.OriginOperationID)
+		if !ok {
+			continue
+		}
+		i := byOperation[op.ID]
+		if i == nil {
+			i = &invocation{operation: op}
+			byOperation[op.ID] = i
+		}
+		i.runs = append(i.runs, r.ID)
+		origin[r.ID] = i
+	}
+	invocations := make([]*invocation, 0, len(byOperation))
+	for _, i := range byOperation {
+		slices.SortFunc(i.runs, func(a, b runtime.RunID) int { return strings.Compare(a.Subject, b.Subject) })
+		invocations = append(invocations, i)
+	}
+	slices.SortFunc(invocations, func(a, b *invocation) int {
+		return cmp.Or(strings.Compare(a.operation.Run.Subject, b.operation.Run.Subject),
+			cmp.Compare(a.operation.Run.Generation, b.operation.Run.Generation),
+			cmp.Compare(a.operation.Sequence, b.operation.Sequence),
+			cmp.Compare(a.operation.Ordinal, b.operation.Ordinal))
+	})
+	// "#k" for the k-th invocation of one declaration by one caller, and
+	// ".m" for the m-th member of a template with several.
+	suffix := map[runtime.RunID]string{}
+	ordinal := map[string]int{}
+	for _, i := range invocations {
+		key := fmt.Sprint(i.operation.Run, "\x00", i.operation.Obligation)
+		ordinal[key]++
+		base := ""
+		if ordinal[key] > 1 {
+			base = fmt.Sprintf("#%d", ordinal[key])
+		}
+		for m, run := range i.runs {
+			suffix[run] = base
+			if m > 0 {
+				suffix[run] += fmt.Sprintf(".%d", m+1)
+			}
+		}
+	}
+	names := map[runtime.RunID]string{}
+	var name func(id runtime.RunID, depth int) string
+	name = func(id runtime.RunID, depth int) string {
+		if n, ok := names[id]; ok {
+			return n
+		}
+		i, ok := origin[id]
+		if !ok || depth > len(origin) {
+			return fmt.Sprintf("%s/%d", id.Subject, id.Generation)
+		}
+		n := name(i.operation.Run, depth+1) + " > " + i.operation.Obligation + suffix[id]
+		names[id] = n
+		return n
+	}
+	for id := range origin {
+		name(id, 0)
+	}
+	return names
 }
 
 // describeArguments writes scalar arguments as " name=value", in name order.
