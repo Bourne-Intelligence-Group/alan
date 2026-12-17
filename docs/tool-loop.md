@@ -281,6 +281,63 @@ A loop without a gated tool compiles to the same program as before, and a
 gated loop needs no new store format: the decision is an ordinary retained
 input, and `Replay` checks it like any other.
 
+## Handing a task to a sub-agent
+
+A tool can be another agent. Set `Tool.Agent` to a template instead of a
+capability, and a call to that tool starts the template as a child run in the
+same store, with the call's arguments as its input. The child's response is
+the tool's result. `author.ToolLoopAgent` builds such a template from another
+tool loop, so one model-driven agent can delegate a subtask to another:
+
+```go
+researcher, err := author.ToolLoopAgent(author.ToolLoopOptions{
+    Name: "researcher", Turns: 4, Instructions: "Search the notes, then finish.",
+    ModelCapability: "researcher-model", TaskBytes: 128, AnswerBytes: 256, TextBytes: 256,
+    Tools: map[string]author.Tool{"search": {Capability: "notes", /* ... */}},
+})
+lead, err := author.ToolLoop(author.ToolLoopOptions{
+    Name: "lead", Turns: 4, Instructions: "Delegate research, then answer.",
+    ModelCapability: "lead-model", TaskBytes: 128, AnswerBytes: 256, TextBytes: 256,
+    Tools: map[string]author.Tool{"research": {Agent: researcher}},
+})
+```
+
+The [sub-agent example](../examples/sub-agent/main.go) runs this offline.
+
+- **The child's contract.** A `ToolLoopAgent` receives `{"task"}` on its entry
+  port `ToolLoopAgentPort` and, on a finish proposal, sends `{"text": answer}`
+  before it succeeds. So the lead's tool takes the argument `task` and returns
+  `text`. Any template whose response has a plain string field `text` can be
+  a tool; leave `Input` and `Output` nil to use the template's, or declare
+  them identically. The child's `AnswerBytes` must fit the lead's
+  `TextBytes`.
+- **Outcomes.** A child that sends its response gives a valid result row. A
+  child that ends without one gives a known result whose text is its status:
+  `failed` (for a tool loop, an invalid proposal or `Turns` without a
+  finish), `cancelled`, `abandoned`, or `rejected` when the root refused to
+  start it. The lead's model sees that row and can choose again. A child that
+  stays open, for example at a tool call whose outcome is unknown, keeps the
+  lead waiting at that call, as an unknown adapter outcome does: nothing is
+  sent again and the lead's model is not asked again. The child's run is in
+  the store; `runtime.InspectExecution` shows it and what it waits for.
+- **The resource root.** The store must be a composition with a resource root
+  for the lead. Set `Composition.Roots` on the provision: list the child's
+  template in `Templates`, and in `Capabilities` every capability the lead and
+  its children use (a child that needs an unlisted one is `rejected`).
+  `Limits` bound what the lead may start: `MaxInvocations` and
+  `MaxCreatedRuns` count children, `MaxEffects` counts every model and tool
+  call under the root, and `MaxDepth` how deep children may nest.
+- **Separate models.** Each agent's model and tools go to the adapters
+  registered for their capabilities. Give the child its own `ModelCapability`
+  when its model should differ from the lead's, as `alantest.Model` scripts
+  must.
+- **No approval in the child.** A template has no operator port, so
+  `ToolLoopAgent` refuses a tool with `Approval`. A tool in the lead may still
+  need approval, including an agent tool.
+- **Restarts.** `alantest.CheckRestarts` covers the lead and its children: runs
+  created at run time are matched between its two stores by program and
+  projection, since their IDs differ from store to store.
+
 ## Releasing an unknown call
 
 A store created with `Provision.UnknownRelease` (format 47, or 49 with assets)

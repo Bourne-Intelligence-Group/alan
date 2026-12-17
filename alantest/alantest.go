@@ -40,11 +40,13 @@ package alantest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 
@@ -271,23 +273,37 @@ func decide(ctx context.Context, path string, limits runtime.Limits, operator fu
 
 func compare(straight, stepped *runtime.ExecutionSnapshot) []string {
 	var out []string
-	runs := map[runtime.RunID]runtime.Projection{}
+	// Runs that exist in both stores were provisioned and keep their IDs.
+	// A run created at run time, such as an invoked sub-agent, has an ID
+	// derived from its store's random namespace, so the two stores name it
+	// differently. Such runs are matched by program, generation and
+	// projection, with every created run's ID written as a placeholder.
+	ids := map[runtime.RunID]bool{}
 	for _, r := range straight.Runs {
-		runs[r.ID] = r.Projection
+		ids[r.ID] = true
 	}
+	shared := map[runtime.RunID]bool{}
 	for _, r := range stepped.Runs {
-		want, ok := runs[r.ID]
-		if !ok {
-			out = append(out, fmt.Sprintf("run %s/%d exists only after restarts", r.ID.Subject, r.ID.Generation))
-			continue
-		}
-		delete(runs, r.ID)
-		if !reflect.DeepEqual(want, r.Projection) {
-			out = append(out, fmt.Sprintf("run %s/%d differs after restarts:\n straight: %+v\n restarted: %+v", r.ID.Subject, r.ID.Generation, want, r.Projection))
+		if ids[r.ID] {
+			shared[r.ID] = true
 		}
 	}
-	for id := range runs {
-		out = append(out, fmt.Sprintf("run %s/%d missing after restarts", id.Subject, id.Generation))
+	straightRuns, straightCreated := canonicalRuns(straight, shared)
+	steppedRuns, steppedCreated := canonicalRuns(stepped, shared)
+	for id, want := range straightRuns {
+		if got := steppedRuns[id]; got != want {
+			out = append(out, fmt.Sprintf("run %s/%d differs after restarts:\n straight: %s\n restarted: %s", id.Subject, id.Generation, want, got))
+		}
+	}
+	for key, n := range straightCreated {
+		if m := steppedCreated[key]; m != n {
+			out = append(out, fmt.Sprintf("created run occurs %d times straight and %d times after restarts: %s", n, m, key))
+		}
+	}
+	for key, m := range steppedCreated {
+		if _, ok := straightCreated[key]; !ok {
+			out = append(out, fmt.Sprintf("created run occurs 0 times straight and %d times after restarts: %s", m, key))
+		}
 	}
 	if len(straight.Operations) != len(stepped.Operations) {
 		out = append(out, fmt.Sprintf("operations: %d straight, %d after restarts", len(straight.Operations), len(stepped.Operations)))
@@ -297,6 +313,45 @@ func compare(straight, stepped *runtime.ExecutionSnapshot) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// canonicalRuns renders each run of s as its program, status, data and
+// position, with the subject of every run not in shared replaced by a
+// placeholder. Shared runs are keyed by ID; the others are counted by
+// their rendering.
+func canonicalRuns(s *runtime.ExecutionSnapshot, shared map[runtime.RunID]bool) (map[runtime.RunID]string, map[string]int) {
+	var created []string
+	for _, r := range s.Runs {
+		if !shared[r.ID] {
+			created = append(created, r.ID.Subject)
+		}
+	}
+	// Longest first, so that no subject is replaced inside a longer one.
+	sort.Slice(created, func(i, j int) bool { return len(created[i]) > len(created[j]) })
+	render := func(r *runtime.ExecutionRun) string {
+		raw, err := json.Marshal(struct {
+			Program    string
+			Generation int64
+			Projection runtime.Projection
+		}{r.ProgramID, r.ID.Generation, r.Projection})
+		if err != nil {
+			return fmt.Sprintf("unrenderable run: %v", err)
+		}
+		text := string(raw)
+		for _, subject := range created {
+			text = strings.ReplaceAll(text, subject, "<created run>")
+		}
+		return text
+	}
+	byID, counts := map[runtime.RunID]string{}, map[string]int{}
+	for _, r := range s.Runs {
+		if shared[r.ID] {
+			byID[r.ID] = render(r)
+		} else {
+			counts[render(r)]++
+		}
+	}
+	return byID, counts
 }
 
 func effectStates(s *runtime.ExecutionSnapshot) map[string]int {

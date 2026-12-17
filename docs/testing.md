@@ -68,6 +68,11 @@ operations and of effects in each state, `Replay` accepts both, and no adapter
 call was executed more than once in either store. It returns the second
 store's snapshot.
 
+A run created while the agent runs, such as a [sub-agent](tool-loop.md#handing-a-task-to-a-sub-agent),
+has an ID derived from its store, so the two stores name it differently.
+`CheckRestarts` matches such runs by program, generation and projection, with
+the IDs of created runs written as a placeholder, and compares the rest by ID.
+
 ### Tool calls that need approval
 
 When a tool loop waits for a person to approve a call

@@ -105,16 +105,27 @@ func TestSegmentCacheSurvivesRollback(t *testing.T) {
 			t.Fatalf("%s: %s %v", name, got, err)
 		}
 	}
-	s1 := write("d1", doc(2, "a"), true)
+	// Every committed document must read back straight after its commit,
+	// before any later write can repair a short segment (TE-20261217-1).
+	type committed struct {
+		name           string
+		skeleton, want []byte
+	}
+	var done []committed
+	commit := func(name string, raw []byte) []byte {
+		s := write(name, raw, true)
+		done = append(done, committed{name, s, raw})
+		for _, d := range done {
+			read(d.name, d.skeleton, d.want)
+		}
+		return s
+	}
+	commit("d1", doc(2, "a"))
 	write("lost", doc(4, "a"), false) // cache now claims 4 items
-	s2 := write("d2", doc(3, "a"), true)
+	commit("d2", doc(3, "a"))
 	write("lost2", doc(5, "b"), false) // cache now claims a new segment
-	s3 := write("d3", doc(4, "a"), true)
-	s4 := write("d4", doc(2, "c"), true) // diverges: a second segment
-	read("d1", s1, doc(2, "a"))
-	read("d2", s2, doc(3, "a"))
-	read("d3", s3, doc(4, "a"))
-	read("d4", s4, doc(2, "c"))
+	commit("d3", doc(4, "a"))
+	commit("d4", doc(2, "c")) // diverges: a second segment
 	var segments, items int
 	if err = db.QueryRow("SELECT (SELECT count(*) FROM list_segments),(SELECT count(*) FROM list_items)").Scan(&segments, &items); err != nil {
 		t.Fatal(err)
@@ -124,8 +135,7 @@ func TestSegmentCacheSurvivesRollback(t *testing.T) {
 	}
 	// A cold cache (a reopened store) continues the newest segment.
 	cache = segmentCache{}
-	s5 := write("d5", doc(3, "c"), true)
-	read("d5", s5, doc(3, "c"))
+	commit("d5", doc(3, "c"))
 	if err = db.QueryRow("SELECT count(*) FROM list_segments").Scan(&segments); err != nil || segments != 2 {
 		t.Fatalf("cold cache opened segment %d: %v", segments, err)
 	}
