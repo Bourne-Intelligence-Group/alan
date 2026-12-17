@@ -26,9 +26,16 @@ func (t Template) bundle() (templateBundle, error) {
 	err := json.Unmarshal([]byte(t.raw), &b)
 	return b, err
 }
-func (t Template) ID() string    { b, _ := t.bundle(); return b.Descriptor.ID }
+
+// ID is the template's identity, empty for an invalid template.
+func (t Template) ID() string { b, _ := t.bundle(); return b.Descriptor.ID }
+
+// Bytes returns a copy of the encoded template.
 func (t Template) Bytes() []byte { return []byte(t.raw) }
 
+// NewTemplate packages the application a as a template that a caller can
+// Invoke. entryPort must be a public (not local) port of entryMember: its
+// Receive record is the template's input and its Send record the response.
 func NewTemplate(a Application, entryMember, entryPort string) (Template, error) {
 	return newTemplate(a, entryMember, entryPort, nil, "")
 }
@@ -114,14 +121,25 @@ func newTemplate(a Application, entryMember, entryPort string, h *runtime.Invoca
 	return Template{raw: string(raw)}, err
 }
 
+// InvocationOutcomeBindings names the variables AwaitInvocation writes: the
+// child's status, the reason for a refusal, whether a response arrived, and
+// each response field (field name to variable).
 type InvocationOutcomeBindings struct {
 	Status, Reason, ResponsePresent string
 	Response                        map[string]string
 }
 
+// Invoke commits a request to start the declared invocation template as a
+// child run with values as its input, stores the pending operation's identity
+// in pending and applies updates in the same commit. The caller's resource
+// root decides whether the child starts; a refused invocation's outcome has
+// status "rejected".
 func Invoke(pending, template string, values, updates map[string]Expr) Step {
 	return Step{kind: "invoke", destination: pending, declaration: template, values: values, updates: updates}
 }
+
+// AwaitInvocation waits for the outcome of the invocation stored in pending
+// and binds it as b names. A child that stays open keeps the caller waiting.
 func AwaitInvocation(template, pending string, b InvocationOutcomeBindings) Step {
 	bindings := map[string]string{"status": b.Status, "reason": b.Reason, "response_present": b.ResponsePresent}
 	for field, dst := range b.Response {

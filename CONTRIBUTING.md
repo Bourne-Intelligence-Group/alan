@@ -4,13 +4,23 @@ Thank you for looking at ALAN. It is a small project with one maintainer, so iss
 
 ## Issues
 
-Bug reports, questions about the documented guarantees and reproductions are welcome. A failing test or a short program with its store is the most useful form. For security problems, follow [SECURITY.md](SECURITY.md) instead.
+Bug reports, questions about the documented guarantees and reproductions are welcome. If you are trying ALAN for the first time, an [onboarding report](https://github.com/Bourne-Intelligence-Group/alan/issues/new?template=onboarding-report.md) about where you got stuck is just as useful. A failing test or a short program with its store is the most useful form. For security problems, follow [SECURITY.md](SECURITY.md) instead.
 
 ## Pull requests
 
 Open an issue before a large change so the design can be agreed first. Small documentation and test fixes can go straight to a pull request.
 
-A change should pass the checks that CI runs. [CLAUDE.md](CLAUDE.md#build-and-test) lists the commands, including `gofmt`, `go vet`, the ordinary and `integration` test suites, `govulncheck`, the license check and the secret scan. Use Go 1.27.5 with CGO enabled.
+A change should pass the checks that CI runs. Use Go 1.27.5 with CGO enabled and a C compiler ([requirements](docs/troubleshooting.md)). The ones to run locally:
+
+```sh
+gofmt -l $(git ls-files '*.go')      # must print nothing
+go build ./... && go vet ./... && go vet -tags integration ./...
+go test -count=1 -timeout 30m ./...
+go test -count=1 -timeout 30m -tags integration ./...   # crash, continuation and format tests
+python3 tools/check_links.py .       # relative Markdown links and anchors
+```
+
+CI also runs the race detector, `govulncheck`, the license check, the secret scan and the packaged-consumer and tutorial checks; [CLAUDE.md](CLAUDE.md#build-and-test) lists those commands with their pinned versions.
 
 The same file states the rules a change has to keep:
 
