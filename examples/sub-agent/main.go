@@ -28,6 +28,7 @@ func text(n int) schema.Field { return schema.Field{Kind: "string", MaxBytes: n}
 // provision builds the researcher template and the lead, and the resource
 // root that lets the lead start researchers.
 func provision(task string) (runtime.Provision, error) {
+	// subagent:begin researcher
 	researcher, err := author.ToolLoopAgent(author.ToolLoopOptions{
 		Name: "researcher", Turns: 4,
 		Instructions:    "Search the notes, then finish with a one-line answer.",
@@ -37,9 +38,11 @@ func provision(task string) (runtime.Provision, error) {
 			"search": {Capability: "notes", Input: schema.Record{"query": text(64)}, Output: schema.Record{"text": text(256)}},
 		},
 	})
+	// subagent:end researcher
 	if err != nil {
 		return runtime.Provision{}, err
 	}
+	// subagent:begin lead
 	d, err := author.ToolLoop(author.ToolLoopOptions{
 		Name: "lead", Turns: 4,
 		Instructions:    "Delegate research with the research tool, then answer.",
@@ -47,6 +50,7 @@ func provision(task string) (runtime.Provision, error) {
 		TaskBytes:       128, AnswerBytes: 256, TextBytes: 256,
 		Tools: map[string]author.Tool{"research": {Agent: researcher}},
 	})
+	// subagent:end lead
 	if err != nil {
 		return runtime.Provision{}, err
 	}
@@ -54,6 +58,7 @@ func provision(task string) (runtime.Provision, error) {
 	if err != nil {
 		return runtime.Provision{}, err
 	}
+	// subagent:begin root
 	app := author.Application{"lead": {Artifact: artifact, Inputs: map[string]schema.Value{"task": schema.Text(task)}}}
 	p, err := app.Provision()
 	if err != nil {
@@ -68,6 +73,7 @@ func provision(task string) (runtime.Provision, error) {
 		return runtime.Provision{}, err
 	}
 	p.Composition.Roots = []runtime.ResourceRoot{root}
+	// subagent:end root
 	return p, nil
 }
 
