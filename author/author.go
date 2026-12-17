@@ -28,7 +28,8 @@ import (
 )
 
 // CompilerVersion and SemanticVersion identify a scalar program: one that
-// declares no collections or invocations. Compile records both in the
+// declares no collections, invocations, supervised workers, admissions or
+// FollowGenerations. Compile records both in the
 // artifact, and a retained store keeps them, so a later release can still
 // replay the program under the semantics it was written for.
 const CompilerVersion = executor.AuthorCompilerVersion
@@ -164,8 +165,8 @@ type Port struct {
 	Local            bool
 }
 
-// Expr is an operand of a step: a variable or a literal, fixed when the
-// program is compiled.
+// Expr is an operand of a step: a variable reference or a literal. Which one
+// is fixed at compile time; a variable is read when the step runs.
 type Expr struct{ operand executor.Operand }
 
 // Var reads the variable name (an input, a value, a collection or a variable
@@ -288,7 +289,8 @@ func Request(request, effect string, values, updates map[string]Expr) Step {
 // Await waits for the result of the request that Request stored in request
 // for effect. bindings maps each result field to a variable; the field
 // schema.ResultValid reports whether the adapter returned a validated result.
-// A result whose outcome is unknown keeps the run waiting here.
+// A call whose outcome is unknown keeps the run waiting here, unless an
+// operator releases it in a store created with Provision.UnknownRelease.
 func Await(effect, request string, bindings map[string]string) Step {
 	return Step{kind: "await", declaration: effect, request: request, bindings: bindings}
 }

@@ -129,10 +129,11 @@ type InvocationOutcomeBindings struct {
 	Response                        map[string]string
 }
 
-// Invoke starts the declared invocation template as a child run with values
-// as its input, stores the pending operation's identity in pending and
-// applies updates in the same commit. The child counts against the caller's
-// resource root.
+// Invoke commits a request to start the declared invocation template as a
+// child run with values as its input, stores the pending operation's identity
+// in pending and applies updates in the same commit. The caller's resource
+// root decides whether the child starts; a refused invocation's outcome has
+// status "rejected".
 func Invoke(pending, template string, values, updates map[string]Expr) Step {
 	return Step{kind: "invoke", destination: pending, declaration: template, values: values, updates: updates}
 }
