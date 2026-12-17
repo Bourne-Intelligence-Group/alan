@@ -326,3 +326,43 @@ Decisions for the maintainer: (1) headline release (PRA-04); (2) which
 versions receive security fixes (PRA-02); (3) the v0.x compatibility promise
 (PRA-06); (4) approval of any ticket above; (5) whether to run the adoption
 exercise.
+
+## 11. Revalidation and public-introduction workplan (2026-12-17, 16:30 UTC)
+
+Rechecked against GitHub, `main` at `145d383`, open pull requests and the
+project tracker. Nothing has changed since the assessment: no finding is
+resolved or superseded, and no ticket duplicates another. The proposed
+tickets are ALN-112 (PRA-01 to PRA-03), ALN-113 (v0.4.0), ALN-114 (PRA-10,
+PRA-06), ALN-115 (PRA-11) and ALN-116 (PRA-15). PRA-14 is input to ALN-50.
+
+| ID | Disposition | Evidence (16:30 UTC) | Work state |
+| --- | --- | --- | --- |
+| PRA-01 | OPEN, external GitHub action | `releases` lists only `v0.1.0`; `releases/latest` is `v0.1.0` | Release text and commands prepared; maintainer publishes |
+| PRA-02 | OPEN, NEEDS DECISION (support policy) | `SECURITY.md` line 3 calls v0.1.0 untagged; the last line cites issue 75, which is closed | Proposed diff keeps today's policy (fixes on `main` only) |
+| PRA-03 | OPEN | v0.1.0 notes are the only place that disclaims exactly-once; `Request.Key` is not mentioned as an idempotency key | Proposed diff to README and tutorial |
+| PRA-04 | NEEDS DECISION | v0.4.0 untagged; PR #99 open | Recommendation: introduce v0.3.0 first |
+| PRA-05 | OPEN (v0.4.0) | PR #99 points at `@main` | Resolves at the v0.4.0 docs-released step |
+| PRA-06 | OPEN, NEEDS DECISION (v0.x promise) | `compatibility.md` is still titled "v0.1 compatibility" | ALN-114 |
+| PRA-07 | OPEN (v0.4.0) | `v0.4.0.md` has only Added, Changed and Fixed | ALN-113 |
+| PRA-08 | DEFERRED | composition crash tests cover the reused steps | backlog |
+| PRA-09 | DEFERRED (optional) | — | backlog |
+| PRA-10 | OPEN | no requirements or troubleshooting section; the CGO error is reproduced | ALN-114 |
+| PRA-11 | OPEN | `go doc ./author Await` has no comment | ALN-115 |
+| PRA-12, PRA-13 | DEFERRED | existing audit findings API-20261129-5, DOC-20261216-2 and DOC-20261216-4 | backlog |
+| PRA-14 | OPEN | ALN-50 is in progress; it depends on PRA-03 and PRA-10 | comment on ALN-50 |
+| PRA-15 | OPEN | no issue templates; Discussions are off | ALN-116 |
+
+**Public-introduction checklist.**
+
+1. Maintainer publishes the v0.2.0 and v0.3.0 release pages, and v0.3.0 is
+   Latest (PRA-01).
+2. The PRA-02 and PRA-03 documentation diff is merged after review.
+3. Headline decided (PRA-04).
+
+**v0.4.0 checklist.** Unchanged from section 3. One new item: Dependabot
+PR #94 (go-sqlite3 1.14.53 to 1.14.55) fails the OpenTelemetry job, because
+`observe/otel/go.mod` and `go.sum` still name 1.14.53 (`go mod tidy -diff`).
+It does not block v0.4.0. Decide whether the bump goes in before the tag,
+which needs the otel module updated too, or waits.
+
+**New blockers.** None for the public introduction or for v0.4.0.

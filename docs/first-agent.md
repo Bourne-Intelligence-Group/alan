@@ -69,6 +69,16 @@ the file cannot be opened nothing was written, so that is a known outcome. An
 error after the write may hide a refund that happened, so it is returned as a
 plain error.
 
+This makes the refund **at most once** from ALAN's side: once the call may have
+happened, nothing sends it again by itself. It does not make it exactly once at
+the payment provider, which ALAN cannot see. A real payment API should be given
+an idempotency key so that it can refuse a duplicate itself. `r.Key` names this
+one committed request and suits that purpose; it changes if the agent is
+retried in a new generation or the order is refunded from another store, so a
+provider that must refund an order only once should also key on the order. When
+a call stays unknown, someone checks the provider's records before deciding
+what to do ([releasing an unknown call](tool-loop.md#releasing-an-unknown-call)).
+
 <!-- tutorial:tools -->
 ```go
 // orders stands in for the shop's order database.
@@ -317,7 +327,10 @@ replay: commits=45 requests=5 succeeded=1; no calls made
 The first `run` stops before the refund: the model's proposal is retained and
 nothing is sent. The process exits, and the decision can come any time later.
 `approve` admits the person's decision for that call; `deny` would instead
-give the model `approval_denied` and the note, and it would choose again. The
+give the model `approval_denied` and the note, and it would choose again. ALAN
+checks that the proposal fits the declared tools and arguments, not that the
+model chose well: approving is the person's judgement that this refund is
+right. The
 second `run` makes the refund and finishes. `agent.sqlite.refunds` holds one
 line. `replay` checks every committed step offline and calls nothing.
 

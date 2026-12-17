@@ -1,6 +1,6 @@
 # Security policy
 
-ALAN is a pre-release library. v0.1.0 is an untagged release candidate, and only the `main` branch receives fixes.
+ALAN is a v0 library; the latest release is listed in the [README](README.md). Only the `main` branch receives fixes, and they ship in the next release.
 
 ## Report a vulnerability
 
@@ -18,4 +18,4 @@ ALAN's documented guarantees are narrow, and a report is most useful when it bre
 - a revoked or missing grant still lets a call reach an adapter;
 - opening or replaying a store changes its format.
 
-The [Guarantees and limits](README.md#guarantees-and-limits) section lists what is outside the fault model. Power loss, network filesystems, multiple concurrent writers and an untrusted writer with direct access to the SQLite file are known limits, not vulnerabilities. Out-of-band edits to stored observations are tracked publicly in [issue 75](https://github.com/Bourne-Intelligence-Group/alan/issues/75).
+The [Guarantees and limits](README.md#guarantees-and-limits) section lists what is outside the fault model. Power loss, network filesystems, multiple concurrent writers and an untrusted writer with direct access to the SQLite file are known limits, not vulnerabilities. Since v0.3.0, a new store keeps an [admission log](docs/admission-log.md), so Replay and Open detect an out-of-band edit to its observations and history; a consistent rewrite of the log, a rollback of the whole file and stores without a log remain outside it.
