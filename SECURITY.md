@@ -1,6 +1,6 @@
 # Security policy
 
-ALAN is a v0 library; the latest release is listed in the [README](README.md). Only the `main` branch receives fixes, and they ship in the next release.
+ALAN is a v0 library; the latest release is listed in the [README](README.md). Security fixes land on the `main` branch and ship in the next release. For a material vulnerability the maintainer may issue an expedited patch release; there are no long-lived release branches or routine backports.
 
 ## Report a vulnerability
 

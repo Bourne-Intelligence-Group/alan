@@ -69,15 +69,19 @@ the file cannot be opened nothing was written, so that is a known outcome. An
 error after the write may hide a refund that happened, so it is returned as a
 plain error.
 
-This makes the refund **at most once** from ALAN's side: once the call may have
-happened, nothing sends it again by itself. It does not make it exactly once at
-the payment provider, which ALAN cannot see. A real payment API should be given
-an idempotency key so that it can refuse a duplicate itself. `r.Key` names this
-one committed request and suits that purpose; it changes if the agent is
-retried in a new generation or the order is refunded from another store, so a
-provider that must refund an order only once should also key on the order. When
-a call stays unknown, someone checks the provider's records before deciding
-what to do ([releasing an unknown call](tool-loop.md#releasing-an-unknown-call)).
+Within ALAN's fault model (one owner on a local filesystem; the process may be
+killed), this makes the refund **at most once from ALAN's side**: once the call
+may have happened, nothing sends it again by itself. It says nothing about the
+payment provider's own state, which ALAN does not see. Whether a refund is
+applied exactly once there is the provider's guarantee: a real payment API
+should get an idempotency key so that it can refuse a duplicate itself.
+`r.Key` names this one committed request and suits that purpose, but it is not
+a business key: it changes if the agent is retried in a new generation or the
+order is refunded from another store, so a provider that must refund an order
+only once should also key on the order. When a call stays unknown, someone
+checks the provider's records ([releasing an unknown call](tool-loop.md#releasing-an-unknown-call)).
+That settles what happened; it cannot undo a duplicate or make a missing
+refund happen.
 
 <!-- tutorial:tools -->
 ```go
@@ -329,8 +333,8 @@ nothing is sent. The process exits, and the decision can come any time later.
 `approve` admits the person's decision for that call; `deny` would instead
 give the model `approval_denied` and the note, and it would choose again. ALAN
 checks that the proposal fits the declared tools and arguments, not that the
-model chose well: approving is the person's judgement that this refund is
-right. The
+model chose well. Approval authorizes this one retained proposal; it does not
+make it correct, so it is the person's judgement that this refund is right. The
 second `run` makes the refund and finishes. `agent.sqlite.refunds` holds one
 line. `replay` checks every committed step offline and calls nothing.
 
