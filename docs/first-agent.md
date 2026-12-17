@@ -12,9 +12,8 @@ You will write one Go file and one test file. The finished program is
 that the code below matches it.
 
 **Version.** The tutorial uses v0.3.0, the first release with `effects.Func`,
-`alantest` and tool-call approvals ([release notes](releases/v0.3.0.md)). Until
-that tag exists, use `@main` in step 1 instead. You need Go 1.27.5 or later
-with CGO enabled and a C compiler.
+`alantest` and tool-call approvals ([release notes](releases/v0.3.0.md)). You
+need Go 1.27.5 or later with CGO enabled and a C compiler.
 
 ## 1. Create the module
 
