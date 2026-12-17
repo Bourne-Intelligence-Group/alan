@@ -10,6 +10,8 @@ import (
 // SeriesState describes retained local evidence for one original observation.
 type SeriesState string
 
+// The SeriesState values reported for one original observation of a bounded
+// series. docs/bounded-series.md describes each state.
 const (
 	SeriesNotEligible         SeriesState = "not_eligible"
 	SeriesAwaitingRequest     SeriesState = "awaiting_request"

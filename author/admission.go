@@ -13,6 +13,8 @@ import (
 // AdmissionSemanticVersion and AdmissionCompilerVersion identify programs that
 // declare Admissions or DynamicInvocations.
 const AdmissionSemanticVersion = executor.AdmissionSemanticVersion
+
+// AdmissionCompilerVersion is the compiler version of such programs.
 const AdmissionCompilerVersion = executor.AdmissionCompilerVersion
 
 // NewAdmissionRecord returns the record AwaitAdmission binds from. template

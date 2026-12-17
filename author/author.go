@@ -27,27 +27,53 @@ import (
 	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
+// CompilerVersion and SemanticVersion identify a scalar program: one that
+// declares no collections or invocations. Compile records both in the
+// artifact, and a retained store keeps them, so a later release can still
+// replay the program under the semantics it was written for.
 const CompilerVersion = executor.AuthorCompilerVersion
+
+// SemanticVersion is the program semantics of a scalar program; see
+// CompilerVersion.
 const SemanticVersion = executor.AuthorSemanticVersion
+
+// CollectionSemanticVersion and CollectionCompilerVersion identify a program
+// that declares collections or invocations.
 const CollectionSemanticVersion = executor.CollectionSemanticVersion
+
+// CollectionCompilerVersion is the compiler version of such a program; see
+// CollectionSemanticVersion.
 const CollectionCompilerVersion = executor.CollectionCompilerVersion
 
 // SupervisionSemanticVersion and SupervisionCompilerVersion identify programs
 // that declare Supervises. Definitions without it compile as before.
 const SupervisionSemanticVersion = executor.SupervisionSemanticVersion
+
+// SupervisionCompilerVersion is the compiler version of such programs.
 const SupervisionCompilerVersion = executor.SupervisionCompilerVersion
 
 // GenerationSemanticVersion and GenerationCompilerVersion identify programs
 // compiled with FollowGenerations.
 const GenerationSemanticVersion = executor.GenerationSemanticVersion
+
+// GenerationCompilerVersion is the compiler version of such programs.
 const GenerationCompilerVersion = executor.GenerationCompilerVersion
 
 // SourceGeneration is the Receive binding key that binds the generation of
 // the peer that sent the matched message. It needs FollowGenerations.
 const SourceGeneration = executor.SourceGenerationBinding
+
+// MaxInstructions bounds the compiled program, after Repeat is unrolled.
 const MaxInstructions = 10000
+
+// MaxNesting bounds how deeply IfEqual, Repeat and ForEach bodies may nest.
 const MaxNesting = 64
 
+// Definition is a program before compilation: its input and output records,
+// the effects it may request, the ports it sends and receives on, any
+// collections, invocations and supervised workers, and its Steps. Inputs are
+// supplied per instance by Application; Values sets initial variables. Pass
+// it to Compile.
 type Definition struct {
 	Name            string
 	Invocations     map[string]Template
@@ -138,14 +164,29 @@ type Port struct {
 	Local            bool
 }
 
+// Expr is an operand of a step: a variable or a literal, fixed when the
+// program is compiled.
 type Expr struct{ operand executor.Operand }
 
-func Var(name string) Expr                 { return Expr{executor.Ref(name)} }
-func String(v string) Expr                 { return Expr{executor.Lit(executor.Text(v))} }
-func Integer(v int64) Expr                 { return Expr{executor.Lit(executor.Int(v))} }
-func Boolean(v bool) Expr                  { return Expr{executor.Lit(schema.Bool(v))} }
+// Var reads the variable name (an input, a value, a collection or a variable
+// a step wrote).
+func Var(name string) Expr { return Expr{executor.Ref(name)} }
+
+// String is a string literal.
+func String(v string) Expr { return Expr{executor.Lit(executor.Text(v))} }
+
+// Integer is an integer literal.
+func Integer(v int64) Expr { return Expr{executor.Lit(executor.Int(v))} }
+
+// Boolean is a boolean literal.
+func Boolean(v bool) Expr { return Expr{executor.Lit(schema.Bool(v))} }
+
+// Offset reads the integer variable name plus delta. Overflow is an error at
+// run time.
 func Offset(name string, delta int64) Expr { return Expr{executor.Operand{Ref: name, Offset: &delta}} }
 
+// Step is one instruction of a Definition, built by the functions in this
+// package (Set, Request, Await, IfEqual, ...).
 type Step struct {
 	kind, name, destination, declaration, request string
 	a, b                                          Expr
@@ -158,23 +199,47 @@ type Step struct {
 
 // Value freezes a literal, including a bounded list used with a declared collection.
 func Value(v schema.Value) Expr { return Expr{executor.Lit(v.Clone())} }
+
+// Append adds one element, built from values, to the declared collection
+// name. values must fit the collection's element record.
 func Append(name string, values map[string]Expr) Step {
 	return Step{kind: "append", destination: name, values: values}
 }
+
+// ForEach runs body once per element of a list, in order. bindings maps each
+// element field to the variable that receives it.
 func ForEach(collection Expr, bindings map[string]string, body ...Step) Step {
 	return Step{kind: "foreach", a: collection, bindings: bindings, yes: body}
 }
 
+// Set writes value to the variable name.
 func Set(name string, value Expr) Step { return Step{kind: "set", destination: name, a: value} }
-func Add(name string, a, b Expr) Step  { return Step{kind: "add", destination: name, a: a, b: b} }
-func Label(name string) Step           { return Step{kind: "label", name: name} }
+
+// Add writes the integer sum a+b to the variable name.
+func Add(name string, a, b Expr) Step { return Step{kind: "add", destination: name, a: a, b: b} }
+
+// Label marks a position that a Goto may jump forward to, from the same step
+// list or one nested inside it.
+func Label(name string) Step { return Step{kind: "label", name: name} }
 
 // Goto may only target a later label. Repeat and ForEach provide structured repetition.
-func Goto(label string) Step                 { return Step{kind: "goto", name: label} }
+func Goto(label string) Step { return Step{kind: "goto", name: label} }
+
+// IfEqual runs yes when a and b are equal values and no otherwise.
 func IfEqual(a, b Expr, yes, no []Step) Step { return Step{kind: "if", a: a, b: b, yes: yes, no: no} }
-func Repeat(count int, body ...Step) Step    { return Step{kind: "repeat", count: count, yes: body} }
-func Success() Step                          { return Step{kind: "end", name: "succeeded"} }
-func Failure() Step                          { return Step{kind: "end", name: "failed"} }
+
+// Repeat runs body count times. Compile unrolls it, so the copies count
+// toward MaxInstructions.
+func Repeat(count int, body ...Step) Step { return Step{kind: "repeat", count: count, yes: body} }
+
+// Success ends the run with status "succeeded".
+func Success() Step { return Step{kind: "end", name: "succeeded"} }
+
+// Failure ends the run with status "failed".
+func Failure() Step { return Step{kind: "end", name: "failed"} }
+
+// Send sends values as one message on port to generation 1 of its peer.
+// values must fit the port's Send record. A local port cannot send.
 func Send(port string, values map[string]Expr) Step {
 	return Step{kind: "send", declaration: port, values: values}
 }
@@ -208,6 +273,9 @@ func AwaitLifecycle(supervision, request string, generation Expr, bindings map[s
 	return Step{kind: "await-lifecycle", declaration: supervision, request: request, a: generation, bindings: bindings, generation: true}
 }
 
+// Receive waits for one message (or, on a local port, one admitted input) on
+// port. bindings maps each field of the port's Receive record to the variable
+// that receives it; nil binds nothing.
 func Receive(port string, bindings map[string]string) Step {
 	return Step{kind: "receive", declaration: port, bindings: bindings}
 }
@@ -216,6 +284,11 @@ func Receive(port string, bindings map[string]string) Step {
 func Request(request, effect string, values, updates map[string]Expr) Step {
 	return Step{kind: "request", destination: request, declaration: effect, values: values, updates: updates}
 }
+
+// Await waits for the result of the request that Request stored in request
+// for effect. bindings maps each result field to a variable; the field
+// schema.ResultValid reports whether the adapter returned a validated result.
+// A result whose outcome is unknown keeps the run waiting here.
 func Await(effect, request string, bindings map[string]string) Step {
 	return Step{kind: "await", declaration: effect, request: request, bindings: bindings}
 }
@@ -227,13 +300,24 @@ type Artifact struct {
 	catalogue string
 }
 
-func (a Artifact) ID() string    { return a.id }
+// ID is the artifact's content identity.
+func (a Artifact) ID() string { return a.id }
+
+// Bytes returns a copy of the encoded program.
 func (a Artifact) Bytes() []byte { return []byte(a.raw) }
 
+// Metadata is the authoring view of a compiled program: its declarations
+// and positions, as Artifact.Metadata returns them.
 type Metadata = executor.ProgramMetadata
+
+// EffectMetadata is one effect declaration in Metadata.
 type EffectMetadata = executor.EffectDeclaration
+
+// PortMetadata is one port declaration in Metadata.
 type PortMetadata = executor.PortDeclaration
 
+// Metadata decodes the artifact's authoring metadata. It returns the zero
+// value for an artifact without any.
 func (a Artifact) Metadata() Metadata {
 	var p executor.Program
 	_ = json.Unmarshal([]byte(a.raw), &p)

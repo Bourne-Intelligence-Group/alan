@@ -14,6 +14,10 @@ type Instance struct {
 	Artifact Artifact
 	Inputs   map[string]schema.Value
 }
+
+// Application wires named instances of compiled programs into one
+// deployment. Each key is a subject name; ports name their peers by these
+// keys. Provision turns it into a runtime.Provision for runtime.Create.
 type Application map[string]Instance
 
 // Provision validates static wiring and fills generation/revision defaults. It
