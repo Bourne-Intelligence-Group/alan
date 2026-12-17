@@ -319,7 +319,14 @@ The [sub-agent example](../examples/sub-agent/main.go) runs this offline.
   stays open, for example at a tool call whose outcome is unknown, keeps the
   lead waiting at that call, as an unknown adapter outcome does: nothing is
   sent again and the lead's model is not asked again. The child's run is in
-  the store; `runtime.InspectExecution` shows it and what it waits for.
+  the store; `runtime.InspectExecution` shows it and what it waits for, and
+  the [`host`](host.md) `status` command names it after the lead and the tool:
+
+  ```text
+  lead/1 open waiting for sub-agent research
+  lead/1 > research open waiting for adapter define
+    dictionary define: sent with no result retained; in flight if a run is active, otherwise unresolved and never sent again (in lead/1 > research)
+  ```
 - **The resource root.** The store must be a composition with a resource root
   for the lead. `Application.Root` derives it from the lead's artifact: every
   template the lead may start, at any depth, in `Templates`, and in
