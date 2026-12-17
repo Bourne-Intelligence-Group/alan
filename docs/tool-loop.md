@@ -231,6 +231,56 @@ tools := map[string]author.Tool{
   run and resume it in a new owner. Process kills during dispatch are covered by
   the runtime's general crash tests, not by tool-loop-specific ones.
 
+## Approving a call
+
+A tool with `Approval: true` is never called on the model's word alone. Before
+each call of it, the run stops and waits for a person's decision on that call,
+retained in the store like everything else:
+
+```go
+"refund": {Capability: "payments", Input: schema.Record{"order": text(16)},
+    Output: schema.Record{"text": text(256)}, Approval: true},
+```
+
+1. The model proposes the call. The proposal row is appended, and the run
+   waits at a local input with obligation `tool-approval`. Nothing is sent,
+   and the process can exit; the wait can last as long as the person needs.
+2. `author.PendingToolCall(snapshot, run)` returns the waiting call: its turn,
+   tool, scalar arguments, and `Proposal`, the identity of the model request
+   whose reply proposed it.
+3. `call.Decide(approved, note)` returns the `runtime.Input` that records the
+   decision; admit it with `Store.AdmitInput`. The next `Run` continues.
+   A `host.App` with `Approvals: true` offers the same as the
+   [`approve` and `deny` commands](host.md#commands).
+4. If the decision approves, the tool is requested as usual and its result row
+   carries the note in the `approval_note` column. If it denies, no request is
+   made, the result row says `approval_denied` with the note, and the model
+   chooses again on its next turn.
+
+What a decision approves:
+
+- **Exactly one proposed call.** A decision carries the turn and tool, and a
+  run proposes once per turn and retains the proposal, so the pair names one
+  call with its arguments. The run uses the next decision it is given; one
+  for another turn or tool is used up without any call and recorded as
+  `approval_mismatch`, and the model chooses again. A decision can therefore
+  never make a call it did not name.
+- **The first decision is final.** The input's transport ID is derived from
+  `Proposal`, so repeating a decision is a duplicate and admitting a different
+  one for the same call fails with `runtime.ErrConflict`. `Proposal` exists only
+  after the proposal is retained, so take the `ToolCall` from
+  `PendingToolCall` rather than writing one ahead of time; a hand-written
+  decision gets its own identity and, at worst, is spent as a mismatch.
+- **Who decides is the application's job.** Anyone who can admit input to the
+  store can decide, as with every local input. ALAN records what was decided,
+  not who the person was.
+- In tests, `alantest.Agent.Decide` answers for the person
+  ([testing an agent](testing.md#tool-calls-that-need-approval)).
+
+A loop without a gated tool compiles to the same program as before, and a
+gated loop needs no new store format: the decision is an ordinary retained
+input, and `Replay` checks it like any other.
+
 ## Releasing an unknown call
 
 A store created with `Provision.UnknownRelease` (format 47, or 49 with assets)

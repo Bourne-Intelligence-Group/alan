@@ -2,11 +2,11 @@
 
 ALAN (Agentic Lambda Abstraction Network) is a Go library for agents that can outlive the process running them. It retains the program, its next instruction, typed data, model proposals and tool requests in SQLite. A model can choose the next tool, but only the retained program decides what is requested, and a tool call whose outcome was lost is reported rather than sent again. An application can inspect the state, continue in a new process, or replay the recorded decisions offline. ALAN is for bounded agents on a single host.
 
-**New to ALAN?** [Build your first durable agent](docs/first-agent.md): from `go mod init` to a support agent that looks up an order and refunds it, with a test that restarts it after every step. It runs offline with a scripted model, or with Claude or OpenAI.
+**New to ALAN?** [Build your first durable agent](docs/first-agent.md): from `go mod init` to a support agent that looks up an order and refunds it once a person approves, with a test that restarts it after every step. It runs offline with a scripted model, or with Claude or OpenAI.
 
 ## Run an agent that chooses its own tools
 
-In the [research agent](examples/research-agent/README.md), Claude answers a question from a small document collection. Each turn it proposes `search`, `read`, `note` or `finish`. The program, built with [`author.ToolLoop`](docs/tool-loop.md), checks each proposal against the declared tools and their arguments before requesting anything. An argument can be a bounded list, such as the lines of an order ([list arguments](docs/tool-loop.md#list-arguments)), a tool can return typed fields and lists beside its text ([structured results](docs/tool-loop.md#structured-results)), and the tools can come from an MCP server, run locally or reached over HTTPS ([using MCP server tools](docs/mcp.md)). Refusals and denied grants go back to the model as values. Kill the process at any point and the next `run` continues from SQLite.
+In the [research agent](examples/research-agent/README.md), Claude answers a question from a small document collection. Each turn it proposes `search`, `read`, `note` or `finish`. The program, built with [`author.ToolLoop`](docs/tool-loop.md), checks each proposal against the declared tools and their arguments before requesting anything. An argument can be a bounded list, such as the lines of an order ([list arguments](docs/tool-loop.md#list-arguments)), a tool can return typed fields and lists beside its text ([structured results](docs/tool-loop.md#structured-results)), the tools can come from an MCP server, run locally or reached over HTTPS ([using MCP server tools](docs/mcp.md)), and a tool can require a person's approval of each call, which the store keeps waiting for as long as it takes ([approving a call](docs/tool-loop.md#approving-a-call)). Refusals and denied grants go back to the model as values. Kill the process at any point and the next `run` continues from SQLite.
 
 Run it offline against the bundled loopback fixture. Start the fixture in one terminal with `python3 examples/research-agent/testdata/messages.py`, then use a second terminal:
 
@@ -29,7 +29,7 @@ The minimum Go version is 1.27.5, and `go.mod` requires it. Go 1.27.4 carries se
 
 **The module path is `github.com/Bourne-Intelligence-Group/alan`.** The repository moved from `JakeFAU/alan` on 2026-12-10, so pre-release code that imports `github.com/JakeFAU/alan/...` must change its imports.
 
-**The latest release is [v0.2.0](docs/releases/v0.2.0.md).** Install it with the `go get` command below. This README describes `main`; changes since v0.2.0 are in the [unreleased notes](docs/releases/v0.3.0.md). v0.1.0 has no `host` package, and its ticket router uses the `start`, `resume`, `inspect` and `replay` commands in [its README](https://github.com/Bourne-Intelligence-Group/alan/blob/v0.1.0/README.md).
+**The next release is [v0.3.0](docs/releases/v0.3.0.md), and `main` is its release candidate.** The `go get` command below installs it once the tag exists; until then the latest tagged release is [v0.2.0](docs/releases/v0.2.0.md), which lacks the tool loop's newer features, `effects.Func`, `alantest` and the MCP adapter. This README describes `main`. v0.1.0 has no `host` package, and its ticket router uses the `start`, `resume`, `inspect` and `replay` commands in [its README](https://github.com/Bourne-Intelligence-Group/alan/blob/v0.1.0/README.md).
 
 <!-- consumer-commands -->
 ```sh
@@ -37,7 +37,7 @@ mkdir ticket-routing
 cd ticket-routing
 export GOWORK=off
 go mod init example.org/ticket-routing
-go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.2.0
+go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.3.0
 alan_dir=$(go list -m -f '{{.Dir}}' github.com/Bourne-Intelligence-Group/alan)
 cp "$alan_dir/examples/ticket-routing/main.go" main.go
 go build -mod=readonly -o triage .
