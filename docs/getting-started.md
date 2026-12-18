@@ -30,7 +30,9 @@ out. ALAN keeps four things in a SQLite file, the **store**, instead:
 - **Outcomes.** What the adapter reports is saved before the program reads it.
   If the process dies while the adapter is working, nothing is saved and the
   outcome is **unknown**. ALAN then never sends the request again by itself,
-  because the email may already have gone out.
+  because the email may already have gone out. That prevents ALAN from
+  making an automatic duplicate. It does not make delivery exactly-once: what
+  happens inside the email service is outside the store (section 6).
 
 Each command in this tutorial is a separate process. Nothing carries over
 between them except the store.
@@ -190,9 +192,10 @@ func mailer(outbox string, crash bool) effects.Adapter {
 ```
 
 A real email service would also get `r.Key`, which names this one request, as
-its idempotency key, so that the service itself can refuse a duplicate. ALAN
-guarantees that it does not send a request twice by itself; whether the email
-is delivered exactly once is up to the service.
+its idempotency key, so that the service itself can refuse a duplicate. ALAN's
+promise is narrower than "exactly once": within its fault model, it does not
+send a committed request twice by itself. Whether the email is delivered
+exactly once is the service's guarantee, not ALAN's.
 
 ## 4. Add the commands
 
@@ -365,9 +368,28 @@ the call was sent with no result retained, and the next `run` sends nothing:
 zero steps, zero dispatched, one unresolved call. The outbox holds Ada's email
 once.
 
-This is the point of ALAN. A program that retried here would send Ada a second
-email; a program that assumed failure would do the same. ALAN does neither,
-and says so.
+### What this shows, and what it does not
+
+A program that retried here would send Ada a second email; a program that
+assumed the send had failed would do the same. ALAN did neither.
+
+Be careful about what the single line in the outbox proves. It shows that
+**ALAN did not create a duplicate automatically**: it dispatched the committed
+request at most once, within its fault model (one process writing the store,
+on a local filesystem, which may be killed at any point). It does **not** show
+exactly-once delivery, and ALAN does not promise it. This mailer appends one
+line and never retries on its own, so here "ALAN sent it once" and "it arrived
+once" happen to coincide. A real email service can deliver twice (its own
+retries, a client library retrying after a timeout) or accept a message and
+never deliver it, and none of that is visible to the store. Exactly-once
+delivery at the service, where it exists, is the service's guarantee, usually
+through an idempotency key such as `r.Key`.
+
+What ALAN contributes is something else: it **keeps the uncertainty** instead
+of guessing it away, and it makes explicit **who may resolve it, and how**.
+The store says exactly what it knows (the request was handed over) and what it
+does not (what happened next), and the next section shows the one, recorded
+way to move on.
 
 A crash, a power cut or `kill -9` from another terminal at the same moment
 would leave the store in the same state. A first Ctrl-C is gentler: `host`
@@ -399,10 +421,34 @@ replay: commits=5 requests=1 failed=1; no calls made
 
 A release does not invent a result. The program's `Await` receives
 `valid=false`, with the reason `released_unknown`, so this program takes its
-failure branch: it could not confirm the email, and ends `failed` for a person
-to follow up. The store still says the send's outcome was never recorded,
-because that remains true; the release and its reason are kept beside it, and
-`replay` checks both. Nothing was sent again.
+failure branch and ends `failed`. The store still says the send's outcome was
+never recorded, because that remains true; the release and its reason are kept
+beside it, and `replay` checks both. Nothing was sent again.
+
+### Why `failed` is the right answer, although the email was sent
+
+The email went out: it is in the outbox. So `failed` can look like ALAN got it
+wrong. It is the opposite. There are two different things here:
+
+- **The world**, where Ada's email was written.
+- **What the program can justify knowing about the world**, which is only what
+  the store holds: a request handed to the mailer, no result, and a person's
+  decision to go on without one.
+
+`valid=true` means "the adapter reported a result that matches the declared
+output". No such report exists, so `valid=false` is the only true value. The
+release is an **authority to continue without knowing**, not evidence of
+success: ALAN keeps your reason word for word, but does not check it and does
+not turn it into a result. If it did, a person who misread the outbox would
+have created a success that never happened, and the store would hold a receipt
+nobody issued. So `failed` here means "this program could not confirm the
+email", not "the email was not sent".
+
+What the program does with that is your choice. This one stops and leaves the
+follow-up to a person. Another could map `schema.ResultDisposition` in its
+`Await` and take a separate branch for `released_unknown`, such as "sent,
+unconfirmed". Either way, the program's knowledge stays honest about where it
+came from.
 
 The rules behind `release` are in
 [releasing an unknown call](tool-loop.md#releasing-an-unknown-call). In short:
@@ -477,9 +523,15 @@ the mailer is running. Section 6 is the way to see that case.
 - The program, its inputs, its requests and their outcomes live in the store,
   so any process can continue the work.
 - A request is saved before it is sent. If its outcome is lost, ALAN reports
-  it as unresolved and never sends it again by itself.
-- A person settles what ALAN cannot know, and the store keeps that decision
-  and its reason.
+  it as unresolved and never sends it again by itself. That prevents an
+  automatic duplicate from ALAN; it is not a promise of exactly-once delivery
+  by the system on the other side.
+- ALAN keeps uncertainty instead of guessing. Only an explicit, recorded
+  decision by a person lets the program move past it, and the store keeps
+  that decision and its reason.
+- The program's result records what it can justify knowing, not what happened
+  in the world. A `failed` run after a release is the correct, honest outcome
+  even when the email was in fact sent.
 - `replay` checks the whole history without calling anything, and
   `alantest.CheckRestarts` checks that restarts change nothing.
 
