@@ -29,7 +29,7 @@ The minimum Go version is 1.27.5, and `go.mod` requires it. Go 1.27.4 carries se
 
 **The module path is `github.com/Bourne-Intelligence-Group/alan`.** The repository moved from `JakeFAU/alan` on 2026-12-10, so pre-release code that imports `github.com/JakeFAU/alan/...` must change its imports.
 
-**The latest release is [v0.3.0](docs/releases/v0.3.0.md).** Install it with the `go get` command below. This README describes `main`; changes since v0.3.0 are in the [unreleased notes](docs/releases/v0.4.0.md). v0.1.0 has no `host` package, and its ticket router uses the `start`, `resume`, `inspect` and `replay` commands in [its README](https://github.com/Bourne-Intelligence-Group/alan/blob/v0.1.0/README.md).
+**The latest release is [v0.4.0](docs/releases/v0.4.0.md).** Install it with the `go get` command below. This README describes `main`; changes since v0.4.0 are in the [unreleased notes](docs/releases/v0.5.0.md). v0.1.0 has no `host` package, and its ticket router uses the `start`, `resume`, `inspect` and `replay` commands in [its README](https://github.com/Bourne-Intelligence-Group/alan/blob/v0.1.0/README.md).
 
 <!-- consumer-commands -->
 ```sh
@@ -37,7 +37,7 @@ mkdir ticket-routing
 cd ticket-routing
 export GOWORK=off
 go mod init example.org/ticket-routing
-go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.3.0
+go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.4.0
 alan_dir=$(go list -m -f '{{.Dir}}' github.com/Bourne-Intelligence-Group/alan)
 cp "$alan_dir/examples/ticket-routing/main.go" main.go
 go build -mod=readonly -o triage .

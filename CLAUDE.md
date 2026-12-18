@@ -32,7 +32,7 @@ Most crash, continuation and format tests sit behind the `integration` tag. CI a
 - **Fixes shared with research.** For a fix that applies to both repositories, record its originating commit and regression case. Port it in a separate PR that cites that commit, add a note under `docs/research-ports/`, and rerun this repository's checks.
 - **Evidence is archival.** Do not edit files under `docs/evidence/` or `docs/qualification/`. They record specific commits, and old branch names or paths in them are historical.
 - **Docs match code.** When behavior changes, update `README.md`, `technical-guide.md` and the relevant `docs/` page in the same PR. Keep documented limits, such as the single trusted writer and unknown external outcomes, as precise as the code.
-- **Releases.** v0.1.0 (`680b1d2`), v0.2.0 (`1c60f38`, with `observe/otel/v0.2.0`) and v0.3.0 (`27f155a`, with `observe/otel/v0.3.0`) are tagged. Unreleased changes go in `docs/releases/v0.4.0.md`. Creating or moving a tag is a separate maintainer action, so don't do it as part of a change.
+- **Releases.** v0.1.0 (`680b1d2`), v0.2.0 (`1c60f38`, with `observe/otel/v0.2.0`) v0.3.0 (`27f155a`, with `observe/otel/v0.3.0`) and v0.4.0 (`43892b9`, with `observe/otel/v0.4.0`) are tagged. Unreleased changes go in `docs/releases/v0.5.0.md`. Creating or moving a tag is a separate maintainer action, so don't do it as part of a change.
 
 ## Engineering convergence
 
