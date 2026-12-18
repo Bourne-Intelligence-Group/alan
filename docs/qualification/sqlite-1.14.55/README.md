@@ -38,7 +38,7 @@ The [comparator](compare.py) is the v1.14.53 script with the engine table moved 
 | Format gate (`docs/qualification/phase3b3/qualify-old-reader.py`) | Pass: the historical reader accepted format 3 and rejected 13 and 14 through Inspect and Replay. |
 | Ordinary suite, `go test -count=1 -timeout=60m ./...` | 29 packages passed, 2,515 tests/subtests passed. Skips: the two opt-in live conformance tests and `TestReleaseHistoricalStores`, whose matrix the cross-binding script supplies. |
 | Integration suite, the same with `-tags=integration` and the reader variables from the recipe | 29 packages passed, 3,984 tests/subtests passed. The same skips plus the opt-in `TestPhase3B3BaselineS2CompletionExpectedFailure`. |
-| Race-enabled integration suite, the same with `-race` | Running when this record was first committed; result follows in this PR. |
+| Race-enabled integration suite, the same with `-race` | 29 packages passed, 3,984 tests/subtests passed, the same four skips, exit 0. Outing-planner passed all 54 top-level tests in 4,906.8 seconds, which is past the recipe's 60-minute package timer, so this run used `-timeout=90m`. The host had 4 cores and ran nothing else. |
 
 govulncheck was not run here: the session's network does not reach `vuln.go.dev`. CI runs it on every push, and it does not cover the bundled native SQLite anyway.
 
