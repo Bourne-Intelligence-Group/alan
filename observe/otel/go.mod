@@ -3,7 +3,7 @@ module github.com/Bourne-Intelligence-Group/alan/observe/otel
 go 1.27.5
 
 require (
-	github.com/Bourne-Intelligence-Group/alan v0.3.0
+	github.com/Bourne-Intelligence-Group/alan v0.4.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
