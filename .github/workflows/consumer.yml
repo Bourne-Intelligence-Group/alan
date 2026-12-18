@@ -26,3 +26,5 @@ jobs:
           cat "$RUNNER_TEMP/consumer.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Follow the first-agent tutorial in a clean module
         run: python3 tools/qualify_tutorial.py --candidate "$CANDIDATE_SHA" --output "$RUNNER_TEMP/tutorial.json"
+      - name: Follow the getting-started tutorial in a clean module
+        run: python3 tools/qualify_tutorial.py --tutorial getting-started --candidate "$CANDIDATE_SHA" --output "$RUNNER_TEMP/getting-started.json"
