@@ -11,9 +11,9 @@ You will write one Go file and one test file. The finished program is
 [`examples/first-agent`](../examples/first-agent/main.go), and `go test` checks
 that the code below matches it.
 
-**Version.** The tutorial uses v0.3.0, the first release with `effects.Func`,
-`alantest` and tool-call approvals ([release notes](releases/v0.3.0.md)). You
-need Go 1.27.5 or later with CGO enabled and a C compiler. If a build fails, see
+**Version.** The tutorial uses v0.4.0, the first release with sub-agent tools
+([release notes](releases/v0.4.0.md)); chapters 1 to 7 also work with v0.3.0.
+You need Go 1.27.5 or later with CGO enabled and a C compiler. If a build fails, see
 [requirements and troubleshooting](troubleshooting.md).
 
 ## 1. Create the module
@@ -22,7 +22,7 @@ need Go 1.27.5 or later with CGO enabled and a C compiler. If a build fails, see
 ```sh
 mkdir support-agent && cd support-agent
 go mod init example.org/support-agent
-go get github.com/Bourne-Intelligence-Group/alan@v0.3.0
+go get github.com/Bourne-Intelligence-Group/alan@v0.4.0
 ```
 
 `go get` records which version of ALAN the module uses. Its checksums for
@@ -441,10 +441,8 @@ chapter follows the [sub-agent example](../examples/sub-agent/main.go), a lead
 that hands research to a researcher. It is a separate program from the
 support agent.
 
-**Version.** Sub-agents are newer than v0.3.0 and not yet in a release
-([unreleased notes](releases/v0.4.0.md)). To try them, run the example from a
-checkout of the ALAN repository, or use `go get github.com/Bourne-Intelligence-Group/alan/runtime@main`
-in your own module until v0.4.0 is tagged.
+**Version.** Sub-agents first shipped in v0.4.0 ([release notes](releases/v0.4.0.md)),
+which step 1 installs.
 
 The researcher is an ordinary tool loop, built with `author.ToolLoopAgent`
 instead of `author.ToolLoop`. That makes it a template that receives a `task`
