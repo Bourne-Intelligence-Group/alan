@@ -141,6 +141,47 @@ func TestSegmentCacheSurvivesRollback(t *testing.T) {
 	}
 }
 
+// Create picks the list-segment twin of every admission-log line by default.
+// WithoutListSegments keeps the log format, WithoutAdmissionLog keeps the
+// format without a log, and asking for both ListSegments and
+// WithoutListSegments is refused.
+func TestListSegmentsAreTheCreateDefault(t *testing.T) {
+	for _, tc := range []struct{ body, logged, twin int }{
+		{SchemaVersion, ordinaryLogSchema, ordinarySegmentSchema},
+		{SchemaVersion + assetScopeFormatOffset, scopedOrdinaryLogSchema, scopedOrdinarySegmentSchema},
+		{compositionDrainSchema, compositionDrainLogSchema, compositionDrainSegmentSchema},
+		{reconciliationDrainSchema, reconciliationDrainLogSchema, reconciliationDrainSegmentSchema},
+		{scopedCompositionDrainSchema, scopedCompositionDrainLogSchema, scopedCompositionDrainSegmentSchema},
+	} {
+		t.Run(fmt.Sprint(tc.body), func(t *testing.T) {
+			for _, c := range []struct {
+				name   string
+				adjust func(*Provision)
+				want   int
+			}{
+				{"default", func(*Provision) {}, tc.twin},
+				{"WithoutListSegments", func(p *Provision) { p.WithoutListSegments = true }, tc.logged},
+				{"WithoutAdmissionLog", func(p *Provision) { p.WithoutAdmissionLog = true }, tc.body},
+			} {
+				path := filepath.Join(t.TempDir(), c.name+".sqlite")
+				seedEffectWith(t, withListSegmentsForTest(t.Context()), path, tc.body, identity("client", 1, 1, 0), c.adjust)
+				if schema, user := schemaPairAt(t, path); schema != c.want || user != c.want {
+					t.Fatalf("%s: created %d/%d, want %d", c.name, schema, user, c.want)
+				}
+				replayOK(t, path)
+			}
+		})
+	}
+	p := externalProvision(t, "http://127.0.0.1:1", "non-idempotent")
+	p.ListSegments, p.WithoutListSegments = true, true
+	if s, err := Create(withListSegmentsForTest(t.Context()), filepath.Join(t.TempDir(), "both.sqlite"), p, DefaultLimits()); !errors.Is(err, ErrVersion) {
+		if s != nil {
+			s.Close()
+		}
+		t.Fatalf("ListSegments with WithoutListSegments: %v", err)
+	}
+}
+
 // Every segment line records a receipt, replays, and promotes by lookup on a
 // conflicting receipt to its own conflict twin (126->129, ..., 134->135).
 func TestListSegmentsCreateAndPromoteEveryLine(t *testing.T) {
