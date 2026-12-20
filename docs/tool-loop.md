@@ -209,24 +209,27 @@ tools := map[string]author.Tool{
   declare yourself. The worst case is large (about six times the string bounds
   per row), so lower `Turns` or `TextBytes` rather than the transcript bound
   when it is too big.
-- **Storage and model requests grow quadratically with the turns.** Each
-  committed step retains the run's whole projection, transcript included, and a
-  turn takes about a dozen steps. Retained bytes are therefore about
-  `steps × projection bytes`, roughly `12 × Turns × TranscriptBytes` at worst,
-  plus the same factor on each `history_<name>` and `result_<name>` list. Each
-  model request carries the transcript and those lists so far, so the requests
-  of one run total up to `Turns` times their combined bounds. Measured with 1 KiB tool results
+- **Model requests grow quadratically with the turns; storage does not by
+  default.** Each model request carries the transcript and the
+  `history_<name>` and `result_<name>` lists so far, so the requests of one run
+  total up to `Turns` times their combined bounds. Since v0.5 a new store keeps
+  each list once, in list segments (formats 126–135), so retained bytes grow
+  about linearly with the turns ([list segments](list-segments.md)). A store
+  created with `Provision.WithoutListSegments`, without the admission log, on
+  a line without a log form, or before v0.5 keeps a copy of the whole
+  projection on every committed step instead. A turn takes about a dozen
+  steps, so its retained bytes are about `steps × projection bytes`, roughly
+  `12 × Turns × TranscriptBytes` at worst, plus the same factor on each list.
+  Measured with 1 KiB tool results
   ([evidence](evidence/toolloop-storage/README.md)): 64 turns left a 62 MB store
-  for a 106 KB transcript, and `Replay` and `Open` took about 18 seconds each,
-  because both re-run every step. Since v0.3.0 the runner and `Replay` no
+  for a 106 KB transcript, against 5.0 MB with list segments. `Replay` and
+  `Open` took about 16–18 seconds each in both forms, because both re-run every
+  step. Since v0.3.0 the runner and `Replay` no
   longer add a further factor: a run's own time grows about quadratically and
   `Replay` holds one history row at a time. The transcript's list bound (1 MiB)
   limits `Turns` to about 79 with 1 KiB results, 8 with 10 KiB and 429 with
   128 bytes. Nothing is truncated or summarized to stay under it: plan for
-  fewer turns per run, or a new run per task. With `Provision.ListSegments`
-  (formats 126–135) each list is stored once and retained bytes grow about
-  linearly instead; model requests still carry the whole transcript
-  ([list segments](list-segments.md)).
+  fewer turns per run, or a new run per task.
 - Tests stop the owner between commits at every step boundary of a three-turn
   run and resume it in a new owner. Process kills during dispatch are covered by
   the runtime's general crash tests, not by tool-loop-specific ones.

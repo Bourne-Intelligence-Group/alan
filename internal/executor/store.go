@@ -89,10 +89,15 @@ type Provision struct {
 	// history rows and intent and attempt descriptors is stored once, in
 	// append-only chained segments, so a run whose lists grow each step (a
 	// tool loop's transcript) grows linearly instead of quadratically. Every
-	// row reads back byte for byte as the twin format stores it. It needs the
-	// admission log, so a line without a log form, or WithoutAdmissionLog,
-	// fails with ErrVersion.
+	// row reads back byte for byte as the twin format stores it. Create picks
+	// the twin by default wherever it makes an admission-log store; setting
+	// ListSegments makes it a requirement, so a line without a log form, or
+	// WithoutAdmissionLog, fails with ErrVersion.
 	ListSegments bool `json:",omitempty"`
+	// WithoutListSegments keeps the admission-log format (110-119) instead of
+	// its list-segment twin, which Create otherwise picks by default. With
+	// ListSegments it fails with ErrVersion.
+	WithoutListSegments bool `json:",omitempty"`
 }
 
 // testWithoutAdmissionLog is false in every production binary. The executor's
@@ -102,6 +107,23 @@ type Provision struct {
 var testWithoutAdmissionLog bool
 
 type admissionLogTestKey struct{}
+
+// testWithoutListSegments is false in every production binary. The executor's
+// admission-log tests assert the log formats (110-119), so they set it in an
+// init function; list-segment tests opt back in through the context
+// (withListSegmentsForTest).
+var testWithoutListSegments bool
+
+type listSegmentsTestKey struct{}
+
+// listSegmentsDefault reports whether Create picks the list-segment twin of an
+// admission-log format when the provision does not ask for one.
+func listSegmentsDefault(ctx context.Context, p Provision) bool {
+	if p.WithoutListSegments {
+		return false
+	}
+	return !testWithoutListSegments || ctx.Value(listSegmentsTestKey{}) != nil
+}
 
 func admissionLogRequested(ctx context.Context, p Provision) bool {
 	if p.WithoutAdmissionLog {
@@ -629,10 +651,13 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			version = logged
 		}
 	}
-	if p.ListSegments {
-		if version = segmentFormatFor(version); version == 0 {
-			return ErrVersion
-		}
+	if p.ListSegments && p.WithoutListSegments {
+		return ErrVersion
+	}
+	if twin := segmentFormatFor(version); twin != 0 && (p.ListSegments || listSegmentsDefault(ctx, p)) {
+		version = twin
+	} else if p.ListSegments {
+		return ErrVersion
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO metadata VALUES(1,?,?,?,?)", version, SemanticVersion, ExternalKeyVersion, s.namespace); err != nil {
 		return err

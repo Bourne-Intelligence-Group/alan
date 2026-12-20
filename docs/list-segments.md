@@ -2,18 +2,19 @@
 
 A tool loop's transcript is a list that gains a row every turn, and every committed step retains the run's whole projection. In the admission-log formats (110–119) each history row therefore holds a full copy of the transcript so far, and so do the model intent and its attempt records. Retained bytes grow with the square of the turns ([tool loop limits](tool-loop.md#limits), audit finding CX-20261215-1).
 
-`Provision.ListSegments` creates the list-segment form of the same store instead. Each list value is stored once, as append-only items, and every row that contained it keeps a reference to a prefix of those items. Retained bytes then grow about linearly with the turns.
+Since v0.5, `Create` makes the list-segment form of the same store instead, wherever it would make an admission-log store. Each list value is stored once, as append-only items, and every row that contained it keeps a reference to a prefix of those items. Retained bytes then grow about linearly with the turns.
+
+A provision needs no option for it:
 
 ```go
 p, err := app.Provision()
 if err != nil {
 	return err
 }
-p.ListSegments = true
-owner, err := runtime.Create(ctx, path, p, runtime.DefaultLimits())
+owner, err := runtime.Create(ctx, path, p, runtime.DefaultLimits()) // format 126, or 132 with asset scopes
 ```
 
-It is opt-in. Nothing changes for stores created without it.
+Set `p.WithoutListSegments = true` to keep the admission-log format (110–119), or `p.ListSegments = true` to make `Create` fail with `ErrVersion` when the segment form is unavailable. From v0.3 to v0.4 the form was opt-in through `ListSegments`. Stores that already exist keep their format.
 
 ## What stays the same
 
@@ -40,7 +41,7 @@ Each format is the twin of an admission-log format, with the same body, rules an
 | 134 | 118 | asset-scoped composition v2 |
 | 135 | 119 | 134 after a conflicting receipt |
 
-`ListSegments` needs the admission log. With `WithoutAdmissionLog`, or on a line without a log form, `Create` fails with `ErrVersion`. Opening or replaying a store keeps its format, and there is no migration from 110–119: an existing store keeps growing as before. alan v0.2 and earlier cannot open these formats.
+The segment form needs the admission log. With `WithoutAdmissionLog`, or on a line without a log form, `Create` makes the store without segments, as before; with `ListSegments` set it fails with `ErrVersion` instead, and so does setting both `ListSegments` and `WithoutListSegments`. Opening or replaying a store keeps its format, and there is no migration from 110–119: an existing store keeps growing as before. alan v0.2 and earlier cannot open these formats.
 
 ## How it is stored
 

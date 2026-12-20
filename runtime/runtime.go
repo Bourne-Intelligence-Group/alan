@@ -95,17 +95,24 @@ type Provision struct {
 	// keep a store readable by alan v0.2 or earlier. Stores of every other
 	// line have no log form and are unaffected. See docs/admission-log.md.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments creates the list-segment form (formats 126-135) of the
-	// admission-log store Create would otherwise make. Each list value in
-	// history rows and in intent and attempt records is stored once, in
-	// append-only hash-chained segments, so a run whose lists grow every
-	// step, such as an author.ToolLoop transcript, grows linearly in storage
-	// instead of quadratically. Every row reads back byte for byte as the
-	// admission-log format stores it, and Replay checks the chains. It needs
-	// the admission log: with WithoutAdmissionLog, or on a line without a log
-	// form, Create fails with ErrVersion. alan v0.2 and earlier cannot open
-	// these stores. See docs/list-segments.md.
+	// ListSegments requires the list-segment form (formats 126-135) of the
+	// admission-log store. Since v0.5, Create makes that form by default
+	// wherever it makes an admission-log store, so set this only to make
+	// Create fail with ErrVersion when the form is unavailable: with
+	// WithoutAdmissionLog, with WithoutListSegments, or on a line without a
+	// log form. Each list value in history rows and in intent and attempt
+	// records is stored once, in append-only hash-chained segments, so a run
+	// whose lists grow every step, such as an author.ToolLoop transcript,
+	// grows linearly in storage instead of quadratically. Every row reads
+	// back byte for byte as the admission-log format stores it, and Replay
+	// checks the chains. alan v0.2 and earlier cannot open these stores. See
+	// docs/list-segments.md.
 	ListSegments bool `json:",omitempty"`
+	// WithoutListSegments keeps the admission-log format (110-119) instead of
+	// the list-segment form Create picks by default. Every alan release
+	// since v0.3 opens both, so it only matters to a reader that compares
+	// format numbers or row layouts.
+	WithoutListSegments bool `json:",omitempty"`
 }
 
 // Subject is a retained agent identity. Generation, Owner and Revision identify

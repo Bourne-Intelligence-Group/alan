@@ -46,7 +46,7 @@ func segmentLoopIn(t *testing.T, n, resultBytes int, segments bool, steps int) s
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.ListSegments = segments
+	p.ListSegments, p.WithoutListSegments = segments, !segments
 	var script []alantest.Proposal
 	for i := 0; i < n-1; i++ {
 		script = append(script, alantest.Proposal{Tool: "fetch", Text: fmt.Sprintf("turn %d", i), Args: map[string]schema.Value{"key": schema.Text(fmt.Sprintf("k%d", i))}})
@@ -124,6 +124,36 @@ func normalizedTables(t *testing.T, path string, names ...string) map[string]str
 		out[name] = hexDigest.ReplaceAllString(string(b), "H")
 	}
 	return out
+}
+
+// TestToolLoopStoreUsesListSegmentsByDefault creates a tool loop's store from
+// its provision with no storage options set: since v0.5 that is the
+// list-segment form (126), so the transcript is stored once.
+func TestToolLoopStoreUsesListSegmentsByDefault(t *testing.T) {
+	d, err := author.ToolLoop(author.ToolLoopOptions{Name: "plain", Turns: 2, Instructions: "Answer.", ModelCapability: "model", TaskBytes: 32, AnswerBytes: 32, TextBytes: 32,
+		Tools: map[string]author.Tool{"fetch": {Capability: "tools", Input: schema.Record{"key": str(16)}, Output: schema.Record{"text": str(32)}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifact, err := author.Compile(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := author.Application{"agent": {Artifact: artifact, Inputs: map[string]schema.Value{"task": schema.Text("read")}}}.Provision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "plain.db")
+	owner, err := runtime.Create(t.Context(), path, p, runtime.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = owner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := storeFormat(t, path); got != 126 {
+		t.Fatalf("default tool-loop store format %d, want 126", got)
+	}
 }
 
 func TestListSegmentsToolLoopMatchesLogFormat(t *testing.T) {
