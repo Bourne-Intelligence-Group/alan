@@ -2,6 +2,8 @@
 
 Thank you for looking at ALAN. It is a small project with one maintainer, so issues are the best place to start.
 
+Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Issues
 
 Bug reports, questions about the documented guarantees and reproductions are welcome. If you are trying ALAN for the first time, an [onboarding report](https://github.com/Bourne-Intelligence-Group/alan/issues/new?template=onboarding-report.md) about where you got stuck is just as useful. A failing test or a short program with its store is the most useful form. For security problems, follow [SECURITY.md](SECURITY.md) instead.
