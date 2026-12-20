@@ -9,10 +9,17 @@ import (
 // The executor's tests predate the admission log and assert the formats
 // without it, so Create defaults to those formats here. Admission-log tests
 // opt back in with withAdmissionLogForTest.
-func init() { testWithoutAdmissionLog = true }
+// For the same reason Create keeps the admission-log formats (110-119) rather
+// than their list-segment twins; list-segment tests opt in with
+// withListSegmentsForTest.
+func init() { testWithoutAdmissionLog, testWithoutListSegments = true, true }
 
 func withAdmissionLogForTest(ctx context.Context) context.Context {
 	return context.WithValue(ctx, admissionLogTestKey{}, true)
+}
+
+func withListSegmentsForTest(ctx context.Context) context.Context {
+	return context.WithValue(withAdmissionLogForTest(ctx), listSegmentsTestKey{}, true)
 }
 
 // loggedMessageStore is messageStore with the admission log.

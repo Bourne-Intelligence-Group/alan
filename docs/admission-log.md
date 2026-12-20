@@ -41,7 +41,7 @@ if report.AdmissionLog != nil {
 }
 ```
 
-`ExecutionSnapshot.Features.AdmissionLog` reports the same in `InspectExecution`, and `StorageVersion` is the number on disk (110–119).
+`ExecutionSnapshot.Features.AdmissionLog` reports the same in `InspectExecution`, and `StorageVersion` is the number on disk (110–119, or 126–135 for the list-segment twins that `Create` makes by default since v0.5).
 
 To create a store without the log, set `Provision.WithoutAdmissionLog`. Do that only if the store must stay readable by alan v0.2 or earlier, which reject formats 110–119 with `ErrVersion`.
 
@@ -73,7 +73,7 @@ Each of these has a test that shows `Replay` accepting it (`TestAdmissionLogBoun
 
 ## List-segment stores
 
-`Provision.ListSegments` creates the list-segment twin of a log format (126–135), which stores each list value once instead of in every history row. Its log is the twin's: each `commit` record hashes the reconstructed row, so record digests match the twin's for the same computation, and only the `store` record, which names the format, differs. [List segments](list-segments.md)
+Since v0.5, `Create` makes the list-segment twin of a log format (126–135) by default (`Provision.WithoutListSegments` keeps 110–119), which stores each list value once instead of in every history row. Its log is the twin's: each `commit` record hashes the reconstructed row, so record digests match the twin's for the same computation, and only the `store` record, which names the format, differs. [List segments](list-segments.md)
 
 ## Cost
 
