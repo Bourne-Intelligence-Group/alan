@@ -1,0 +1,260 @@
+{
+  "format": "alan-conformance/v1",
+  "suite": "values",
+  "vectors": [
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/int/canonical",
+      "input": "{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}",
+      "note": "canonical integer"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"int\",\"Number\":9223372036854775807,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/int/max",
+      "input": "{\"Kind\":\"int\",\"Number\":9223372036854775807,\"Text\":\"\",\"Flag\":false}",
+      "note": "int64 maximum survives exactly"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"int\",\"Number\":-9223372036854775808,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/int/min",
+      "input": "{\"Kind\":\"int\",\"Number\":-9223372036854775808,\"Text\":\"\",\"Flag\":false}",
+      "note": "int64 minimum survives exactly"
+    },
+    {
+      "expect": {
+        "decoded": false
+      },
+      "id": "value/int/overflow",
+      "input": "{\"Kind\":\"int\",\"Number\":9223372036854775808,\"Text\":\"\",\"Flag\":false}",
+      "note": "one past int64 maximum is rejected"
+    },
+    {
+      "expect": {
+        "decoded": false
+      },
+      "id": "value/int/fraction",
+      "input": "{\"Kind\":\"int\",\"Number\":1.0,\"Text\":\"\",\"Flag\":false}",
+      "note": "a JSON number with a fraction is rejected for an integer"
+    },
+    {
+      "expect": {
+        "decoded": false
+      },
+      "id": "value/int/exponent",
+      "input": "{\"Kind\":\"int\",\"Number\":1e2,\"Text\":\"\",\"Flag\":false}",
+      "note": "a JSON number with an exponent is rejected for an integer"
+    },
+    {
+      "expect": {
+        "decoded": false
+      },
+      "id": "value/int/quoted",
+      "input": "{\"Kind\":\"int\",\"Number\":\"1\",\"Text\":\"\",\"Flag\":false}",
+      "note": "a quoted number is rejected"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"int\",\"Number\":7,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/int/missing-fields",
+      "input": "{\"Kind\":\"int\",\"Number\":7}",
+      "note": "absent fields take zero values; the value is still valid"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"int\",\"Number\":3,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/int/field-order",
+      "input": "{\"Flag\":false,\"Text\":\"\",\"Number\":3,\"Kind\":\"int\"}",
+      "note": "field order does not matter; the canonical form orders by declaration"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"int\",\"Number\":5,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/keys/lowercase",
+      "input": "{\"kind\":\"int\",\"number\":5,\"text\":\"\",\"flag\":false}",
+      "note": "field names match case-insensitively"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"int\",\"Number\":9,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/keys/case-twins",
+      "input": "{\"Kind\":\"string\",\"kind\":\"int\",\"Number\":9,\"Text\":\"\",\"Flag\":false}",
+      "note": "two spellings of one field are not duplicates to the strict check; the later one wins"
+    },
+    {
+      "expect": {
+        "decoded": false
+      },
+      "id": "value/keys/duplicate",
+      "input": "{\"Kind\":\"int\",\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}",
+      "note": "an exactly repeated key is rejected"
+    },
+    {
+      "expect": {
+        "decoded": false
+      },
+      "id": "value/keys/unknown",
+      "input": "{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false,\"Extra\":1}",
+      "note": "an unknown field is rejected"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/null/field",
+      "input": "{\"Kind\":\"int\",\"Number\":null,\"Text\":\"\",\"Flag\":false}",
+      "note": "null leaves a field at its zero value"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"\",\"Number\":0,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": false
+      },
+      "id": "value/null/kind",
+      "input": "{\"Kind\":null,\"Number\":0,\"Text\":\"\",\"Flag\":false}",
+      "note": "a null Kind decodes, but the value is not valid"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"a\\u003cb\\u003e\\u0026c\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/string/html",
+      "input": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"a<b>&c\",\"Flag\":false}",
+      "note": "<, > and & are written as \\u003c, \\u003e and \\u0026"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"x\\u2028y\\u2029z\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/string/line-separators",
+      "input": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"x\u2028y\u2029z\",\"Flag\":false}",
+      "note": "U+2028 and U+2029 are written escaped"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"A/\\té😀\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/string/escapes",
+      "input": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\\u0041\\/\\t\\u00e9\\ud83d\\ude00\",\"Flag\":false}",
+      "note": "escaped input is written with the shortest escapes Go uses"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\\u0001\\u001f\\b\\f\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/string/control",
+      "input": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\\u0001\\u001f\\b\\f\",\"Flag\":false}",
+      "note": "control characters other than \\n \\r \\t are written as \\u00XX"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"�\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/string/lone-surrogate",
+      "input": "{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\\ud800\",\"Flag\":false}",
+      "note": "a lone surrogate escape decodes to U+FFFD"
+    },
+    {
+      "expect": {
+        "decoded": false
+      },
+      "id": "value/string/invalid-utf8",
+      "input_hex": "7b224b696e64223a22737472696e67222c224e756d626572223a302c2254657874223a22ff222c22466c6167223a66616c73657d",
+      "note": "raw bytes that are not UTF-8 are rejected"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"string\",\"Number\":1,\"Text\":\"x\",\"Flag\":false}",
+        "decoded": true,
+        "valid": false
+      },
+      "id": "value/string/with-number",
+      "input": "{\"Kind\":\"string\",\"Number\":1,\"Text\":\"x\",\"Flag\":false}",
+      "note": "a string with a nonzero Number decodes but is not valid"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/bool/true",
+      "input": "{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true}",
+      "note": "boolean"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"float\",\"Number\":0,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": false
+      },
+      "id": "value/kind/unknown",
+      "input": "{\"Kind\":\"float\",\"Number\":0,\"Text\":\"\",\"Flag\":false}",
+      "note": "an unknown kind decodes but is not valid"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"list\",\"Number\":0,\"Text\":\"\",\"Flag\":false,\"List\":[{\"id\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"a\",\"Flag\":false}},{\"id\":{\"Kind\":\"int\",\"Number\":2,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"b\",\"Flag\":false}}]}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/list/canonical",
+      "input": "{\"Kind\":\"list\",\"Number\":0,\"Text\":\"\",\"Flag\":false,\"List\":[{\"id\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"a\",\"Flag\":false}},{\"id\":{\"Kind\":\"int\",\"Number\":2,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"b\",\"Flag\":false}}]}",
+      "note": "a list of flat records"
+    },
+    {
+      "expect": {
+        "decoded": false
+      },
+      "id": "value/json/trailing",
+      "input": "{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false} {}",
+      "note": "a second JSON value after the first is rejected"
+    },
+    {
+      "expect": {
+        "canonical": "{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}",
+        "decoded": true,
+        "valid": true
+      },
+      "id": "value/json/whitespace",
+      "input": " \n{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}\t",
+      "note": "surrounding whitespace is accepted"
+    }
+  ]
+}

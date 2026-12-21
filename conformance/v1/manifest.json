@@ -1,0 +1,30 @@
+{
+  "format": "alan-conformance/v1",
+  "reference": "github.com/Bourne-Intelligence-Group/alan",
+  "suites": [
+    {
+      "file": "values.json",
+      "sha256": "1fcfcc36e17e0bc1f5b9e1ed27be9cc300cd95b34cb95b37fce425aeff2652a9",
+      "suite": "values",
+      "vectors": 27
+    },
+    {
+      "file": "programs.json",
+      "sha256": "10bfb87ff9b9b5cf4cc6c0b7b9e01bfb56c4d6953d797b2bbfa06c0f68e202f5",
+      "suite": "programs",
+      "vectors": 12
+    },
+    {
+      "file": "reduce.json",
+      "sha256": "1434fdcd642a206a86acf4ada85e91f2cdba511fc54f4c51cd03fcee90161804",
+      "suite": "reduce",
+      "vectors": 42
+    },
+    {
+      "file": "stores.json",
+      "sha256": "65fc50b9216cb764e8f116343b5bcf4f93e3f20224b6205d0917c7251df7204a",
+      "suite": "stores",
+      "vectors": 28
+    }
+  ]
+}

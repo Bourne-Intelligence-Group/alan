@@ -1,0 +1,996 @@
+{
+  "format": "alan-conformance/v1",
+  "programs": {
+    "2935215957aa90d6918f431ab46df4d6152b470ce100db340f171f3dc49431d7": "{\"Semantics\":\"alan/1d/v1\",\"Code\":[{\"Op\":\"set\",\"Dst\":\"y\",\"A\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":-50},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"succeeded\"}]}",
+    "358173d758307d55fd13db40a6a48a8ed7b13594b3380623c96c88a63aa4ea3c": "{\"Semantics\":\"alan/0z/v1\",\"Code\":[{\"Op\":\"set\",\"Dst\":\"x\",\"A\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"add\",\"Dst\":\"x\",\"A\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"inc\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"branch\",\"Dst\":\"\",\"A\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Target\":3,\"Otherwise\":7,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"emit\",\"Dst\":\"req\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":{\"Kind\":\"message\",\"Target\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"peer\",\"Flag\":false},\"Offset\":null},\"Generation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Obligation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ask\",\"Flag\":false},\"Offset\":null},\"Payload\":{\"q\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":null},\"who\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\\u003cme\\u003e\",\"Flag\":false},\"Offset\":null}}},\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"receive\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":{\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"peer\",\"Flag\":false},\"Offset\":null},\"Generation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Obligation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ask\",\"Flag\":false},\"Offset\":null},\"Operation\":{\"Ref\":\"req\",\"Literal\":null,\"Offset\":null}},\"Bind\":{\"answer\":\"a\"},\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"jump\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":6,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"failed\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"succeeded\"}]}",
+    "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4": "{\"Semantics\":\"alan/1e/v1\",\"Code\":[{\"Op\":\"receive\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":{\"Kind\":\"input\",\"Provenance\":\"local-input\",\"Source\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"local\",\"Flag\":false},\"Offset\":null},\"Generation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Obligation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"signup\",\"Flag\":false},\"Offset\":null},\"Operation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"Offset\":null}},\"Bind\":{\"email\":\"email\",\"name\":\"name\"},\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"emit\",\"Dst\":\"welcome\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":{\"Kind\":\"adapter\",\"Target\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"mail\",\"Flag\":false},\"Offset\":null},\"Generation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Obligation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"send_welcome\",\"Flag\":false},\"Offset\":null},\"Payload\":{\"email\":{\"Ref\":\"email\",\"Literal\":null,\"Offset\":null},\"name\":{\"Ref\":\"name\",\"Literal\":null,\"Offset\":null}}},\"Updates\":{},\"Outcome\":\"\"},{\"Op\":\"receive\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":{\"Kind\":\"adapter\",\"Provenance\":\"runtime-adapter\",\"Source\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"mail\",\"Flag\":false},\"Offset\":null},\"Generation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Obligation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"send_welcome\",\"Flag\":false},\"Offset\":null},\"Operation\":{\"Ref\":\"welcome\",\"Literal\":null,\"Offset\":null}},\"Bind\":{\"message_id\":\"message_id\",\"valid\":\"delivered\"},\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"branch\",\"Dst\":\"\",\"A\":{\"Ref\":\"delivered\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"Offset\":null},\"Target\":4,\"Otherwise\":5,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"succeeded\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"failed\"}],\"Author\":{\"Compiler\":\"alan/author/v1\",\"Name\":\"welcome\",\"Inputs\":{\"ID\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\",\"Record\":{}},\"Outputs\":{\"ID\":\"86934e9e0b8e0d115ba65293b0216c6b2fd1e0f568f71666b460e7f790c6c20f\",\"Record\":{\"message_id\":{\"Kind\":\"string\",\"MaxBytes\":160,\"Enum\":null}}},\"Templates\":{},\"Positions\":[\"steps/0:receive:signups\",\"steps/1:request:send_welcomewelcome\",\"steps/2:await:send_welcome\",\"steps/3:if\",\"steps/3:if/then/0:end:\",\"steps/3:if/else/0:end:\"],\"Labels\":{},\"Effects\":{\"send_welcome\":{\"Capability\":\"mail\",\"Input\":{\"ID\":\"bcd7d4ae1f82f32e39785594c0c159ee42893201f8c1d48b9cd9b552070c991e\",\"Record\":{\"email\":{\"Kind\":\"string\",\"MaxBytes\":128,\"Enum\":null},\"name\":{\"Kind\":\"string\",\"MaxBytes\":64,\"Enum\":null}}},\"Output\":{\"ID\":\"86934e9e0b8e0d115ba65293b0216c6b2fd1e0f568f71666b460e7f790c6c20f\",\"Record\":{\"message_id\":{\"Kind\":\"string\",\"MaxBytes\":160,\"Enum\":null}}}}},\"Ports\":{\"signups\":{\"Peer\":\"local\",\"Obligation\":\"signup\",\"Send\":{\"ID\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\",\"Record\":{}},\"Receive\":{\"ID\":\"bcd7d4ae1f82f32e39785594c0c159ee42893201f8c1d48b9cd9b552070c991e\",\"Record\":{\"email\":{\"Kind\":\"string\",\"MaxBytes\":128,\"Enum\":null},\"name\":{\"Kind\":\"string\",\"MaxBytes\":64,\"Enum\":null}}},\"Local\":true,\"SendUsed\":false,\"ReceiveUsed\":true}},\"Receives\":{\"0\":{\"ID\":\"bcd7d4ae1f82f32e39785594c0c159ee42893201f8c1d48b9cd9b552070c991e\",\"Record\":{\"email\":{\"Kind\":\"string\",\"MaxBytes\":128,\"Enum\":null},\"name\":{\"Kind\":\"string\",\"MaxBytes\":64,\"Enum\":null}}},\"2\":{\"ID\":\"8cb8226854d1a54c7c37e5971d2ce023f9778c4365b874ef4ee1de915116490c\",\"Record\":{\"disposition\":{\"Kind\":\"string\",\"MaxBytes\":128,\"Enum\":null},\"message_id\":{\"Kind\":\"string\",\"MaxBytes\":160,\"Enum\":null},\"valid\":{\"Kind\":\"bool\",\"MaxBytes\":0,\"Enum\":null}}}}}}",
+    "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1": "{\"Semantics\":\"alan/1d/v1\",\"Code\":[{\"Op\":\"set\",\"Dst\":\"x\",\"A\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"add\",\"Dst\":\"x\",\"A\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"inc\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"branch\",\"Dst\":\"\",\"A\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Target\":3,\"Otherwise\":7,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"emit\",\"Dst\":\"req\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":{\"Kind\":\"message\",\"Target\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"peer\",\"Flag\":false},\"Offset\":null},\"Generation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Obligation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ask\",\"Flag\":false},\"Offset\":null},\"Payload\":{\"q\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":null},\"who\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\\u003cme\\u003e\",\"Flag\":false},\"Offset\":null}}},\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"receive\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":{\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"peer\",\"Flag\":false},\"Offset\":null},\"Generation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Obligation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ask\",\"Flag\":false},\"Offset\":null},\"Operation\":{\"Ref\":\"req\",\"Literal\":null,\"Offset\":null}},\"Bind\":{\"answer\":\"a\"},\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"jump\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":6,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"failed\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"succeeded\"}]}"
+  },
+  "suite": "reduce",
+  "vectors": [
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":1,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/ask/succeeds/1",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch taken, message answered",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":0,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 1
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":2,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/ask/succeeds/2",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch taken, message answered",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":1,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 2
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":3,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/ask/succeeds/3",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch taken, message answered",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":2,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 3
+    },
+    {
+      "expect": {
+        "intents": "[{\"ID\":\"[\\\"asker\\\",1,4,0]\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Sequence\":4,\"Ordinal\":0,\"Kind\":\"message\",\"Target\":\"peer\",\"Generation\":1,\"Obligation\":\"ask\",\"Payload\":{\"q\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false},\"who\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\\u003cme\\u003e\",\"Flag\":false}}}]",
+        "ok": true,
+        "successor": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/ask/succeeds/4",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch taken, message answered",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":3,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 4
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":5,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/ask/succeeds/5",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch taken, message answered",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,4,0]\",\"Payload\":{\"answer\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false}}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":6,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/ask/succeeds/6",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch taken, message answered",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":5,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 6
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":6,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"failed\"}"
+      },
+      "id": "reduce/ask/succeeds/7",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch taken, message answered",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":6,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 7
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":1,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/ask/fails/1",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch not taken",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":0,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 1
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":2,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/ask/fails/2",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch not taken",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":1,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 2
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":7,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/ask/fails/3",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch not taken",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":2,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 3
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":7,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"succeeded\"}"
+      },
+      "id": "reduce/ask/fails/4",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "raw program, branch not taken",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":7,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 4
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":5,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/accept/extra-payload",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "payload fields that are not bound are ignored",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,4,0]\",\"Payload\":{\"answer\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"extra\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true}}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":1,\"Data\":{\"x\":{\"Kind\":\"int\",\"Number\":8,\"Text\":\"\",\"Flag\":false},\"y\":{\"Kind\":\"int\",\"Number\":-42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/accept/offset",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "an operand offset adds to an integer",
+      "observation": null,
+      "program_id": "2935215957aa90d6918f431ab46df4d6152b470ce100db340f171f3dc49431d7",
+      "projection": "{\"PC\":0,\"Data\":{\"x\":{\"Kind\":\"int\",\"Number\":8,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 1
+    },
+    {
+      "expect": {
+        "errors": [
+          "closed"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/closed",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "a closed run does not reduce",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":7,\"Data\":{},\"Status\":\"succeeded\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 9
+    },
+    {
+      "expect": {
+        "errors": [
+          "ineligible"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/observation-not-receiving",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "an observation offered to a non-receive instruction",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,4,0]\",\"Payload\":{\"answer\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false}}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":0,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 1
+    },
+    {
+      "expect": {
+        "errors": [
+          "ineligible"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/receive-without-observation",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "a receive needs an observation",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "errors": [
+          "ineligible"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/wrong-run",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "an observation for another generation",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":2},\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,4,0]\",\"Payload\":{\"answer\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false}}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "errors": [
+          "ineligible"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/wrong-operation",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "an answer correlated to another request",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,3,0]\",\"Payload\":{\"answer\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false}}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "errors": [
+          "ineligible"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/wrong-provenance",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "provenance must match",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Kind\":\"message\",\"Provenance\":\"request\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,4,0]\",\"Payload\":{\"answer\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false}}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "errors": [
+          "ineligible"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/unbound-field",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "a bound field missing from the payload",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,4,0]\",\"Payload\":{}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "errors": [
+          "limit"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/add-overflow",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "integer overflow is a limit error",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":1,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":9223372036854775807,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 2
+    },
+    {
+      "expect": {
+        "errors": [
+          "invalid"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/missing-reference",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "a reference to absent data",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":1,\"Data\":{\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 2
+    },
+    {
+      "expect": {
+        "errors": [
+          "invalid"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/type-mismatch",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "add needs integers",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":1,\"Data\":{\"inc\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"1\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 2
+    },
+    {
+      "expect": {
+        "errors": [
+          "invalid"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/sequence-zero",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "sequences start at 1",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":0,\"Data\":{},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 0
+    },
+    {
+      "expect": {
+        "errors": [
+          "invalid"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/pc-range",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "program counter outside the program",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":8,\"Data\":{},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 1
+    },
+    {
+      "expect": {
+        "errors": [
+          "version"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/semantics",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "unsupported semantics",
+      "observation": null,
+      "program_id": "358173d758307d55fd13db40a6a48a8ed7b13594b3380623c96c88a63aa4ea3c",
+      "projection": "{\"PC\":0,\"Data\":{},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 1
+    },
+    {
+      "expect": {
+        "errors": [
+          "ineligible",
+          "limit"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/observation-bytes",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 64,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "an observation over MaxObservationBytes is ineligible",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,4,0]\",\"Payload\":{\"answer\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false}}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "errors": [
+          "limit"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/output-bytes",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 64,
+        "max_program_bytes": 1048576
+      },
+      "note": "intents over MaxOutputBytes",
+      "observation": null,
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":3,\"Data\":{\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 4
+    },
+    {
+      "expect": {
+        "errors": [
+          "limit"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/data-bytes",
+      "limits": {
+        "max_data_bytes": 96,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "a projection over MaxDataBytes",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,4,0]\",\"Payload\":{\"answer\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false}}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "errors": [
+          "limit"
+        ],
+        "ok": false
+      },
+      "id": "reduce/reject/program-bytes",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 128
+      },
+      "note": "a program over MaxProgramBytes",
+      "observation": "{\"ID\":\"obs-1\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":\"peer\",\"SourceGeneration\":1,\"Obligation\":\"ask\",\"Operation\":\"[\\\"asker\\\",1,4,0]\",\"Payload\":{\"answer\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false}}}",
+      "program_id": "d7c73eb25029bf516fcba09c00562e5c6ddbc390e8dffec03a9b8dcb334a20b1",
+      "projection": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "asker"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":1,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-delivered/1",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 1 of fixture welcome-delivered; Replay makes this call",
+      "observation": "{\"ID\":\"[\\\"observation\\\",\\\"input\\\",\\\"signup:ada\\\"]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Kind\":\"input\",\"Provenance\":\"local-input\",\"Source\":\"local\",\"SourceGeneration\":1,\"Obligation\":\"signup\",\"Operation\":\"\",\"Payload\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}}}",
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":0,\"Data\":{},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 1
+    },
+    {
+      "expect": {
+        "intents": "[{\"ID\":\"[\\\"welcomer\\\",1,2,0]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Sequence\":2,\"Ordinal\":0,\"Kind\":\"adapter\",\"Target\":\"mail\",\"Generation\":1,\"Obligation\":\"send_welcome\",\"Payload\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}}}]",
+        "ok": true,
+        "successor": "{\"PC\":2,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-delivered/2",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 2 of fixture welcome-delivered; Replay makes this call",
+      "observation": null,
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":1,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 2
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":3,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-delivered/3",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 3 of fixture welcome-delivered; Replay makes this call",
+      "observation": "{\"ID\":\"[\\\"observation\\\",\\\"adapter\\\",\\\"[\\\\\\\"welcomer\\\\\\\",1,2,0]\\\"]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Kind\":\"adapter\",\"Provenance\":\"runtime-adapter\",\"Source\":\"mail\",\"SourceGeneration\":1,\"Obligation\":\"send_welcome\",\"Operation\":\"[\\\"welcomer\\\",1,2,0]\",\"Payload\":{\"disposition\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"validated\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"valid\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true}}}",
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":2,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 3
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":4,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-delivered/4",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 4 of fixture welcome-delivered; Replay makes this call",
+      "observation": null,
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":3,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 4
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":4,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"succeeded\"}"
+      },
+      "id": "reduce/store/welcome-delivered/5",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 5 of fixture welcome-delivered; Replay makes this call",
+      "observation": null,
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":4,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 5
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":1,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-unknown/1",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 1 of fixture welcome-unknown; Replay makes this call",
+      "observation": "{\"ID\":\"[\\\"observation\\\",\\\"input\\\",\\\"signup:ada\\\"]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Kind\":\"input\",\"Provenance\":\"local-input\",\"Source\":\"local\",\"SourceGeneration\":1,\"Obligation\":\"signup\",\"Operation\":\"\",\"Payload\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}}}",
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":0,\"Data\":{},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 1
+    },
+    {
+      "expect": {
+        "intents": "[{\"ID\":\"[\\\"welcomer\\\",1,2,0]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Sequence\":2,\"Ordinal\":0,\"Kind\":\"adapter\",\"Target\":\"mail\",\"Generation\":1,\"Obligation\":\"send_welcome\",\"Payload\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}}}]",
+        "ok": true,
+        "successor": "{\"PC\":2,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-unknown/2",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 2 of fixture welcome-unknown; Replay makes this call",
+      "observation": null,
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":1,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 2
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":1,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-refused/1",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 1 of fixture welcome-refused; Replay makes this call",
+      "observation": "{\"ID\":\"[\\\"observation\\\",\\\"input\\\",\\\"signup:ada\\\"]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Kind\":\"input\",\"Provenance\":\"local-input\",\"Source\":\"local\",\"SourceGeneration\":1,\"Obligation\":\"signup\",\"Operation\":\"\",\"Payload\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}}}",
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":0,\"Data\":{},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 1
+    },
+    {
+      "expect": {
+        "intents": "[{\"ID\":\"[\\\"welcomer\\\",1,2,0]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Sequence\":2,\"Ordinal\":0,\"Kind\":\"adapter\",\"Target\":\"mail\",\"Generation\":1,\"Obligation\":\"send_welcome\",\"Payload\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}}}]",
+        "ok": true,
+        "successor": "{\"PC\":2,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-refused/2",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 2 of fixture welcome-refused; Replay makes this call",
+      "observation": null,
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":1,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 2
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":3,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-refused/3",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 3 of fixture welcome-refused; Replay makes this call",
+      "observation": "{\"ID\":\"[\\\"observation\\\",\\\"adapter\\\",\\\"[\\\\\\\"welcomer\\\\\\\",1,2,0]\\\"]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Kind\":\"adapter\",\"Provenance\":\"runtime-adapter\",\"Source\":\"mail\",\"SourceGeneration\":1,\"Obligation\":\"send_welcome\",\"Operation\":\"[\\\"welcomer\\\",1,2,0]\",\"Payload\":{\"disposition\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"outbox_unavailable\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"valid\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false}}}",
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":2,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 3
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":5,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
+      },
+      "id": "reduce/store/welcome-refused/4",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 4 of fixture welcome-refused; Replay makes this call",
+      "observation": null,
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":3,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 4
+    },
+    {
+      "expect": {
+        "intents": "[]",
+        "ok": true,
+        "successor": "{\"PC\":5,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"failed\"}"
+      },
+      "id": "reduce/store/welcome-refused/5",
+      "limits": {
+        "max_data_bytes": 1048576,
+        "max_observation_bytes": 1048576,
+        "max_output_bytes": 1048576,
+        "max_program_bytes": 1048576
+      },
+      "note": "step 5 of fixture welcome-refused; Replay makes this call",
+      "observation": null,
+      "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+      "projection": "{\"PC\":5,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}",
+      "run": {
+        "generation": 1,
+        "subject": "welcomer"
+      },
+      "sequence": 5
+    }
+  ]
+}
