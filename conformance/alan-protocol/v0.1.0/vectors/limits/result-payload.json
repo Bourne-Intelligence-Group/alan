@@ -1,0 +1,444 @@
+{
+  "vector": "v0.1/limits/result-payload",
+  "title": "A world output over 262,144 canonical bytes is classified schema_invalid",
+  "summary": "Program fetch requests effect fetch (capability fetcher; empty input; output fields f1 to f4, strings with max_bytes 65536), awaits it binding valid to ok and disposition to d, and ends. Stores A and B run fetch for alice with grant fetcher. The world applies both calls. To A's call it answers an output in which f1, f2 and f3 are 65,536 copies of a and f4 is 65,471 copies of b (262,144 canonical bytes); to B's call the same output with one more b in f4 (262,145 bytes). A runs, then B runs.",
+  "level": "executor",
+  "clauses": [
+    "ENC-22",
+    "ENC-25",
+    "EFF-5",
+    "VAL-6"
+  ],
+  "depends_on": [],
+  "programs": {
+    "fetch": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {},
+      "effects": {
+        "fetch": {
+          "capability": "fetcher",
+          "input": {},
+          "output": {
+            "f1": {
+              "kind": "str",
+              "max_bytes": 65536
+            },
+            "f2": {
+              "kind": "str",
+              "max_bytes": 65536
+            },
+            "f3": {
+              "kind": "str",
+              "max_bytes": 65536
+            },
+            "f4": {
+              "kind": "str",
+              "max_bytes": 65536
+            }
+          }
+        }
+      },
+      "output": {},
+      "code": [
+        {
+          "op": "request",
+          "effect": "fetch",
+          "payload": {},
+          "dst": "r"
+        },
+        {
+          "op": "await",
+          "effect": "fetch",
+          "request": "r",
+          "bind": {
+            "valid": "ok",
+            "disposition": "d"
+          }
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    }
+  },
+  "world": {
+    "answers": [
+      {
+        "call": {
+          "store": "A",
+          "subject": "alice",
+          "sequence": 1,
+          "ordinal": 0
+        },
+        "applied": true,
+        "answer": {
+          "output": {
+            "f1": {
+              "str": {
+                "$text": [
+                  [
+                    "a",
+                    65536
+                  ]
+                ]
+              }
+            },
+            "f2": {
+              "str": {
+                "$text": [
+                  [
+                    "a",
+                    65536
+                  ]
+                ]
+              }
+            },
+            "f3": {
+              "str": {
+                "$text": [
+                  [
+                    "a",
+                    65536
+                  ]
+                ]
+              }
+            },
+            "f4": {
+              "str": {
+                "$text": [
+                  [
+                    "b",
+                    65471
+                  ]
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "call": {
+          "store": "B",
+          "subject": "alice",
+          "sequence": 1,
+          "ordinal": 0
+        },
+        "applied": true,
+        "answer": {
+          "output": {
+            "f1": {
+              "str": {
+                "$text": [
+                  [
+                    "a",
+                    65536
+                  ]
+                ]
+              }
+            },
+            "f2": {
+              "str": {
+                "$text": [
+                  [
+                    "a",
+                    65536
+                  ]
+                ]
+              }
+            },
+            "f3": {
+              "str": {
+                "$text": [
+                  [
+                    "a",
+                    65536
+                  ]
+                ]
+              }
+            },
+            "f4": {
+              "str": {
+                "$text": [
+                  [
+                    "b",
+                    65472
+                  ]
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "A",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "fetch",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": [
+            "fetcher"
+          ]
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "create",
+      "store": "B",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "fetch",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": [
+            "fetcher"
+          ]
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "run",
+      "store": "A",
+      "args": {
+        "max_steps": 10
+      },
+      "expect": {
+        "result": {
+          "steps": 3,
+          "quiescent": true
+        },
+        "dispatches": [
+          {
+            "call": {
+              "store": "A",
+              "subject": "alice",
+              "sequence": 1,
+              "ordinal": 0
+            },
+            "effect": "fetch",
+            "capability": "fetcher",
+            "payload": {}
+          }
+        ],
+        "state": {
+          "runs": {
+            "alice": {
+              "status": "succeeded",
+              "data": {
+                "r": {
+                  "intent_identity_of": {
+                    "store": "A",
+                    "subject": "alice",
+                    "sequence": 1,
+                    "ordinal": 0
+                  }
+                },
+                "ok": {
+                  "bool": true
+                },
+                "d": {
+                  "str": "validated"
+                }
+              }
+            }
+          },
+          "calls": [
+            {
+              "call": {
+                "store": "A",
+                "subject": "alice",
+                "sequence": 1,
+                "ordinal": 0
+              },
+              "state": "settled",
+              "settlement": "world",
+              "result": {
+                "valid": {
+                  "bool": true
+                },
+                "disposition": {
+                  "str": "validated"
+                },
+                "f1": {
+                  "str": {
+                    "$text": [
+                      [
+                        "a",
+                        65536
+                      ]
+                    ]
+                  }
+                },
+                "f2": {
+                  "str": {
+                    "$text": [
+                      [
+                        "a",
+                        65536
+                      ]
+                    ]
+                  }
+                },
+                "f3": {
+                  "str": {
+                    "$text": [
+                      [
+                        "a",
+                        65536
+                      ]
+                    ]
+                  }
+                },
+                "f4": {
+                  "str": {
+                    "$text": [
+                      [
+                        "b",
+                        65471
+                      ]
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "op": "run",
+      "store": "B",
+      "args": {
+        "max_steps": 10
+      },
+      "expect": {
+        "result": {
+          "steps": 3,
+          "quiescent": true
+        },
+        "dispatches": [
+          {
+            "call": {
+              "store": "B",
+              "subject": "alice",
+              "sequence": 1,
+              "ordinal": 0
+            },
+            "effect": "fetch",
+            "capability": "fetcher",
+            "payload": {}
+          }
+        ],
+        "state": {
+          "runs": {
+            "alice": {
+              "status": "succeeded",
+              "data": {
+                "r": {
+                  "intent_identity_of": {
+                    "store": "B",
+                    "subject": "alice",
+                    "sequence": 1,
+                    "ordinal": 0
+                  }
+                },
+                "ok": {
+                  "bool": false
+                },
+                "d": {
+                  "str": "schema_invalid"
+                }
+              }
+            }
+          },
+          "calls": [
+            {
+              "call": {
+                "store": "B",
+                "subject": "alice",
+                "sequence": 1,
+                "ordinal": 0
+              },
+              "state": "settled",
+              "settlement": "world",
+              "result": {
+                "valid": {
+                  "bool": false
+                },
+                "disposition": {
+                  "str": "schema_invalid"
+                },
+                "f1": {
+                  "str": ""
+                },
+                "f2": {
+                  "str": ""
+                },
+                "f3": {
+                  "str": ""
+                },
+                "f4": {
+                  "str": ""
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.0",
+      "sha256": "873936e13ea11f8546f3b99ce99ae1c249aece883425745939f6359f3fb4674c"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session r3a",
+        "model": "claude-opus-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round3.md"
+      },
+      {
+        "reviewer": "blind agent session r3b",
+        "model": "claude-sonnet-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round3.md"
+      }
+    ],
+    "notes": "Derived blind against 0.1.0-draft.4 at 2c5069c0fca3; pinned to 26d284b2b193, which differs only by the round-3 clarifications (reviews/2026-12-21-round3.md), which alter no expectation. Approved with specification 0.1.0 (decision 0005); re-pinned to it, since decisions 0004 and 0005 alter no expectation in this vector."
+  }
+}
