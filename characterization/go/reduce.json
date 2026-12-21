@@ -1,5 +1,7 @@
 {
-  "format": "alan-conformance/v1",
+  "format": "alan-go-characterization/v1",
+  "normative": false,
+  "notice": "NOT NORMATIVE. Records what the Go runtime did when generated; computed from it, not reviewed. Not conformance vectors and not evidence of protocol conformance. The protocol and its normative vectors are in alan-protocol.",
   "programs": {
     "2935215957aa90d6918f431ab46df4d6152b470ce100db340f171f3dc49431d7": "{\"Semantics\":\"alan/1d/v1\",\"Code\":[{\"Op\":\"set\",\"Dst\":\"y\",\"A\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":-50},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"succeeded\"}]}",
     "358173d758307d55fd13db40a6a48a8ed7b13594b3380623c96c88a63aa4ea3c": "{\"Semantics\":\"alan/0z/v1\",\"Code\":[{\"Op\":\"set\",\"Dst\":\"x\",\"A\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"add\",\"Dst\":\"x\",\"A\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"inc\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"branch\",\"Dst\":\"\",\"A\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Target\":3,\"Otherwise\":7,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"emit\",\"Dst\":\"req\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":{\"Kind\":\"message\",\"Target\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"peer\",\"Flag\":false},\"Offset\":null},\"Generation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Obligation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ask\",\"Flag\":false},\"Offset\":null},\"Payload\":{\"q\":{\"Ref\":\"x\",\"Literal\":null,\"Offset\":null},\"who\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\\u003cme\\u003e\",\"Flag\":false},\"Offset\":null}}},\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"receive\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":{\"Kind\":\"message\",\"Provenance\":\"response\",\"Source\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"peer\",\"Flag\":false},\"Offset\":null},\"Generation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false},\"Offset\":null},\"Obligation\":{\"Ref\":\"\",\"Literal\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ask\",\"Flag\":false},\"Offset\":null},\"Operation\":{\"Ref\":\"req\",\"Literal\":null,\"Offset\":null}},\"Bind\":{\"answer\":\"a\"},\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"jump\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":6,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"failed\"},{\"Op\":\"end\",\"Dst\":\"\",\"A\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"B\":{\"Ref\":\"\",\"Literal\":null,\"Offset\":null},\"Target\":0,\"Otherwise\":0,\"Match\":null,\"Bind\":null,\"Effect\":null,\"Updates\":null,\"Outcome\":\"succeeded\"}]}",
@@ -9,7 +11,7 @@
   "suite": "reduce",
   "vectors": [
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":1,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -32,7 +34,7 @@
       "sequence": 1
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":2,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -55,7 +57,7 @@
       "sequence": 2
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":3,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -78,7 +80,7 @@
       "sequence": 3
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[{\"ID\":\"[\\\"asker\\\",1,4,0]\",\"Run\":{\"Subject\":\"asker\",\"Generation\":1},\"Sequence\":4,\"Ordinal\":0,\"Kind\":\"message\",\"Target\":\"peer\",\"Generation\":1,\"Obligation\":\"ask\",\"Payload\":{\"q\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false},\"who\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\\u003cme\\u003e\",\"Flag\":false}}}]",
         "ok": true,
         "successor": "{\"PC\":4,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -101,7 +103,7 @@
       "sequence": 4
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":5,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -124,7 +126,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":6,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -147,7 +149,7 @@
       "sequence": 6
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":6,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"failed\"}"
@@ -170,7 +172,7 @@
       "sequence": 7
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":1,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -193,7 +195,7 @@
       "sequence": 1
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":2,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -216,7 +218,7 @@
       "sequence": 2
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":7,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -239,7 +241,7 @@
       "sequence": 3
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":7,\"Data\":{\"inc\":{\"Kind\":\"int\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":1,\"Text\":\"\",\"Flag\":false}},\"Status\":\"succeeded\"}"
@@ -262,7 +264,7 @@
       "sequence": 4
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":5,\"Data\":{\"a\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"forty-two \\u003c\\u0026\\u003e\",\"Flag\":false},\"inc\":{\"Kind\":\"int\",\"Number\":41,\"Text\":\"\",\"Flag\":false},\"req\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"asker\\\",1,4,0]\",\"Flag\":false},\"x\":{\"Kind\":\"int\",\"Number\":42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -285,7 +287,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":1,\"Data\":{\"x\":{\"Kind\":\"int\",\"Number\":8,\"Text\":\"\",\"Flag\":false},\"y\":{\"Kind\":\"int\",\"Number\":-42,\"Text\":\"\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -308,7 +310,7 @@
       "sequence": 1
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "closed"
         ],
@@ -332,7 +334,7 @@
       "sequence": 9
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "ineligible"
         ],
@@ -356,7 +358,7 @@
       "sequence": 1
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "ineligible"
         ],
@@ -380,7 +382,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "ineligible"
         ],
@@ -404,7 +406,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "ineligible"
         ],
@@ -428,7 +430,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "ineligible"
         ],
@@ -452,7 +454,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "ineligible"
         ],
@@ -476,7 +478,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "limit"
         ],
@@ -500,7 +502,7 @@
       "sequence": 2
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "invalid"
         ],
@@ -524,7 +526,7 @@
       "sequence": 2
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "invalid"
         ],
@@ -548,7 +550,7 @@
       "sequence": 2
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "invalid"
         ],
@@ -572,7 +574,7 @@
       "sequence": 0
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "invalid"
         ],
@@ -596,7 +598,7 @@
       "sequence": 1
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "version"
         ],
@@ -620,7 +622,7 @@
       "sequence": 1
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "ineligible",
           "limit"
@@ -645,7 +647,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "limit"
         ],
@@ -669,7 +671,7 @@
       "sequence": 4
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "limit"
         ],
@@ -693,7 +695,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "errors": [
           "limit"
         ],
@@ -717,7 +719,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":1,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -740,7 +742,7 @@
       "sequence": 1
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[{\"ID\":\"[\\\"welcomer\\\",1,2,0]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Sequence\":2,\"Ordinal\":0,\"Kind\":\"adapter\",\"Target\":\"mail\",\"Generation\":1,\"Obligation\":\"send_welcome\",\"Payload\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}}}]",
         "ok": true,
         "successor": "{\"PC\":2,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -763,7 +765,7 @@
       "sequence": 2
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":3,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -786,7 +788,7 @@
       "sequence": 3
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":4,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -809,7 +811,7 @@
       "sequence": 4
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":4,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"succeeded\"}"
@@ -832,7 +834,7 @@
       "sequence": 5
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":1,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -855,7 +857,7 @@
       "sequence": 1
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[{\"ID\":\"[\\\"welcomer\\\",1,2,0]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Sequence\":2,\"Ordinal\":0,\"Kind\":\"adapter\",\"Target\":\"mail\",\"Generation\":1,\"Obligation\":\"send_welcome\",\"Payload\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}}}]",
         "ok": true,
         "successor": "{\"PC\":2,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -878,7 +880,7 @@
       "sequence": 2
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":1,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -901,7 +903,7 @@
       "sequence": 1
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[{\"ID\":\"[\\\"welcomer\\\",1,2,0]\",\"Run\":{\"Subject\":\"welcomer\",\"Generation\":1},\"Sequence\":2,\"Ordinal\":0,\"Kind\":\"adapter\",\"Target\":\"mail\",\"Generation\":1,\"Obligation\":\"send_welcome\",\"Payload\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false}}}]",
         "ok": true,
         "successor": "{\"PC\":2,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -924,7 +926,7 @@
       "sequence": 2
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":3,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -947,7 +949,7 @@
       "sequence": 3
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":5,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}"
@@ -970,7 +972,7 @@
       "sequence": 4
     },
     {
-      "expect": {
+      "go_observed": {
         "intents": "[]",
         "ok": true,
         "successor": "{\"PC\":5,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"failed\"}"

@@ -1,20 +1,20 @@
 package executor_test
 
-// Go characterization vectors (docs/conformance-vectors.md). They record what
+// Go characterization vectors (docs/protocol-conformance.md). They record what
 // this implementation does and are not normative: expected outcomes for
 // conformance come from the protocol specification, not from this file.
 //
-// TestConformanceVectors computes every vector in conformance/v1 from this
+// TestGoCharacterization computes every vector in characterization/go from this
 // Go implementation and fails if the committed files differ. Regenerate the
 // JSON with
 //
-//	go test ./internal/executor -run TestConformanceVectors -args -update-conformance
+//	go test ./internal/executor -run TestGoCharacterization -args -update-characterization
 //
 // and review the diff: a changed vector means Go's observable behavior
 // changed.
 // The store fixtures are made once and kept: a store has a random namespace,
 // so remaking it changes every byte. Make them again only on purpose, with
-// -update-conformance-stores (which implies -update-conformance).
+// -update-characterization-stores (which implies -update-characterization).
 
 import (
 	"bytes"
@@ -43,17 +43,21 @@ import (
 )
 
 var (
-	updateConformance       = flag.Bool("update-conformance", false, "rewrite conformance/v1 from this implementation")
-	updateConformanceStores = flag.Bool("update-conformance-stores", false, "remake the conformance store fixtures (changes every byte)")
+	updateCharacterization       = flag.Bool("update-characterization", false, "rewrite characterization/go from this implementation")
+	updateCharacterizationStores = flag.Bool("update-characterization-stores", false, "remake the characterization store fixtures (changes every byte)")
 )
+
+// characterizationNotice is written into every file so that no copy of it can
+// be read as conformance evidence.
+const characterizationNotice = "NOT NORMATIVE. Records what the Go runtime did when generated; computed from it, not reviewed. Not conformance vectors and not evidence of protocol conformance. The protocol and its normative vectors are in alan-protocol."
 
 const (
-	conformanceDir    = "../../conformance/v1"
-	conformanceFormat = "alan-conformance/v1"
+	characterizationDir    = "../../characterization/go"
+	characterizationFormat = "alan-go-characterization/v1"
 )
 
-func TestConformanceVectors(t *testing.T) {
-	if *updateConformanceStores {
+func TestGoCharacterization(t *testing.T) {
+	if *updateCharacterizationStores {
 		makeConformanceStores(t)
 	}
 	reducePrograms = programTable{}
@@ -66,9 +70,9 @@ func TestConformanceVectors(t *testing.T) {
 		{"reduce", reduceVectors(t)},
 		{"stores", storeVectors(t)},
 	}
-	manifest := map[string]any{"format": conformanceFormat, "reference": "github.com/Bourne-Intelligence-Group/alan", "suites": []any{}}
+	manifest := map[string]any{"format": characterizationFormat, "normative": false, "notice": characterizationNotice, "implementation": "github.com/Bourne-Intelligence-Group/alan", "suites": []any{}}
 	for _, s := range suites {
-		body := map[string]any{"format": conformanceFormat, "suite": s.name, "vectors": s.vectors}
+		body := map[string]any{"format": characterizationFormat, "normative": false, "notice": characterizationNotice, "suite": s.name, "vectors": s.vectors}
 		if s.name == "reduce" {
 			body["programs"] = reducePrograms
 		}
@@ -83,8 +87,8 @@ func TestConformanceVectors(t *testing.T) {
 
 func checkConformanceFile(t *testing.T, name string, raw []byte) {
 	t.Helper()
-	path := filepath.Join(conformanceDir, name)
-	if *updateConformance || *updateConformanceStores {
+	path := filepath.Join(characterizationDir, name)
+	if *updateCharacterization || *updateCharacterizationStores {
 		if err := os.WriteFile(path, raw, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -92,10 +96,10 @@ func checkConformanceFile(t *testing.T, name string, raw []byte) {
 	}
 	have, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("%s: %v (regenerate with -args -update-conformance)", name, err)
+		t.Fatalf("%s: %v (regenerate with -args -update-characterization)", name, err)
 	}
 	if !bytes.Equal(have, raw) {
-		t.Fatalf("%s no longer matches this implementation; review the change and regenerate with -args -update-conformance", name)
+		t.Fatalf("%s no longer matches this implementation; review the change and regenerate with -args -update-characterization", name)
 	}
 }
 
@@ -210,7 +214,7 @@ func valueVectors(t *testing.T) []map[string]any {
 			expect["valid"] = value.Valid()
 			expect["canonical"] = canonical(t, value)
 		}
-		v["expect"] = expect
+		v["go_observed"] = expect
 		out = append(out, v)
 	}
 	return out
@@ -283,7 +287,7 @@ func programVectors(t *testing.T) []map[string]any {
 		v := map[string]any{"id": "program/" + c.id, "note": c.note}
 		bytesField(v, c.raw)
 		expect := map[string]any{"program_id": programID(c.raw)}
-		p, err := executor.DecodeProgramForConformance(c.raw)
+		p, err := executor.DecodeProgramForCharacterization(c.raw)
 		if err != nil {
 			expect["accepted"] = false
 			expect["errors"] = errorClasses(err)
@@ -292,7 +296,7 @@ func programVectors(t *testing.T) []map[string]any {
 			expect["semantics"] = p.Semantics
 			expect["canonical"] = canonical(t, p)
 		}
-		v["expect"] = expect
+		v["go_observed"] = expect
 		out = append(out, v)
 	}
 	return out
@@ -341,9 +345,9 @@ func reduceVector(t *testing.T, c reduceCase) (map[string]any, executor.Reductio
 	}
 	r, err := executor.Reduce(c.program, c.projection, c.observation, c.run, c.sequence, c.limits)
 	if err != nil {
-		v["expect"] = map[string]any{"ok": false, "errors": errorClasses(err)}
+		v["go_observed"] = map[string]any{"ok": false, "errors": errorClasses(err)}
 	} else {
-		v["expect"] = map[string]any{"ok": true, "successor": canonical(t, r.Projection), "intents": canonical(t, r.Intents)}
+		v["go_observed"] = map[string]any{"ok": true, "successor": canonical(t, r.Projection), "intents": canonical(t, r.Intents)}
 	}
 	return v, r, err
 }
@@ -456,8 +460,8 @@ func welcomeArtifact(t *testing.T) author.Artifact {
 	return a
 }
 
-// conformanceStores names each fixture and how its adapter answers.
-var conformanceStores = []struct {
+// characterizationStores names each fixture and how its adapter answers.
+var characterizationStores = []struct {
 	name, note string
 	answer     func(context.Context, effects.Request) (map[string]schema.Value, error)
 }{
@@ -473,8 +477,8 @@ var conformanceStores = []struct {
 }
 
 func makeConformanceStores(t *testing.T) {
-	ctx := executor.ProductionFormatsForConformance(context.Background())
-	for _, s := range conformanceStores {
+	ctx := executor.ProductionFormatsForCharacterization(context.Background())
+	for _, s := range characterizationStores {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "store.sqlite")
 		p, err := author.Application{"welcomer": {Artifact: welcomeArtifact(t)}}.Provision()
@@ -511,7 +515,7 @@ func makeConformanceStores(t *testing.T) {
 		if err = z.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if err = os.WriteFile(filepath.Join(conformanceDir, "stores", s.name+".sqlite.gz"), b.Bytes(), 0o644); err != nil {
+		if err = os.WriteFile(filepath.Join(characterizationDir, "stores", s.name+".sqlite.gz"), b.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -520,9 +524,9 @@ func makeConformanceStores(t *testing.T) {
 // openFixture unpacks a fixture into a fresh directory and returns its path.
 func openFixture(t *testing.T, name string) string {
 	t.Helper()
-	f, err := os.Open(filepath.Join(conformanceDir, "stores", name+".sqlite.gz"))
+	f, err := os.Open(filepath.Join(characterizationDir, "stores", name+".sqlite.gz"))
 	if err != nil {
-		t.Fatalf("%v (make the fixtures with -args -update-conformance-stores)", err)
+		t.Fatalf("%v (make the fixtures with -args -update-characterization-stores)", err)
 	}
 	defer f.Close()
 	z, err := gzip.NewReader(f)
@@ -588,7 +592,7 @@ func storeFormat(t *testing.T, path string) int64 {
 
 func storeVectors(t *testing.T) []map[string]any {
 	out := []map[string]any{}
-	for _, s := range conformanceStores {
+	for _, s := range characterizationStores {
 		path := openFixture(t, s.name)
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -599,7 +603,7 @@ func storeVectors(t *testing.T) []map[string]any {
 		if base["accepted"] != true {
 			t.Fatalf("%s: fixture is not accepted: %v", s.name, base)
 		}
-		out = append(out, map[string]any{"id": "store/" + s.name, "note": s.note, "fixture": fixture, "sqlite_sha256": programID(raw), "format": storeFormat(t, path), "mutation": nil, "expect": base})
+		out = append(out, map[string]any{"id": "store/" + s.name, "note": s.note, "fixture": fixture, "sqlite_sha256": programID(raw), "format": storeFormat(t, path), "mutation": nil, "go_observed": base})
 		for _, m := range storeMutations {
 			copyPath := openFixture(t, s.name)
 			db, err := sql.Open("sqlite3", copyPath)
@@ -618,7 +622,7 @@ func storeVectors(t *testing.T) []map[string]any {
 			if n == 0 {
 				continue
 			}
-			out = append(out, map[string]any{"id": "store/" + s.name + "/" + m.id, "note": m.note, "fixture": fixture, "mutation": m.sql, "expect": replayVerdict(t, copyPath)})
+			out = append(out, map[string]any{"id": "store/" + s.name + "/" + m.id, "note": m.note, "fixture": fixture, "mutation": m.sql, "go_observed": replayVerdict(t, copyPath)})
 		}
 	}
 	return out
@@ -629,7 +633,7 @@ func storeVectors(t *testing.T) []map[string]any {
 // and selected observations read from the store.
 func storeTraces(t *testing.T) []map[string]any {
 	out := []map[string]any{}
-	for _, s := range conformanceStores {
+	for _, s := range characterizationStores {
 		path := openFixture(t, s.name)
 		db, err := sql.Open("sqlite3", path)
 		if err != nil {
@@ -639,7 +643,7 @@ func storeTraces(t *testing.T) []map[string]any {
 		if err = db.QueryRow(`SELECT p.bytes, r.initial FROM runs r JOIN programs p ON p.id = r.program_id WHERE r.subject = ? AND r.generation = ?`, welcomeRun.Subject, welcomeRun.Generation).Scan(&programRaw, &initialRaw); err != nil {
 			t.Fatal(err)
 		}
-		p, err := executor.DecodeProgramForConformance(programRaw)
+		p, err := executor.DecodeProgramForCharacterization(programRaw)
 		if err != nil {
 			t.Fatal(err)
 		}

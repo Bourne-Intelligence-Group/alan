@@ -1,0 +1,32 @@
+{
+  "format": "alan-go-characterization/v1",
+  "implementation": "github.com/Bourne-Intelligence-Group/alan",
+  "normative": false,
+  "notice": "NOT NORMATIVE. Records what the Go runtime did when generated; computed from it, not reviewed. Not conformance vectors and not evidence of protocol conformance. The protocol and its normative vectors are in alan-protocol.",
+  "suites": [
+    {
+      "file": "values.json",
+      "sha256": "1a33534bdb3caf3bbad8271328eaf2158845121d778b4d6b5e61e0c307d78c3b",
+      "suite": "values",
+      "vectors": 27
+    },
+    {
+      "file": "programs.json",
+      "sha256": "8b1ed0e9362328ac0fa9fe7add94171fa856209aa175da18baaf47a090c4730d",
+      "suite": "programs",
+      "vectors": 12
+    },
+    {
+      "file": "reduce.json",
+      "sha256": "a522cf1b46683de115c0b08989777c0a100e1e205f322b4569b3ce28bcd1350f",
+      "suite": "reduce",
+      "vectors": 42
+    },
+    {
+      "file": "stores.json",
+      "sha256": "2ca955e5500105c3d8ca1abf3074358e44db4a39a09f06e98d982f74e8c03d49",
+      "suite": "stores",
+      "vectors": 28
+    }
+  ]
+}
