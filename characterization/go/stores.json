@@ -1,0 +1,398 @@
+{
+  "format": "alan-go-characterization/v1",
+  "normative": false,
+  "notice": "NOT NORMATIVE. Records what the Go runtime did when generated; computed from it, not reviewed. Not conformance vectors and not evidence of protocol conformance. The protocol and its normative vectors are in alan-protocol.",
+  "suite": "stores",
+  "vectors": [
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "format": 126,
+      "go_observed": {
+        "accepted": true,
+        "admission_log": {
+          "anchors": 0,
+          "length": 9,
+          "migration_boundary": 0,
+          "unconsumed_closed": 0
+        },
+        "history_count": 5,
+        "intent_count": 1,
+        "runs": [
+          {
+            "epoch": 1,
+            "generation": 1,
+            "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+            "projection": "{\"PC\":4,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":true},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"welcome/ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"succeeded\"}",
+            "revision": 1,
+            "sequence": 5,
+            "subject": "welcomer"
+          }
+        ]
+      },
+      "id": "store/welcome-delivered",
+      "mutation": null,
+      "note": "the call returns a result; the run succeeds",
+      "sqlite_sha256": "578b81b03bda9a0e98bd2f60308fc0118ef9e3e01b3c860e453b032127bef904"
+    },
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-delivered/observation-payload",
+      "mutation": "UPDATE observations SET descriptor = CAST(replace(CAST(descriptor AS TEXT), 'ada@example.org', 'eve@example.org') AS BLOB) WHERE instr(CAST(descriptor AS TEXT), 'ada@example.org') > 0",
+      "note": "an admitted input's payload is edited"
+    },
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-delivered/history-delete-last",
+      "mutation": "DELETE FROM history WHERE rowid = (SELECT rowid FROM history ORDER BY sequence DESC LIMIT 1)",
+      "note": "the last committed step is deleted"
+    },
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-delivered/history-epoch",
+      "mutation": "UPDATE history SET epoch = epoch + 1 WHERE sequence = 1",
+      "note": "a committed step's epoch is changed"
+    },
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-delivered/run-sequence",
+      "mutation": "UPDATE runs SET sequence = sequence + 1",
+      "note": "the run's current sequence is advanced"
+    },
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-delivered/program-bytes",
+      "mutation": "UPDATE programs SET bytes = CAST(CAST(bytes AS TEXT) || ' ' AS BLOB)",
+      "note": "the retained program bytes are changed"
+    },
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "version"
+        ]
+      },
+      "id": "store/welcome-delivered/format-number",
+      "mutation": "UPDATE metadata SET schema_version = 9999",
+      "note": "the format number is set to one no implementation knows"
+    },
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-delivered/admission-head",
+      "mutation": "DELETE FROM admission_head",
+      "note": "the admission log head is removed"
+    },
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-delivered/adapter-result",
+      "mutation": "UPDATE adapter_results SET descriptor = CAST(replace(CAST(descriptor AS TEXT), 'welcome/', 'forged/') AS BLOB) WHERE instr(CAST(descriptor AS TEXT), 'welcome/') > 0",
+      "note": "a retained adapter result is edited"
+    },
+    {
+      "fixture": "stores/welcome-delivered.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "invalid"
+        ]
+      },
+      "id": "store/welcome-delivered/intent-delete",
+      "mutation": "DELETE FROM intents WHERE rowid = (SELECT min(rowid) FROM intents)",
+      "note": "a committed intent is deleted"
+    },
+    {
+      "fixture": "stores/welcome-unknown.sqlite.gz",
+      "format": 126,
+      "go_observed": {
+        "accepted": true,
+        "admission_log": {
+          "anchors": 0,
+          "length": 5,
+          "migration_boundary": 0,
+          "unconsumed_closed": 0
+        },
+        "history_count": 2,
+        "intent_count": 1,
+        "runs": [
+          {
+            "epoch": 1,
+            "generation": 1,
+            "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+            "projection": "{\"PC\":2,\"Data\":{\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"open\"}",
+            "revision": 1,
+            "sequence": 2,
+            "subject": "welcomer"
+          }
+        ]
+      },
+      "id": "store/welcome-unknown",
+      "mutation": null,
+      "note": "the call fails after it may have sent; the outcome is unknown and the run waits at its await",
+      "sqlite_sha256": "561f3517edcf5aaf09665fb634957d9c299be5ca6cd5b8e56d7547ccf9ec25a3"
+    },
+    {
+      "fixture": "stores/welcome-unknown.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-unknown/observation-payload",
+      "mutation": "UPDATE observations SET descriptor = CAST(replace(CAST(descriptor AS TEXT), 'ada@example.org', 'eve@example.org') AS BLOB) WHERE instr(CAST(descriptor AS TEXT), 'ada@example.org') > 0",
+      "note": "an admitted input's payload is edited"
+    },
+    {
+      "fixture": "stores/welcome-unknown.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-unknown/history-delete-last",
+      "mutation": "DELETE FROM history WHERE rowid = (SELECT rowid FROM history ORDER BY sequence DESC LIMIT 1)",
+      "note": "the last committed step is deleted"
+    },
+    {
+      "fixture": "stores/welcome-unknown.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-unknown/history-epoch",
+      "mutation": "UPDATE history SET epoch = epoch + 1 WHERE sequence = 1",
+      "note": "a committed step's epoch is changed"
+    },
+    {
+      "fixture": "stores/welcome-unknown.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-unknown/run-sequence",
+      "mutation": "UPDATE runs SET sequence = sequence + 1",
+      "note": "the run's current sequence is advanced"
+    },
+    {
+      "fixture": "stores/welcome-unknown.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-unknown/program-bytes",
+      "mutation": "UPDATE programs SET bytes = CAST(CAST(bytes AS TEXT) || ' ' AS BLOB)",
+      "note": "the retained program bytes are changed"
+    },
+    {
+      "fixture": "stores/welcome-unknown.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "version"
+        ]
+      },
+      "id": "store/welcome-unknown/format-number",
+      "mutation": "UPDATE metadata SET schema_version = 9999",
+      "note": "the format number is set to one no implementation knows"
+    },
+    {
+      "fixture": "stores/welcome-unknown.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-unknown/admission-head",
+      "mutation": "DELETE FROM admission_head",
+      "note": "the admission log head is removed"
+    },
+    {
+      "fixture": "stores/welcome-unknown.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "invalid"
+        ]
+      },
+      "id": "store/welcome-unknown/intent-delete",
+      "mutation": "DELETE FROM intents WHERE rowid = (SELECT min(rowid) FROM intents)",
+      "note": "a committed intent is deleted"
+    },
+    {
+      "fixture": "stores/welcome-refused.sqlite.gz",
+      "format": 126,
+      "go_observed": {
+        "accepted": true,
+        "admission_log": {
+          "anchors": 0,
+          "length": 9,
+          "migration_boundary": 0,
+          "unconsumed_closed": 0
+        },
+        "history_count": 5,
+        "intent_count": 1,
+        "runs": [
+          {
+            "epoch": 1,
+            "generation": 1,
+            "program_id": "9aaf2fad3f78b1179f289ce6e1d30cad7c914b47794d241f7b2a0ab1e97af5d4",
+            "projection": "{\"PC\":5,\"Data\":{\"delivered\":{\"Kind\":\"bool\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"email\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"ada@example.org\",\"Flag\":false},\"message_id\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"\",\"Flag\":false},\"name\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"Ada \\u003cLovelace\\u003e\",\"Flag\":false},\"welcome\":{\"Kind\":\"string\",\"Number\":0,\"Text\":\"[\\\"welcomer\\\",1,2,0]\",\"Flag\":false}},\"Status\":\"failed\"}",
+            "revision": 1,
+            "sequence": 5,
+            "subject": "welcomer"
+          }
+        ]
+      },
+      "id": "store/welcome-refused",
+      "mutation": null,
+      "note": "the adapter reports a known outcome without a result; the run fails",
+      "sqlite_sha256": "211da52260601c6b6b5c3dea0de77db924ffc19f569972f4044eafa806df2268"
+    },
+    {
+      "fixture": "stores/welcome-refused.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-refused/observation-payload",
+      "mutation": "UPDATE observations SET descriptor = CAST(replace(CAST(descriptor AS TEXT), 'ada@example.org', 'eve@example.org') AS BLOB) WHERE instr(CAST(descriptor AS TEXT), 'ada@example.org') > 0",
+      "note": "an admitted input's payload is edited"
+    },
+    {
+      "fixture": "stores/welcome-refused.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-refused/history-delete-last",
+      "mutation": "DELETE FROM history WHERE rowid = (SELECT rowid FROM history ORDER BY sequence DESC LIMIT 1)",
+      "note": "the last committed step is deleted"
+    },
+    {
+      "fixture": "stores/welcome-refused.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-refused/history-epoch",
+      "mutation": "UPDATE history SET epoch = epoch + 1 WHERE sequence = 1",
+      "note": "a committed step's epoch is changed"
+    },
+    {
+      "fixture": "stores/welcome-refused.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-refused/run-sequence",
+      "mutation": "UPDATE runs SET sequence = sequence + 1",
+      "note": "the run's current sequence is advanced"
+    },
+    {
+      "fixture": "stores/welcome-refused.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-refused/program-bytes",
+      "mutation": "UPDATE programs SET bytes = CAST(CAST(bytes AS TEXT) || ' ' AS BLOB)",
+      "note": "the retained program bytes are changed"
+    },
+    {
+      "fixture": "stores/welcome-refused.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "version"
+        ]
+      },
+      "id": "store/welcome-refused/format-number",
+      "mutation": "UPDATE metadata SET schema_version = 9999",
+      "note": "the format number is set to one no implementation knows"
+    },
+    {
+      "fixture": "stores/welcome-refused.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "corrupt"
+        ]
+      },
+      "id": "store/welcome-refused/admission-head",
+      "mutation": "DELETE FROM admission_head",
+      "note": "the admission log head is removed"
+    },
+    {
+      "fixture": "stores/welcome-refused.sqlite.gz",
+      "go_observed": {
+        "accepted": false,
+        "errors": [
+          "invalid"
+        ]
+      },
+      "id": "store/welcome-refused/intent-delete",
+      "mutation": "DELETE FROM intents WHERE rowid = (SELECT min(rowid) FROM intents)",
+      "note": "a committed intent is deleted"
+    }
+  ]
+}
