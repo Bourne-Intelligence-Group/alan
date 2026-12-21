@@ -11,7 +11,51 @@ ALAN is moving from "the Go runtime is the reference" to **one protocol with int
 5. **Independent review.** Expected outcomes are derived from the specification, never computed from an implementation. Routine vectors may be reviewed by separate agent sessions if the derivation is blind: the reviewer gets the specification, scenario, initial conditions, operations and scripted effects, never the author's expected outcomes or reasoning, and the two derivations are compared only when both are complete. Consequential or ambiguous cases get review by a different model where practical. Human approval is required for normative specification decisions, unresolved disagreements and changes to protocol guarantees. Each approved vector is pinned to the exact specification revision it was reviewed against.
 6. **This repository's characterization** is merged as a non-normative record (below).
 
-Authorized now: the specification (D1), the vector schema and review procedure (D2), an initial batch of about 25 vectors (D3) and the `alan-python` boundary (D5), all in `alan-protocol`. A harness that runs the vectors against this runtime (D4) is planned and not yet authorized. Not authorized until the specification and the initial batch are reviewed and approved: creating `alan-python`, porting, changing runtime semantics, or introducing a new encoding format. The initial batch is a milestone, not evidence of complete conformance.
+These decisions authorized the specification (D1), the vector schema and review procedure (D2), an initial batch of vectors (D3) and the `alan-python` boundary (D5), all in `alan-protocol`. Protocol 0.1.0 and its 52 vectors were approved on 2026-12-21. The harness that runs them against this runtime (D4, ALN-129) was authorized afterwards and is described [below](#the-conformance-harness). Porting to Python starts in January. Changing runtime semantics or introducing a new encoding format needs its own decision.
+
+## The conformance harness
+
+`TestProtocolConformance` in `internal/executor` runs the approved alan-protocol vectors against this runtime and gives each one a verdict:
+
+- **pass**: every step met its expectation;
+- **fail**: a step did not. The verdict names the first step that differed and what differed;
+- **unsupported**: the harness could not perform a step on this runtime at all, for example a crash point the operation never reached.
+
+The vectors are copied verbatim into [`conformance/alan-protocol/v0.1.0`](../conformance/README.md), pinned to protocol 0.1.0 at alan-protocol commit `8287c88`. `PIN.json` records each file's SHA-256, and the test refuses to run if a vendored file was edited. The verdicts are committed in [`conformance/results/go-0.1.0.json`](../conformance/results/go-0.1.0.json). The test recomputes them and fails when any verdict or detail changes, so a runtime change that fixes or breaks conformance shows up as a diff:
+
+```sh
+go test ./internal/executor -run '^TestProtocolConformance$'                                   # check
+go test ./internal/executor -run '^TestProtocolConformance$' -args -update-protocol-results   # regenerate
+```
+
+A fail is a known gap, never a reason to edit a vector. Vectors change only in alan-protocol, and a new protocol version is vendored next to this one.
+
+### How the harness maps the protocol onto Go
+
+The harness is test code only. It changes no runtime code, format or API.
+
+- **Programs.** Each protocol program is translated instruction for instruction, so program counters and history sequence numbers coincide: `request` becomes an adapter `emit` (target = capability, obligation = effect name), `receive` a local-input receive, and `await` the receive of that request's adapter result. Declarations become author metadata. The initial data a vector gives is declared as the program's `Inputs` record, because Go requires one.
+- **Stores** are created in the default production format (list-segment admission-log stores), or on the release or peer settlement line when the profile asks for those features. Grants become adapter permissions; each declared input obligation gets an input permission.
+- **The world** is one scripted adapter per capability. It records every dispatch it receives, the external effect trace, and answers as the vector scripts. Calls are matched by Go's intent identity `["subject",1,sequence,ordinal]`.
+- **Observable state** is read with `Inspect`: runs, calls, observations, admissions and fences. A call with a dispatch record and no result is `unknown`, because Go waits for its adapters inside `Run`, so the harness never sees one in flight.
+- **Crashes** run in a child process that kills itself with SIGKILL at the crash point. Points before or after a commit use temporary SQLite triggers on the child's connection. Send points are in the world adapter. All stores share the child process, so a crash also ends the owner of every other open store. The harness reopens such a store before its next operation, which raises its epoch by one, and says so in the vector's notes.
+- **Corruption** edits Go's tables directly on a store with no owner. A corruption the tables cannot hold, such as a second dispatch record for one call, satisfies the vector (CORRUPT-3).
+- **Invariants.** INV-3 to INV-9, INV-12 and INV-13 are evaluated over the observable state and the trace. INV-2, INV-10, INV-11, INV-14 and INV-15 cannot be checked from what Go exposes. They are noted, not failed, and the step's other expectations still apply.
+
+Where Go has no counterpart for an argument (an admission's attempt epoch, routes, a statement's issuer, subject or obligation), the harness leaves it out and the vector's notes say so. The vector is then judged by its outcome.
+
+### Results at protocol 0.1.0
+
+30 pass, 22 fail, 0 unsupported. Each failure is filed as an issue (classified under C3, none blocking):
+
+| Issue | Gap | Failing vectors |
+| --- | --- | --- |
+| [#112](https://github.com/Bourne-Intelligence-Group/alan/issues/112) | Pending inputs are consumed in observation-ID order, not admission order | `admit/admission-order` |
+| [#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113) | Peer settlement has no attempt epoch, authority scope, consistency check or contested state, and implies release | `peer/*` except `adopt-fenced` and `fence-unseen-key`; `limits/external-key-identifier` |
+| [#114](https://github.com/Bourne-Intelligence-Group/alan/issues/114) | An adapter can return a reserved disposition | `effects/reserved-disposition` |
+| [#115](https://github.com/Bourne-Intelligence-Group/alan/issues/115) | Size limits are measured in Go's encoding, with Go's bounds | the other eight `limits/*` |
+| [#116](https://github.com/Bourne-Intelligence-Group/alan/issues/116) | Refusal reasons and error classes | `admit/refusal-reasons` |
+| [#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110) | A deleted intent row is not classified as corruption | `replay/corrupt-deleted-intent` |
 
 ## The Go characterization
 

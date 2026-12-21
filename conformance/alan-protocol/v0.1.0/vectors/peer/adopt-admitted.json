@@ -1,0 +1,600 @@
+{
+  "vector": "v0.1/peer/adopt-admitted",
+  "title": "Adopting the peer's applicable admitted statement settles the call with the peer's payload; first statement wins",
+  "summary": "Store A runs echo with the peer_settlement feature only, with a route sending capability mailer to store B, subject bob, obligation mail. Store B runs mailbox for bob. A's run crashes after the world applied the mail call; the world's application is B admitting the mail under the call's external key, with attempt epoch 1 and id m-7. A is opened. Release is attempted on A. B is fenced for the call's key; A adopts the statement the fence returned, then adopts it again, then tries to adopt a statement from B that the key is fenced; then A runs.",
+  "level": "executor",
+  "clauses": [
+    "EFF-4",
+    "EFF-17",
+    "EFF-18",
+    "EFF-19",
+    "EFF-20",
+    "EFF-22",
+    "EFF-24",
+    "EFF-25",
+    "OP-RELEASE-1",
+    "OP-ADOPT-1",
+    "INV-8",
+    "INV-15"
+  ],
+  "depends_on": [],
+  "programs": {
+    "echo": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {
+        "signup": {
+          "email": {
+            "kind": "str",
+            "max_bytes": 64
+          }
+        }
+      },
+      "effects": {
+        "mail": {
+          "capability": "mailer",
+          "input": {
+            "to": {
+              "kind": "str",
+              "max_bytes": 64
+            }
+          },
+          "output": {
+            "id": {
+              "kind": "str",
+              "max_bytes": 32
+            }
+          }
+        }
+      },
+      "output": {
+        "id": {
+          "kind": "str",
+          "max_bytes": 32
+        }
+      },
+      "code": [
+        {
+          "op": "receive",
+          "obligation": "signup",
+          "bind": {
+            "email": "e"
+          }
+        },
+        {
+          "op": "request",
+          "effect": "mail",
+          "payload": {
+            "to": {
+              "ref": "e"
+            }
+          },
+          "dst": "r"
+        },
+        {
+          "op": "await",
+          "effect": "mail",
+          "request": "r",
+          "bind": {
+            "valid": "ok",
+            "id": "mid",
+            "disposition": "d"
+          }
+        },
+        {
+          "op": "branch",
+          "a": {
+            "ref": "ok"
+          },
+          "b": {
+            "lit": {
+              "bool": true
+            }
+          },
+          "target": 4,
+          "otherwise": 6
+        },
+        {
+          "op": "set",
+          "dst": "id",
+          "a": {
+            "ref": "mid"
+          }
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        },
+        {
+          "op": "end",
+          "outcome": "failed"
+        }
+      ]
+    },
+    "mailbox": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {
+        "mail": {
+          "id": {
+            "kind": "str",
+            "max_bytes": 32
+          }
+        }
+      },
+      "effects": {},
+      "output": {},
+      "code": [
+        {
+          "op": "receive",
+          "obligation": "mail",
+          "bind": {
+            "id": "got"
+          }
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    }
+  },
+  "world": {
+    "answers": [
+      {
+        "call": {
+          "store": "A",
+          "subject": "alice",
+          "sequence": 2,
+          "ordinal": 0
+        },
+        "applied": true,
+        "answer": {
+          "none": true
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "A",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": [
+            "peer_settlement"
+          ]
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "echo",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": [
+            "mailer"
+          ]
+        },
+        "routes": {
+          "mailer": {
+            "peer": "B",
+            "subject": "bob",
+            "obligation": "mail"
+          }
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "create",
+      "store": "B",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "bob",
+            "program": "mailbox",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "bob": []
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-1",
+        "logical_id": "signup-ada",
+        "target": "alice",
+        "obligation": "signup",
+        "operation": "submit",
+        "payload": {
+          "email": {
+            "str": "ada@example.org"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "accepted"
+        }
+      }
+    },
+    {
+      "op": "run",
+      "store": "A",
+      "args": {
+        "max_steps": 20
+      },
+      "crash": {
+        "at": "CP-SEND-AFTER",
+        "call": {
+          "store": "A",
+          "subject": "alice",
+          "sequence": 2,
+          "ordinal": 0
+        }
+      },
+      "expect": {
+        "crashed": true,
+        "dispatches": [
+          {
+            "call": {
+              "store": "A",
+              "subject": "alice",
+              "sequence": 2,
+              "ordinal": 0
+            },
+            "effect": "mail",
+            "capability": "mailer",
+            "payload": {
+              "to": {
+                "str": "ada@example.org"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "admit",
+      "store": "B",
+      "args": {
+        "transport_id": {
+          "external_key_of": {
+            "store": "A",
+            "subject": "alice",
+            "sequence": 2,
+            "ordinal": 0
+          }
+        },
+        "logical_id": "mail-1",
+        "target": "bob",
+        "obligation": "mail",
+        "operation": "deliver",
+        "payload": {
+          "id": {
+            "str": "m-7"
+          }
+        },
+        "attempt": 1
+      },
+      "expect": {
+        "result": {
+          "result": "accepted"
+        }
+      }
+    },
+    {
+      "op": "open",
+      "store": "A",
+      "expect": {
+        "result": {
+          "epoch": 2
+        },
+        "dispatches": [],
+        "state": {
+          "calls": [
+            {
+              "call": {
+                "store": "A",
+                "subject": "alice",
+                "sequence": 2,
+                "ordinal": 0
+              },
+              "state": "unknown",
+              "dispatch_epoch": 1
+            }
+          ]
+        },
+        "invariants": [
+          "INV-11",
+          "INV-12"
+        ]
+      }
+    },
+    {
+      "op": "release",
+      "store": "A",
+      "args": {
+        "call": {
+          "store": "A",
+          "subject": "alice",
+          "sequence": 2,
+          "ordinal": 0
+        },
+        "reason": "x"
+      },
+      "expect": {
+        "error": "precondition"
+      }
+    },
+    {
+      "op": "fence",
+      "store": "B",
+      "args": {
+        "key": {
+          "external_key_of": {
+            "store": "A",
+            "subject": "alice",
+            "sequence": 2,
+            "ordinal": 0
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "statement": {
+            "issuer": "B",
+            "key": {
+              "external_key_of": {
+                "store": "A",
+                "subject": "alice",
+                "sequence": 2,
+                "ordinal": 0
+              }
+            },
+            "answer": "admitted",
+            "subject": "bob",
+            "obligation": "mail",
+            "payload": {
+              "id": {
+                "str": "m-7"
+              }
+            },
+            "attempt": 1
+          }
+        }
+      }
+    },
+    {
+      "op": "adopt",
+      "store": "A",
+      "args": {
+        "call": {
+          "store": "A",
+          "subject": "alice",
+          "sequence": 2,
+          "ordinal": 0
+        },
+        "statement": {
+          "from_step": 7
+        }
+      },
+      "expect": {
+        "result": {
+          "record": {
+            "valid": {
+              "bool": true
+            },
+            "disposition": {
+              "str": "validated"
+            },
+            "id": {
+              "str": "m-7"
+            }
+          }
+        },
+        "state": {
+          "calls": [
+            {
+              "call": {
+                "store": "A",
+                "subject": "alice",
+                "sequence": 2,
+                "ordinal": 0
+              },
+              "state": "settled",
+              "settlement": "adopted",
+              "result": {
+                "valid": {
+                  "bool": true
+                },
+                "disposition": {
+                  "str": "validated"
+                },
+                "id": {
+                  "str": "m-7"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "op": "adopt",
+      "store": "A",
+      "args": {
+        "call": {
+          "store": "A",
+          "subject": "alice",
+          "sequence": 2,
+          "ordinal": 0
+        },
+        "statement": {
+          "from_step": 7
+        }
+      },
+      "expect": {
+        "result": {
+          "record": {
+            "valid": {
+              "bool": true
+            },
+            "disposition": {
+              "str": "validated"
+            },
+            "id": {
+              "str": "m-7"
+            }
+          }
+        }
+      }
+    },
+    {
+      "op": "adopt",
+      "store": "A",
+      "args": {
+        "call": {
+          "store": "A",
+          "subject": "alice",
+          "sequence": 2,
+          "ordinal": 0
+        },
+        "statement": {
+          "issuer": "B",
+          "key": {
+            "external_key_of": {
+              "store": "A",
+              "subject": "alice",
+              "sequence": 2,
+              "ordinal": 0
+            }
+          },
+          "answer": "fenced"
+        }
+      },
+      "expect": {
+        "error": "conflict",
+        "state": {
+          "calls": [
+            {
+              "call": {
+                "store": "A",
+                "subject": "alice",
+                "sequence": 2,
+                "ordinal": 0
+              },
+              "state": "settled",
+              "settlement": "adopted",
+              "result": {
+                "valid": {
+                  "bool": true
+                },
+                "disposition": {
+                  "str": "validated"
+                },
+                "id": {
+                  "str": "m-7"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "op": "run",
+      "store": "A",
+      "args": {
+        "max_steps": 20
+      },
+      "expect": {
+        "result": {
+          "steps": 4,
+          "quiescent": true
+        },
+        "dispatches": [],
+        "state": {
+          "runs": {
+            "alice": {
+              "status": "succeeded",
+              "pc": 5,
+              "sequence": 6,
+              "data": {
+                "e": {
+                  "str": "ada@example.org"
+                },
+                "r": {
+                  "intent_identity_of": {
+                    "store": "A",
+                    "subject": "alice",
+                    "sequence": 2,
+                    "ordinal": 0
+                  }
+                },
+                "ok": {
+                  "bool": true
+                },
+                "mid": {
+                  "str": "m-7"
+                },
+                "d": {
+                  "str": "validated"
+                },
+                "id": {
+                  "str": "m-7"
+                }
+              }
+            }
+          }
+        },
+        "invariants": [
+          "INV-4",
+          "INV-8",
+          "INV-15"
+        ]
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.0",
+      "sha256": "873936e13ea11f8546f3b99ce99ae1c249aece883425745939f6359f3fb4674c"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "notes": "Derived blind against 0.1.0-draft.3 (07555eba3c88 differs only by the round-2 clarifications, which alter no expectation). Re-pinned to 0.1.0-draft.4 by reviews/2026-12-21-round3.md: the draft.4 changes alter no expectation in this vector. Approved with specification 0.1.0 (decision 0005); re-pinned to it, since decisions 0004 and 0005 alter no expectation in this vector.",
+    "reviews": [
+      {
+        "reviewer": "blind agent session r2a",
+        "model": "claude-opus-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round2.md"
+      },
+      {
+        "reviewer": "blind agent session r2b",
+        "model": "claude-sonnet-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round2.md"
+      }
+    ]
+  }
+}

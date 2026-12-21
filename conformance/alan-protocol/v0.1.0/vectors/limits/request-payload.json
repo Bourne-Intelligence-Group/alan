@@ -1,0 +1,371 @@
+{
+  "vector": "v0.1/limits/request-payload",
+  "title": "A request whose payload would exceed 262,144 canonical bytes is a step fault and records no intent",
+  "summary": "Program archive requests effect archive (capability archiver; input fields f1 to f4, strings with max_bytes 65536; empty output) with each fi taken from variable pi, awaits it binding valid to ok, and ends. Stores A and B run archive for alice with grant archiver. A's initial data: p1, p2 and p3 are 65,536 copies of a and p4 is 65,471 copies of b, so the request payload is 262,144 canonical bytes. B's initial data is the same with one more b in p4 (262,145 bytes). The world applies A's call and answers with an empty output. A runs, then B runs.",
+  "level": "executor",
+  "clauses": [
+    "ENC-22",
+    "ENC-25",
+    "STEP-5",
+    "STEP-8",
+    "EFF-4"
+  ],
+  "depends_on": [],
+  "programs": {
+    "archive": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {},
+      "effects": {
+        "archive": {
+          "capability": "archiver",
+          "input": {
+            "f1": {
+              "kind": "str",
+              "max_bytes": 65536
+            },
+            "f2": {
+              "kind": "str",
+              "max_bytes": 65536
+            },
+            "f3": {
+              "kind": "str",
+              "max_bytes": 65536
+            },
+            "f4": {
+              "kind": "str",
+              "max_bytes": 65536
+            }
+          },
+          "output": {}
+        }
+      },
+      "output": {},
+      "code": [
+        {
+          "op": "request",
+          "effect": "archive",
+          "payload": {
+            "f1": {
+              "ref": "p1"
+            },
+            "f2": {
+              "ref": "p2"
+            },
+            "f3": {
+              "ref": "p3"
+            },
+            "f4": {
+              "ref": "p4"
+            }
+          },
+          "dst": "r"
+        },
+        {
+          "op": "await",
+          "effect": "archive",
+          "request": "r",
+          "bind": {
+            "valid": "ok"
+          }
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    }
+  },
+  "world": {
+    "answers": [
+      {
+        "call": {
+          "store": "A",
+          "subject": "alice",
+          "sequence": 1,
+          "ordinal": 0
+        },
+        "applied": true,
+        "answer": {
+          "output": {}
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "A",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "archive",
+            "pc": 0,
+            "data": {
+              "p1": {
+                "str": {
+                  "$text": [
+                    [
+                      "a",
+                      65536
+                    ]
+                  ]
+                }
+              },
+              "p2": {
+                "str": {
+                  "$text": [
+                    [
+                      "a",
+                      65536
+                    ]
+                  ]
+                }
+              },
+              "p3": {
+                "str": {
+                  "$text": [
+                    [
+                      "a",
+                      65536
+                    ]
+                  ]
+                }
+              },
+              "p4": {
+                "str": {
+                  "$text": [
+                    [
+                      "b",
+                      65471
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "grants": {
+          "alice": [
+            "archiver"
+          ]
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "create",
+      "store": "B",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "archive",
+            "pc": 0,
+            "data": {
+              "p1": {
+                "str": {
+                  "$text": [
+                    [
+                      "a",
+                      65536
+                    ]
+                  ]
+                }
+              },
+              "p2": {
+                "str": {
+                  "$text": [
+                    [
+                      "a",
+                      65536
+                    ]
+                  ]
+                }
+              },
+              "p3": {
+                "str": {
+                  "$text": [
+                    [
+                      "a",
+                      65536
+                    ]
+                  ]
+                }
+              },
+              "p4": {
+                "str": {
+                  "$text": [
+                    [
+                      "b",
+                      65472
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "grants": {
+          "alice": [
+            "archiver"
+          ]
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "run",
+      "store": "A",
+      "args": {
+        "max_steps": 10
+      },
+      "expect": {
+        "result": {
+          "steps": 3,
+          "quiescent": true
+        },
+        "dispatches": [
+          {
+            "call": {
+              "store": "A",
+              "subject": "alice",
+              "sequence": 1,
+              "ordinal": 0
+            },
+            "effect": "archive",
+            "capability": "archiver",
+            "payload": {
+              "f1": {
+                "str": {
+                  "$text": [
+                    [
+                      "a",
+                      65536
+                    ]
+                  ]
+                }
+              },
+              "f2": {
+                "str": {
+                  "$text": [
+                    [
+                      "a",
+                      65536
+                    ]
+                  ]
+                }
+              },
+              "f3": {
+                "str": {
+                  "$text": [
+                    [
+                      "a",
+                      65536
+                    ]
+                  ]
+                }
+              },
+              "f4": {
+                "str": {
+                  "$text": [
+                    [
+                      "b",
+                      65471
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "state": {
+          "runs": {
+            "alice": {
+              "status": "succeeded"
+            }
+          },
+          "calls": [
+            {
+              "call": {
+                "store": "A",
+                "subject": "alice",
+                "sequence": 1,
+                "ordinal": 0
+              },
+              "state": "settled",
+              "settlement": "world",
+              "result": {
+                "valid": {
+                  "bool": true
+                },
+                "disposition": {
+                  "str": "validated"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "op": "run",
+      "store": "B",
+      "args": {
+        "max_steps": 10
+      },
+      "expect": {
+        "error": "step_fault",
+        "dispatches": [],
+        "state": {
+          "runs": {
+            "alice": {
+              "status": "open",
+              "pc": 0,
+              "sequence": 0
+            }
+          },
+          "calls": [],
+          "calls_exactly": true
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.0",
+      "sha256": "873936e13ea11f8546f3b99ce99ae1c249aece883425745939f6359f3fb4674c"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session r3a",
+        "model": "claude-opus-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round3.md"
+      },
+      {
+        "reviewer": "blind agent session r3b",
+        "model": "claude-sonnet-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round3.md"
+      }
+    ],
+    "notes": "Derived blind against 0.1.0-draft.4 at 2c5069c0fca3; pinned to 26d284b2b193, which differs only by the round-3 clarifications (reviews/2026-12-21-round3.md), which alter no expectation. Approved with specification 0.1.0 (decision 0005); re-pinned to it, since decisions 0004 and 0005 alter no expectation in this vector."
+  }
+}

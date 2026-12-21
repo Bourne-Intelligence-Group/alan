@@ -1,0 +1,241 @@
+{
+  "vector": "v0.1/limits/string-field",
+  "title": "A string field's max_bytes is at most 65,536, and string values are measured in decoded UTF-8 bytes",
+  "summary": "Program doc64k receives one doc input whose single field body is a string with max_bytes 65536, binds it to b, and ends. Program doc64k1 is the same with max_bytes 65537. Store A is created with doc64k; store B with doc64k1. On A, a doc is admitted whose body is 32,768 copies of é (U+00E9), then a second doc (transport t-2, logical id doc-2) whose body is 32,768 copies of é followed by one a. Then A runs.",
+  "level": "executor",
+  "clauses": [
+    "ENC-22",
+    "ENC-23",
+    "ENC-25",
+    "VAL-5",
+    "OP-CREATE-2",
+    "OP-ADMIT-1"
+  ],
+  "depends_on": [],
+  "programs": {
+    "doc64k": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {
+        "doc": {
+          "body": {
+            "kind": "str",
+            "max_bytes": 65536
+          }
+        }
+      },
+      "effects": {},
+      "output": {},
+      "code": [
+        {
+          "op": "receive",
+          "obligation": "doc",
+          "bind": {
+            "body": "b"
+          }
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    },
+    "doc64k1": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {
+        "doc": {
+          "body": {
+            "kind": "str",
+            "max_bytes": 65537
+          }
+        }
+      },
+      "effects": {},
+      "output": {},
+      "code": [
+        {
+          "op": "receive",
+          "obligation": "doc",
+          "bind": {
+            "body": "b"
+          }
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    }
+  },
+  "world": {
+    "answers": []
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "A",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "doc64k",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": []
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "create",
+      "store": "B",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "doc64k1",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": []
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-1",
+        "logical_id": "doc-1",
+        "target": "alice",
+        "obligation": "doc",
+        "operation": "submit",
+        "payload": {
+          "body": {
+            "str": {
+              "$text": [
+                [
+                  "é",
+                  32768
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "accepted"
+        }
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-2",
+        "logical_id": "doc-2",
+        "target": "alice",
+        "obligation": "doc",
+        "operation": "submit",
+        "payload": {
+          "body": {
+            "str": {
+              "$text": [
+                [
+                  "é",
+                  32768
+                ],
+                [
+                  "a",
+                  1
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "refused",
+          "reason": "schema_invalid"
+        },
+        "new_observations": []
+      }
+    },
+    {
+      "op": "run",
+      "store": "A",
+      "args": {
+        "max_steps": 10
+      },
+      "expect": {
+        "result": {
+          "steps": 2,
+          "quiescent": true
+        },
+        "state": {
+          "runs": {
+            "alice": {
+              "status": "succeeded",
+              "data": {
+                "b": {
+                  "str": {
+                    "$text": [
+                      [
+                        "é",
+                        32768
+                      ]
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.0",
+      "sha256": "873936e13ea11f8546f3b99ce99ae1c249aece883425745939f6359f3fb4674c"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session r3a",
+        "model": "claude-opus-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round3.md"
+      },
+      {
+        "reviewer": "blind agent session r3b",
+        "model": "claude-sonnet-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round3.md"
+      }
+    ],
+    "notes": "Derived blind against 0.1.0-draft.4 at 2c5069c0fca3; pinned to 26d284b2b193, which differs only by the round-3 clarifications (reviews/2026-12-21-round3.md), which alter no expectation. Approved with specification 0.1.0 (decision 0005); re-pinned to it, since decisions 0004 and 0005 alter no expectation in this vector."
+  }
+}

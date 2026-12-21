@@ -1,0 +1,188 @@
+{
+  "vector": "v0.1/admit/admission-order",
+  "title": "Pending inputs are consumed in admission order, not by identity",
+  "summary": "The pair program receives two signups in a row and ends. Two signups are admitted before the store runs: first one with logical identity z-first for zed@example.org, then one with logical identity a-second for amy@example.org.",
+  "level": "executor",
+  "clauses": [
+    "OP-RUN-3",
+    "STATE-19",
+    "INV-14"
+  ],
+  "depends_on": [],
+  "programs": {
+    "pair": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {
+        "signup": {
+          "email": {
+            "kind": "str",
+            "max_bytes": 64
+          }
+        }
+      },
+      "effects": {},
+      "output": {},
+      "code": [
+        {
+          "op": "receive",
+          "obligation": "signup",
+          "bind": {
+            "email": "first"
+          }
+        },
+        {
+          "op": "receive",
+          "obligation": "signup",
+          "bind": {
+            "email": "second"
+          }
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    }
+  },
+  "world": {
+    "answers": []
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "A",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "pair",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": []
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-1",
+        "logical_id": "z-first",
+        "target": "alice",
+        "obligation": "signup",
+        "operation": "submit",
+        "payload": {
+          "email": {
+            "str": "zed@example.org"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "accepted"
+        }
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-2",
+        "logical_id": "a-second",
+        "target": "alice",
+        "obligation": "signup",
+        "operation": "submit",
+        "payload": {
+          "email": {
+            "str": "amy@example.org"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "accepted"
+        }
+      }
+    },
+    {
+      "op": "run",
+      "store": "A",
+      "args": {
+        "max_steps": 10
+      },
+      "expect": {
+        "result": {
+          "steps": 3,
+          "quiescent": true
+        },
+        "state": {
+          "runs": {
+            "alice": {
+              "status": "succeeded",
+              "data": {
+                "first": {
+                  "str": "zed@example.org"
+                },
+                "second": {
+                  "str": "amy@example.org"
+                }
+              }
+            }
+          },
+          "observations": [
+            {
+              "observation": {
+                "input": "z-first"
+              },
+              "consumed_by": 1
+            },
+            {
+              "observation": {
+                "input": "a-second"
+              },
+              "consumed_by": 2
+            }
+          ]
+        },
+        "invariants": [
+          "INV-14"
+        ]
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.0",
+      "sha256": "873936e13ea11f8546f3b99ce99ae1c249aece883425745939f6359f3fb4674c"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "notes": "Derived blind against 0.1.0-draft.3 (07555eba3c88 differs only by the round-2 clarifications, which alter no expectation). Re-pinned to 0.1.0-draft.4 by reviews/2026-12-21-round3.md: the draft.4 changes alter no expectation in this vector. Approved with specification 0.1.0 (decision 0005); re-pinned to it, since decisions 0004 and 0005 alter no expectation in this vector.",
+    "reviews": [
+      {
+        "reviewer": "blind agent session r2a",
+        "model": "claude-opus-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round2.md"
+      },
+      {
+        "reviewer": "blind agent session r2b",
+        "model": "claude-sonnet-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round2.md"
+      }
+    ]
+  }
+}

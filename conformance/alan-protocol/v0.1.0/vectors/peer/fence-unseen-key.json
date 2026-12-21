@@ -1,0 +1,155 @@
+{
+  "vector": "v0.1/peer/fence-unseen-key",
+  "title": "Fencing a key nobody admitted records a fence, and admission under it then fails",
+  "summary": "Store B runs the mailbox program for subject bob. Fence is called on B for key k-1, which no admission used, then again. Then an admit under transport identity k-1 is attempted.",
+  "level": "executor",
+  "clauses": [
+    "EFF-18",
+    "EFF-24",
+    "OP-FENCE-1",
+    "OP-ADMIT-3",
+    "INV-13"
+  ],
+  "depends_on": [],
+  "programs": {
+    "mailbox": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {
+        "mail": {
+          "id": {
+            "kind": "str",
+            "max_bytes": 32
+          }
+        }
+      },
+      "effects": {},
+      "output": {},
+      "code": [
+        {
+          "op": "receive",
+          "obligation": "mail",
+          "bind": {
+            "id": "got"
+          }
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    }
+  },
+  "world": {
+    "answers": []
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "B",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "bob",
+            "program": "mailbox",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "bob": []
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "fence",
+      "store": "B",
+      "args": {
+        "key": "k-1"
+      },
+      "expect": {
+        "result": {
+          "statement": {
+            "issuer": "B",
+            "key": "k-1",
+            "answer": "fenced"
+          }
+        }
+      }
+    },
+    {
+      "op": "fence",
+      "store": "B",
+      "args": {
+        "key": "k-1"
+      },
+      "expect": {
+        "result": {
+          "statement": {
+            "issuer": "B",
+            "key": "k-1",
+            "answer": "fenced"
+          }
+        }
+      }
+    },
+    {
+      "op": "admit",
+      "store": "B",
+      "args": {
+        "transport_id": "k-1",
+        "logical_id": "mail-1",
+        "target": "bob",
+        "obligation": "mail",
+        "operation": "deliver",
+        "payload": {
+          "id": {
+            "str": "m-7"
+          }
+        },
+        "attempt": 1
+      },
+      "expect": {
+        "error": "fenced",
+        "state": {
+          "observations": [],
+          "observations_exactly": true
+        },
+        "invariants": [
+          "INV-13"
+        ]
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.0",
+      "sha256": "873936e13ea11f8546f3b99ce99ae1c249aece883425745939f6359f3fb4674c"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "notes": "Derived blind against 0.1.0-draft.3 (07555eba3c88 differs only by the round-2 clarifications, which alter no expectation). Re-pinned to 0.1.0-draft.4 by reviews/2026-12-21-round3.md: the draft.4 changes alter no expectation in this vector. Approved with specification 0.1.0 (decision 0005); re-pinned to it, since decisions 0004 and 0005 alter no expectation in this vector.",
+    "reviews": [
+      {
+        "reviewer": "blind agent session r2a",
+        "model": "claude-opus-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round2.md"
+      },
+      {
+        "reviewer": "blind agent session r2b",
+        "model": "claude-sonnet-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round2.md"
+      }
+    ]
+  }
+}
