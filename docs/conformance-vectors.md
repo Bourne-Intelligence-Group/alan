@@ -1,122 +1,144 @@
-# Conformance vectors: checking another implementation against Go
+# Protocol conformance: proposal
 
-Status: design proposal with a first batch of vectors (ALN-120, 2026-12-21). The Go runtime in this repository is the reference implementation of ALAN. A second implementation, starting with a Python port in its own repository, is planned. This page says what such an implementation must reproduce, how the vectors that check it are written, what the first batch covers and what later batches add. It does not start the port.
+Status: **proposal, awaiting decisions** (ALN-120, revised 2026-12-21 after Jake's brief). Nothing here is normative yet. This page proposes how ALAN's protocol is specified independently of any language, how conformance vectors get expected outcomes that do not come from the Go code, and where a future `alan-python` sits. It ends with the deliverables proposed for the next step and the questions that need an answer before scope grows.
 
-## Why vectors first
+## Goal and constraint
 
-Two implementations of a replay and recovery protocol can drift apart quietly. Each passes its own tests, and the first sign of a difference is a store one of them writes and the other rejects, or worse, accepts with a different meaning. "Go is the reference" is only checkable if Go's behavior is written down in a form another language can run. Prose is not precise enough: limits are counted in the bytes Go's JSON encoder writes, program identity is the SHA-256 of exact bytes, and the admission log hashes stored rows byte for byte.
+The goal is two interoperable implementations of one protocol, Go and Python, not two implementations that slowly acquire different readings of it.
 
-So the reference behavior is exported as data: inputs and the outputs Go produces from them, at each layer where an implementation can differ. The Go test `TestConformanceVectors` recomputes every vector and fails when the committed files differ, so the vectors cannot fall behind the code. A change to Go's observable behavior shows up as a diff to `conformance/v1` in the same pull request, which is the signal that every other implementation has to follow.
+The constraint from the brief: expected outcomes must be independently reviewed. They are derived from a written specification, not computed by the Go runtime and declared correct. Go is checked against the vectors like any other implementation. When Go and a vector disagree, the disagreement is triaged and decided. Neither side wins by default.
 
-## Layers
+## What changes from the first draft
 
-An implementation conforms layer by layer. Each layer depends on the ones before it.
+The first draft of this PR computed every expected result from Go and treated Go as the oracle. That is ruled out. The files under `conformance/v1` stay as a **Go characterization**: a record of what the Go runtime does today, byte for byte, which `TestConformanceVectors` keeps current. They are not normative and decide nothing. They stay useful in two ways. They show where a specification has to make a choice (the [list of encoding behaviors](#go-behaviors-the-specification-must-decide) below came out of them). And once the normative suite exists, a difference between Go's characterization and a normative vector is a finding to triage.
 
-| Layer | What must match | Suite | In the first batch |
-| --- | --- | --- | --- |
-| L0 Encoding | Decoding values and programs from JSON bytes, the canonical bytes written back, program IDs | `values`, `programs` | Yes |
-| L1 Reduction | One step of the reducer: successor projection and intents, byte for byte, or the error class | `reduce` | Yes, scalar programs (`alan/1d/v1`, `alan/1e/v1`) |
-| L2 Verification | `Replay`'s verdict on a store: accept with the same report, or reject with the same class | `stores` | Yes, format 126, three fixtures and their edits |
-| L3 Execution | Running a program in a store: the same committed history, the same calls dispatched, the same behavior across restarts; a store written by one implementation accepted by the other's `Replay` | `scenarios` (planned) | No |
+## Proposed structure
 
-L0 to L2 are read-only. An implementation that passes them can verify and inspect Go stores without being able to run anything. That is the recommended first milestone for a port: a verifier is small, it exercises the whole data model, and it cannot dispatch an effect by mistake. L3 is where the effect-honesty rules apply (never re-send an ordinary call whose outcome is unknown, never invent a receipt, never dispatch during replay), and it needs a scenario format of its own.
+### 1. The specification
 
-## File format
+A language-neutral protocol specification, separate from both implementations and from the monograph. The monograph proposes and argues. The specification states, for one version of the protocol, what an implementation must do. Each rule has a stable clause ID (for example `EFF-4`) that vectors and reviews cite.
 
-The vectors live in [`conformance/v1`](../conformance/README.md): one JSON file per suite, a manifest, and the store fixtures as gzipped SQLite files.
+Proposed chapters for the first version:
 
-Every suite file has the same envelope:
+| Chapter | Contents |
+| --- | --- |
+| State model | Subjects, runs, generations, epochs, projections, observations, intents, attempts, results, settlements; their identities and what is immutable once committed |
+| Values and programs | The value domain, the program instruction set and its step semantics, as an abstract machine with no reference to Go |
+| Operations | The externally visible operations: create store, admit input, run (step and commit), dispatch an effect, record a result, record an unknown outcome, release an unknown outcome, adopt a peer's settlement, replay, inspect |
+| Persistence and crash boundaries | Which state each operation commits atomically, the numbered crash points between commits, and what the store must look like after a crash at each one |
+| Effects and unknown outcomes | Intent commitment, authorization, dispatch, receipt, settlement; when an outcome is known or unknown; the rule that an ordinary effect with an unknown outcome is never re-sent and no receipt is invented |
+| Replay | What replay recomputes, what it must reject, and that it dispatches nothing |
+| Invariants | Numbered invariants that hold after every committed operation and after every crash point, each with its scope |
+| Encoding profile | The bytes that are hashed, compared or bounded: canonical encoding, program identity, size limits. Kept separate so that the logical protocol can be agreed before the byte level ([question 2](#open-questions)) |
+| Store profile (optional) | The SQLite layout, if both implementations must read each other's stores ([question 1](#open-questions)) |
+
+Explicitly out of the first version: composition and invoked templates, messaging between runs, lifecycle operations (retry, cancel, retire), request authority, template admission, list segments as a physical form. Each needs its own chapter later.
+
+### 2. Vector format
+
+A vector is a scenario, not a function call:
 
 ```json
-{"format": "alan-conformance/v1", "suite": "reduce", "vectors": [ ... ]}
+{
+  "id": "eff/unknown/crash-after-dispatch",
+  "clauses": ["EFF-4", "CRASH-3", "INV-7"],
+  "initial": { "program": "...", "inputs": [] },
+  "operations": [
+    {"op": "admit_input", "input": {"...": "..."}},
+    {"op": "run", "until": "dispatch"},
+    {"op": "crash", "at": "CRASH-3"},
+    {"op": "reopen"},
+    {"op": "run"}
+  ],
+  "effects": {"send_welcome": [{"outcome": "lost"}]},
+  "expect": {
+    "dispatch_count": {"send_welcome": 1},
+    "final_state": {"run": "waiting", "pending_unknown": ["send_welcome"]},
+    "invariants": ["INV-7", "INV-9"],
+    "replay": "accepted"
+  },
+  "provenance": {
+    "derived_from": "spec v0.1 clauses EFF-4, CRASH-3",
+    "author": "...",
+    "review": {"reviewer": "...", "status": "approved", "notes": "..."}
+  }
+}
 ```
 
-Each vector has an `id` that is unique within the suite and stable across regenerations, a `note` that says in words what it pins, its inputs, and an `expect` object. The manifest lists each suite's file, vector count and SHA-256, so a consumer that copies the directory can tell whether it has all of it.
+- **Initial store state** is given as operations from an empty store, never as a stored file, so the vector does not depend on any implementation's layout. Fixtures in a store profile can be added only if question 1 makes the layout normative.
+- **Operation sequences** use the operations chapter's vocabulary. `crash` names a crash point from the specification; a harness implements it by stopping the process, or by closing without committing, at that point.
+- **Effects** are scripted: each call returns a result, a known failure, or is lost (the outcome is unknown to the implementation).
+- **Expected final state** is the observable state the specification defines (run status, waiting receive, pending unknowns, retained results, dispatch counts, replay verdict), not raw rows.
+- **Negative cases** are vectors whose operation is refused or whose store is rejected, with the specification's error class.
+- **Invariants** listed in `expect.invariants` are checked by the harness after every operation, not only at the end.
+- **Provenance** records which clauses the expected outcome follows from, who derived it, and the review.
 
-### Exact bytes are strings
+### 3. Independent review of expected outcomes
 
-Wherever Go's behavior depends on exact bytes, the vector carries them as a JSON string holding the bytes: `program`, `projection`, `observation`, `canonical`, `successor`, `intents`. A consumer compares its own encoding with that string byte for byte, never by parsing both and comparing objects. An input that is not valid UTF-8 is carried as hex in `input_hex` instead of `input`.
+1. **Derivation.** A vector's author works from the specification only and records the clauses each expected outcome follows from. Implementation code is not consulted for the expected outcome.
+2. **Review.** A separate reviewer, given the specification and the vector but not the author's reasoning or any implementation output, derives the outcome again. Agreement makes the vector `approved`. Disagreement is resolved by citing clauses; a disagreement the specification cannot settle is a specification defect and goes to the human authority.
+3. **Execution.** Only approved vectors are run against Go (and later Python). A failure is triaged as an implementation defect, a specification defect, or a vector defect, and the decision is recorded in the vector's history. A vector is never edited to match an implementation's output without such a decision.
+4. **Recording.** Review status lives in the vector file, so a consumer can run only approved vectors.
 
-### Error classes
+Who the reviewer is, and what Jake signs off on, is [question 5](#open-questions).
 
-Errors are compared by class, never by message. The classes are the runtime's sentinel errors:
+### 4. Repository boundaries
 
-| Class | Go sentinel | Meaning |
-| --- | --- | --- |
-| `closed` | `ErrClosed` | The run is not open |
-| `corrupt` | `ErrCorrupt` | Retained data contradicts itself or its log |
-| `ineligible` | `ErrIneligible` | The observation does not match the waiting receive |
-| `limit` | `ErrLimit` | A resource or byte bound is exceeded |
-| `version` | `ErrVersion` | An unsupported format or semantics |
-| `invalid` | none | Rejected, with no class |
+| Repository | Holds |
+| --- | --- |
+| `alan-protocol` (proposed, or a directory in `alan`, [question 3](#open-questions)) | The specification, the vector files, the vector schema, the review records. No implementation code |
+| `alan` (Go) | The Go runtime, and a harness that runs approved vectors against it in CI at a pinned protocol version |
+| `alan-python` (proposed, public) | The Python runtime, and its own harness running the same approved vectors at the same pinned version |
+| `alan-research` | The monograph and experiments. It cites the specification; the specification does not depend on it |
 
-`errors` lists every class the Go error matches, sorted, so a wrapped error such as an oversized observation is `["ineligible", "limit"]`. `invalid` means Go rejects the input without classifying it. A conforming implementation must reject it too, and may give any class or none. For every other class it must report the same set.
+**`alan-python`, proposed scope.** A Python 3 package implementing the specification's first version: the value domain, the reducer, the SQLite store, the operations, replay and inspection, with a minimal adapter interface for effects. Its first milestone is a read-only verifier, which can check a store and cannot dispatch an effect. A Python authoring layer, model adapters and the Go `author` compiler's features come later. It never defines semantics of its own: a behavior the specification does not cover is a specification gap, not a Python decision. Porting starts only when the specification's first version and an approved vector batch exist.
 
-### Suites
+## Go behaviors the specification must decide
 
-**`values`**: `input` (or `input_hex`) is the JSON for one `schema.Value`. `expect.decoded` says whether Go accepts it. When it does, `expect.valid` is `Value.Valid()` and `expect.canonical` is the encoding Go writes back.
+These came out of the Go characterization. Each is what Go does today. The specification has to choose, for each, whether it is protocol or Go accident. Choosing differently from Go means a Go change, and possibly a new format number.
 
-**`programs`**: `input` is retained program bytes. `expect.program_id` is the lowercase hex SHA-256 of the input bytes, accepted or not. When `expect.accepted` is true, `expect.semantics` is the program's semantics string and `expect.canonical` is the program as Go re-encodes it. A program's ID is the hash of the bytes it was retained with, which need not be canonical (`program/raw/minimal`).
+- Field names in values and programs match case-insensitively, and the later of two spellings wins.
+- `null` leaves a field at its zero value.
+- A lone surrogate escape decodes to U+FFFD.
+- An integer field rejects `1.0` and `1e2`.
+- The canonical encoding escapes `<`, `>`, `&`, U+2028 and U+2029, writes other non-ASCII characters as raw UTF-8, keeps struct fields in declaration order and sorts map keys. Size limits are counted in those bytes.
+- Values reject an exactly repeated key, programs accept it and take the later value. The program ID is the SHA-256 of the bytes, so two parsers that resolved the repeat differently would give one ID two meanings.
 
-**`reduce`**: the suite file has a `programs` table from program ID to program bytes. Each vector names `program_id`, and gives `projection`, `observation` (a string, or null), `run` (`subject`, `generation`), `sequence` and `limits`. `expect.ok` says whether the step succeeds. When it does, `expect.successor` and `expect.intents` are the projection and intent array exactly as a history row retains them. Vectors named `reduce/store/...` are the steps `Replay` recomputes for each store fixture, read from the fixture.
+## Proposed deliverables for the next step
 
-**`stores`**: `fixture` names a gzipped SQLite file. `mutation` is null, or one SQL statement to apply to a fresh copy of the fixture before verifying it. Apply it with foreign-key enforcement off, which is SQLite's default and what the generator does, then close the database. `expect.accepted` is `Replay`'s verdict. An accepted store also gives `history_count`, `intent_count`, the `admission_log` report and each run's `subject`, `generation`, `program_id`, `epoch`, `sequence`, `revision` and canonical `projection`. A rejected one gives `errors`. The unedited fixture's vector also records `format` (the number on disk) and `sqlite_sha256` of the unpacked file.
+Bounded, each with its own ticket, acceptance criteria and review budget under the convergence rules:
 
-## What the first batch pins
+| # | Deliverable | Acceptance | Rough size |
+| --- | --- | --- | --- |
+| D1 | Specification v0.1 for the first-version scope above, with clause IDs and numbered crash points and invariants | Every operation and crash point in scope has a clause; one independent review round; Jake approves | 1–2 days of agent time |
+| D2 | Vector schema and the derivation-and-review procedure, written down | Schema validates the example vectors; procedure approved by Jake | half a day |
+| D3 | First normative batch, about 25 vectors: one effect call crossed with every crash point, lost outcome, release, peer settlement, replay of a tampered store, and refused operations | Every vector approved by an independent reviewer | 1 day |
+| D4 | Go harness running approved vectors in CI | Runs D3; each failure triaged and recorded | 1 day, plus whatever Go defects D3 finds, which are separate tickets |
+| D5 | `alan-python` boundary document (this page's section 4, expanded once questions 1–3 are answered) | Jake approves | an hour |
 
-| Suite | Vectors | Covers |
-| --- | --- | --- |
-| `values` | 27 | int64 extremes and overflow, numbers with a fraction or exponent, field matching, nulls, duplicate and unknown keys, string escaping, invalid UTF-8, lone surrogates, a list, trailing data |
-| `programs` | 12 | a raw program using every scalar opcode, the compiled getting-started welcomer, non-canonical but accepted bytes, and seven rejections |
-| `reduce` | 42 | two full traces of the raw program, 19 single steps (17 rejections, one per error path), and the 12 steps `Replay` recomputes in the store fixtures |
-| `stores` | 28 | three format-126 stores of the [getting-started welcomer](getting-started.md) (call delivered, outcome unknown, outcome known without a result) and 25 edited copies |
+Not proposed now: creating `alan-python`, any porting, chapters beyond the first-version scope.
 
-The fixtures are made with the formats a production binary picks today: an admission log with list segments, format 126. The welcomer holds no list values, so the segment tables are present but empty.
+## Open questions
 
-### Go behaviors a port is likely to get wrong
+1. **Interoperability level.** Must each implementation read and run the other's stores (the SQLite layout becomes normative), or only behave the same at the operation level (each keeps its own layout)? The first is stronger and much larger.
+2. **Canonical encoding.** Adopt Go's current JSON behavior as the protocol's encoding, or define a cleaner canonical form (for example, close to RFC 8785) and move Go to it under a new format? This decides whether the list above becomes protocol.
+3. **Where the specification lives.** A new neutral `alan-protocol` repository, or `alan/protocol` until the Python port starts?
+4. **First-version scope.** Is the proposed scope right (ordinary runs, effects, unknown outcomes, release, peer settlement, replay), with composition, messaging and lifecycle later?
+5. **Who reviews.** Is a separate Claude session working only from the specification an acceptable independent reviewer for routine vectors, with Jake deciding disputes and approving the specification, or does every vector need a human reviewer?
+6. **This PR.** Merge it now as the proposal plus the non-normative Go characterization, or close it and start D1 fresh?
 
-These came out of writing the first batch. Each is pinned by at least one vector, and each differs from what Python's standard `json` module does by default:
-
-- **Field names match case-insensitively**, and when two spellings of one field appear the later wins (`value/keys/lowercase`, `value/keys/case-twins`). Python's `json` keeps both keys.
-- **`null` leaves a field at its zero value** rather than failing (`value/null/field`).
-- **A lone surrogate escape decodes to U+FFFD** (`value/string/lone-surrogate`). Python decodes it to an unpaired surrogate that cannot be encoded as UTF-8.
-- **An integer field rejects `1.0` and `1e2`** (`value/int/fraction`, `value/int/exponent`). Python reads both as floats.
-- **Canonical encoding escapes `<`, `>`, `&`, U+2028 and U+2029** and writes other non-ASCII characters as raw UTF-8 (`value/string/html`, `value/string/line-separators`). Struct fields keep declaration order and map keys are sorted. `json.dumps` matches neither default.
-- **Values reject an exactly repeated key, programs do not**: a program with a repeated key is accepted and the later value wins (`program/reject/duplicate-instruction-key`). The program ID is the hash of the bytes, so two parsers that resolved the repeat differently would give the same ID different meanings. A port must take the later value.
-- **Trailing data after a program is `corrupt`**, not merely invalid (`program/reject/trailing`); a value with trailing data is rejected too (`value/json/trailing`).
-
-## Keeping Go the reference
-
-1. `TestConformanceVectors` runs in every CI job that runs `go test ./...`. A pull request that changes any vector must say so, as for the public API golden file ([CONTRIBUTING](../CONTRIBUTING.md#pull-requests)).
-2. A port pins the alan commit or tag whose `conformance/v1` it checks against, and runs every vector in its own CI.
-3. When the port and Go disagree, Go's output is the expected one unless the disagreement shows a Go defect. A Go defect is fixed in Go, the vectors are regenerated in the same pull request, and the port follows. The port never adapts a vector on its own.
-4. The vectors encode Go's behavior, defects included. Passing them shows agreement on the inputs they cover, not equivalence. They are not a specification of what is correct, and the research claims in alan-research are not established by them.
-5. The format string `alan-conformance/v1` changes only when the envelope or a suite's field meaning changes. Adding vectors or suites keeps v1.
-
-## Later batches
-
-In the order a port needs them. Each is one bounded piece of work with its own ticket.
-
-1. **Lists and list segments.** A fixture whose history holds list values, so the `list_segments`, `list_items` and `list_refs` tables are populated, plus edits to them (for example the retained counterexample in which a missing chain node silently truncates a list). Reducer vectors for the collection opcodes `foreach`, `next`, `loop` and `append` under `alan/1g/v1`.
-2. **Admission-log records.** L0 vectors for the record and chain digests, taken from [`tools/check_admission_log.py`](../tools/check_admission_log.py), which already recomputes them in Python and agrees with `Replay` on 101 stores ([research port](research-ports/admission-log.md)).
-3. **Composition and scope.** Fixtures in formats 127 (composition v2) and 132 (asset-scoped), with an invoked template and its published outcome.
-4. **Receipt conflicts and promotion.** A fixture promoted from 126 to 129.
-5. **Scenarios (L3).** A `scenarios` suite: a provision, inputs, scripted adapter answers (result, known disposition or unknown) and a restart schedule, with the expected committed history, the number of times each call was dispatched, and the final replay report. Stores differ in namespace and in the digests that cover it, so the comparison masks the namespace and every 64-hex digest, as the ToolLoop storage study did. Both directions count: the port's store must pass Go's `Replay`, and Go's store must pass the port's.
-
-Not planned: formats 3 to 60 and 110 to 119 beyond what reading old stores needs. A new implementation should create only the current default formats. Whether it must also read the older ones is a decision for when the port starts.
-
-## Deferred findings from this work
-
-Recorded here and not fixed, because the task does not change runtime behavior:
-
-- **A deleted intent row is rejected without a class.** Deleting a committed intent from a fixture makes `Replay` return `sql: no rows in result set` rather than an `ErrCorrupt` error (`store/*/intent-delete`). The store is still rejected, so nothing is accepted that should not be; only the classification is missing. Reconsider when `Replay`'s error reporting is next changed.
-- **Two pages still say list segments are opt-in.** The format registry's list-segment section ("Created only on request") and the README's format paragraph predate v0.5's default. Correct them with the next release notes.
-
-## Regenerating
+## Regenerating the Go characterization
 
 ```sh
 go test ./internal/executor -run TestConformanceVectors -args -update-conformance          # vectors
 go test ./internal/executor -run TestConformanceVectors -args -update-conformance-stores   # fixtures, then vectors
 ```
 
-The generator is [`internal/executor/conformance_vectors_test.go`](../internal/executor/conformance_vectors_test.go). It drives the exported reducer and `runtime` APIs, plus one test-only hook that decodes program bytes the way the store does. It changes no runtime code. Remake the store fixtures only on purpose: every remade store has a new namespace, so every fixture byte and every store vector changes.
+The generator is [`internal/executor/conformance_vectors_test.go`](../internal/executor/conformance_vectors_test.go). It drives the exported reducer and `runtime` APIs and one test-only hook that decodes program bytes the way the store does. It changes no runtime code. Remaking the store fixtures changes every byte, because each store has a random namespace.
+
+## Findings from the characterization
+
+Recorded here and not fixed:
+
+- **A deleted intent row is rejected without a class.** Deleting a committed intent makes `Replay` return `sql: no rows in result set` rather than an `ErrCorrupt` error (`store/*/intent-delete`). The store is still rejected; only the classification is missing.
+- **Two pages still say list segments are opt-in.** The format registry's list-segment section and the README's format paragraph predate v0.5's default.

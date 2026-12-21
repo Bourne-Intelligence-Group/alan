@@ -27,7 +27,7 @@ CI also runs the race detector, `govulncheck`, the license check, the secret sca
 The same file states the rules a change has to keep:
 
 - An intended public API change must update `runtime/testdata/api-surface.golden` and say so in the pull request.
-- `TestConformanceVectors` fails when the runtime stops reproducing `conformance/v1`, the vectors other implementations are checked against. Regenerate them only for an intended change and say so in the pull request ([conformance vectors](docs/conformance-vectors.md)).
+- `TestConformanceVectors` fails when the runtime stops reproducing `conformance/v1`, a non-normative record of Go's current behavior. Regenerate it only for an intended change and say so in the pull request ([protocol conformance](docs/conformance-vectors.md)).
 - Store format numbers are a registry. Never reuse or reinterpret one.
 - Never re-send an ordinary effect whose outcome is unknown, never invent a receipt, and never dispatch during replay.
 - Files under `docs/evidence/` and `docs/qualification/` are archival and are not edited.

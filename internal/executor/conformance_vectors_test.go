@@ -1,6 +1,8 @@
 package executor_test
 
-// Cross-language conformance vectors (docs/conformance-vectors.md).
+// Go characterization vectors (docs/conformance-vectors.md). They record what
+// this implementation does and are not normative: expected outcomes for
+// conformance come from the protocol specification, not from this file.
 //
 // TestConformanceVectors computes every vector in conformance/v1 from this
 // Go implementation and fails if the committed files differ. Regenerate the
@@ -9,7 +11,7 @@ package executor_test
 //	go test ./internal/executor -run TestConformanceVectors -args -update-conformance
 //
 // and review the diff: a changed vector means Go's observable behavior
-// changed, which every other implementation must then follow or reject.
+// changed.
 // The store fixtures are made once and kept: a store has a random namespace,
 // so remaking it changes every byte. Make them again only on purpose, with
 // -update-conformance-stores (which implies -update-conformance).

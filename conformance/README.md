@@ -1,6 +1,6 @@
-# Conformance vectors
+# Go characterization vectors
 
-Language-neutral test vectors taken from this Go runtime, the reference implementation of ALAN. Another implementation, such as a future Python port, conforms to the extent it reproduces them. The design, the file format and the plan for later batches are in [docs/conformance-vectors.md](../docs/conformance-vectors.md).
+**Not normative.** These files record what this Go runtime does today, computed from it. They do not define the protocol, and an implementation is not correct because it reproduces them. Normative conformance vectors will be derived from a language-neutral specification and reviewed independently; the proposal is in [docs/conformance-vectors.md](../docs/conformance-vectors.md). These files show where that specification has to make choices, and later let Go's behavior be compared with it.
 
 | File | What it checks |
 | --- | --- |
