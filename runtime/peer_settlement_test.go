@@ -3,7 +3,9 @@ package runtime_test
 // Settling a send between two stores (port of alan-research ALN-83 and
 // ALN-84; see docs/research-ports/peer-settlement.md). Store A sends one
 // message to store B through an adapter that admits it into B. When the reply
-// is lost, a later owner of A asks B for fence-if-absent and adopts B's answer.
+// is lost, a later owner of A asks B for fence-if-absent and adopts B's
+// statement. The same flow runs on the line of v0.3 and v0.4, which adopts an
+// unchecked answer.
 // Research's TCP and fault-proxy experiment (research/crosshost) is not
 // ported; these tests use the public API in one process.
 
@@ -26,6 +28,7 @@ import (
 type peerLink struct {
 	b              *runtime.Store
 	deliver, reply bool
+	attempts       bool // pass the attempt, which only a v0.5 receiver records
 	sent           []string
 	keys           map[string]string // request ID -> key
 }
@@ -44,12 +47,16 @@ func (p *peerLink) Execute(ctx context.Context, pr effects.Prepared) effects.Can
 	if !p.deliver {
 		return c
 	}
-	res, err := p.b.AdmitInput(ctx, runtime.Input{TransportID: pr.Request.Key, LogicalID: pr.Request.Key, Target: "receiver", Obligation: "inbox", Payload: map[string]schema.Value{"text": pr.Request.Payload["text"]}})
-	if err != nil || !p.reply {
+	in := runtime.Input{TransportID: pr.Request.Key, LogicalID: pr.Request.Key, Target: "receiver", Obligation: "inbox", Payload: map[string]schema.Value{"text": pr.Request.Payload["text"]}}
+	if p.attempts {
+		in.Attempt = effects.Attempt(ctx)
+	}
+	res, err := p.b.AdmitInput(ctx, in)
+	if err != nil || !res.Accepted || !p.reply {
 		return c
 	}
 	c.Disposition = "validated"
-	c.Payload = map[string]schema.Value{"admitted": schema.Bool(res.Accepted)}
+	c.Payload = in.Payload
 	return c
 }
 
@@ -58,29 +65,36 @@ type peerPair struct {
 	aPath, bPath string
 	b            *runtime.Store
 	link         *peerLink
+	earlier      bool // A is on the line of v0.3 and v0.4
+}
+
+// eachPeerLine runs a flow on both peer settlement lines.
+func eachPeerLine(t *testing.T, flow func(*testing.T, *peerPair)) {
+	t.Run("statement", func(t *testing.T) { flow(t, newPeerPair(t, false)) })
+	t.Run("earlier line", func(t *testing.T) { flow(t, newPeerPair(t, true)) })
 }
 
 // newPeerPair creates A, which sends "hello" and, when the send does not bind
-// admitted=true, sends the byte-identical message once more, and B, which
+// valid=true, sends the byte-identical message once more, and B, which
 // receives one message.
-func newPeerPair(t *testing.T) *peerPair {
+func newPeerPair(t *testing.T, earlier bool) *peerPair {
 	t.Helper()
 	dir := t.TempDir()
-	pp := &peerPair{t: t, aPath: filepath.Join(dir, "a.db"), bPath: filepath.Join(dir, "b.db")}
+	pp := &peerPair{t: t, aPath: filepath.Join(dir, "a.db"), bPath: filepath.Join(dir, "b.db"), earlier: earlier}
 	var steps []author.Step
 	retry := []author.Step{author.Failure()}
 	for n := 2; n >= 1; n-- {
 		id := fmt.Sprint("send", n)
 		steps = []author.Step{
 			author.Request(id, "deliver", map[string]author.Expr{"text": author.String("hello")}, nil),
-			author.Await("deliver", id, map[string]string{"admitted": "admitted" + id, "valid": "valid" + id, "disposition": "disposition" + id}),
-			author.IfEqual(author.Var("admitted"+id), author.Boolean(true), []author.Step{author.Success()}, retry),
+			author.Await("deliver", id, map[string]string{"text": "text" + id, "valid": "valid" + id, "disposition": "disposition" + id}),
+			author.IfEqual(author.Var("valid"+id), author.Boolean(true), []author.Step{author.Success()}, retry),
 		}
 		retry = steps
 	}
 	sender, err := author.Compile(author.Definition{
 		Name:    "sender",
-		Effects: map[string]author.Effect{"deliver": {Capability: "peer", Input: schema.Record{"text": {Kind: "string", MaxBytes: 20}}, Output: schema.Record{"admitted": {Kind: "bool"}}}},
+		Effects: map[string]author.Effect{"deliver": {Capability: "peer", Input: schema.Record{"text": {Kind: "string", MaxBytes: 20}}, Output: schema.Record{"text": {Kind: "string", MaxBytes: 20}}}},
 		Steps:   steps,
 	})
 	if err != nil {
@@ -104,16 +118,21 @@ func newPeerPair(t *testing.T) *peerPair {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
+	if pp.b, err = runtime.Create(ctx, pp.bPath, pb, runtime.DefaultLimits()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pp.b.Close() })
+	if earlier {
+		pa.WithoutAdmissionLog = true
+	} else {
+		pa.PeerRoutes = map[string]runtime.PeerRoute{"peer": {Namespace: pp.b.Namespace(), Subject: "receiver", Obligation: "inbox"}}
+	}
 	a, err := runtime.Create(ctx, pp.aPath, pa, runtime.DefaultLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.Close()
-	if pp.b, err = runtime.Create(ctx, pp.bPath, pb, runtime.DefaultLimits()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { pp.b.Close() })
-	pp.link = &peerLink{b: pp.b, deliver: true, reply: true}
+	pp.link = &peerLink{b: pp.b, deliver: true, reply: true, attempts: !earlier}
 	return pp
 }
 
@@ -149,13 +168,24 @@ func (pp *peerPair) settle() []string {
 	var answers []string
 	for _, basis := range bases {
 		key := pp.keyOf(basis.Operation)
+		if !pp.earlier {
+			st, err := pp.b.FenceStatement(ctx, key)
+			if err != nil {
+				pp.t.Fatal(err)
+			}
+			if _, err = a.AdoptStatement(ctx, basis, st); err != nil {
+				pp.t.Fatalf("adopt %+v: %v", st, err)
+			}
+			answers = append(answers, st.Answer)
+			continue
+		}
 		f, err := pp.b.FenceInput(ctx, key)
 		if err != nil {
 			pp.t.Fatal(err)
 		}
 		ev := runtime.PeerEvidence{Key: key, Answer: f.State}
 		if f.State == runtime.PeerAdmitted {
-			ev.Payload = map[string]schema.Value{"admitted": schema.Bool(true)}
+			ev.Payload = map[string]schema.Value{"text": schema.Text("hello")}
 		}
 		if _, err = a.AdoptPeerAnswer(ctx, basis, ev); err != nil {
 			pp.t.Fatalf("adopt %s: %v", f.State, err)
@@ -186,7 +216,10 @@ func (pp *peerPair) status(path string) string {
 // B admitted the send and the reply was lost. B's fence answers admitted,
 // A adopts it, and A's run succeeds without sending again.
 func TestPeerSettlementAdoptsAdmitted(t *testing.T) {
-	pp := newPeerPair(t)
+	eachPeerLine(t, testPeerSettlementAdoptsAdmitted)
+}
+
+func testPeerSettlementAdoptsAdmitted(t *testing.T, pp *peerPair) {
 	pp.link.reply = false
 	if rep := pp.runA(); len(rep.OpenRuns) != 1 {
 		t.Fatalf("first run %+v", rep)
@@ -222,7 +255,10 @@ func TestPeerSettlementAdoptsAdmitted(t *testing.T) {
 // lost original, arriving late, is refused by the fence. B receives the
 // message once.
 func TestPeerSettlementFenceThenIdenticalRetry(t *testing.T) {
-	pp := newPeerPair(t)
+	eachPeerLine(t, testPeerSettlementFenceThenIdenticalRetry)
+}
+
+func testPeerSettlementFenceThenIdenticalRetry(t *testing.T, pp *peerPair) {
 	pp.link.deliver = false
 	pp.runA()
 	if got := pp.settle(); len(got) != 1 || got[0] != runtime.PeerFenced {

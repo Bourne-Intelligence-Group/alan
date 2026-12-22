@@ -92,10 +92,22 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 143 | Admission-order twin of 133 (142 promoted) | `scopedOrdinaryOrderedConflictSchema` | scoped | Not used |
 | 144 | Admission-order twin of 134 | `scopedCompositionDrainOrderedSchema` | scoped | Not used |
 | 145 | Admission-order twin of 135 (144 promoted) | `scopedCompositionDrainOrderedConflictSchema` | scoped | Not used |
+| 146 | Release line 47 with the admission log, list segments and admission order (`Provision.UnknownRelease`) | `releaseOrderedSchema` (`settlement_formats.go`) | unscoped | Not used |
+| 147 | 146 with conflicting receipt evidence retained | `releaseOrderedConflictSchema` | unscoped | Not used |
+| 148 | Asset-scoped 146 | `scopedReleaseOrderedSchema` | scoped | Not used |
+| 149 | Asset-scoped 147 | `scopedReleaseOrderedConflictSchema` | scoped | Not used |
+| 150 | Peer settlement without release (`Provision.PeerSettlement`): the tables of 51 plus `peer_routes`, the admission log, list segments and admission order | `statementOrderedSchema` (`settlement_formats.go`) | unscoped | Not used |
+| 151 | 150 with conflicting receipt evidence retained | `statementOrderedConflictSchema` | unscoped | Not used |
+| 152 | Asset-scoped 150 | `scopedStatementOrderedSchema` | scoped | Not used |
+| 153 | Asset-scoped 151 | `scopedStatementOrderedConflictSchema` | scoped | Not used |
+| 154 | Peer settlement with release (both options): 150 plus operator release | `statementReleaseOrderedSchema` (`settlement_formats.go`) | unscoped | Not used |
+| 155 | 154 with conflicting receipt evidence retained | `statementReleaseOrderedConflictSchema` | unscoped | Not used |
+| 156 | Asset-scoped 154 | `scopedStatementReleaseOrderedSchema` | scoped | Not used |
+| 157 | Asset-scoped 155 | `scopedStatementReleaseOrderedConflictSchema` | scoped | Not used |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**61 is the first unreserved number.** Numbers 61–99 and from 146 up are free. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**61 is the first unreserved number.** Numbers 61–99 and from 158 up are free. 146–157 were assigned on 2026-12-22 for settlement (ALN-137); see "Settlement" below. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Admission log (110–119), assigned 2026-12-13 (ALN-81)
 
@@ -127,7 +139,19 @@ From [alan #112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), 
 - **Tables** are the twin's, plus the partial index `observations_pending`.
 - **Promotion** follows the twin: 136→139, 137→140, 138→141, 142→143, 144→145.
 - **Created by default** wherever `Create` makes a list-segment store. There is no migration into or out of these numbers.
-- **Lines without twins** keep ID order: 110–119, and every line without a log form, release and peer settlement (47–54) included.
+- **Lines without twins** keep ID order: 110–119, every line without a log form, and the release and peer settlement stores in 47–54. New release and peer settlement stores use 146–157 (below).
+
+## Settlement (146–157), assigned 2026-12-22 (ALN-137)
+
+From [alan #113](https://github.com/Bourne-Intelligence-Group/alan/issues/113), found by the alan-protocol 0.1.0 conformance harness; design approved by the maintainer on 2026-12-22. Recorded in alan-research's registry in the same block. Each number is a row of `settlementLines` in `settlement_formats.go`, looked up and never computed by offset, with its own lineage marker `alan/<line>/log-v1/segments-v1/admission-order-v1`.
+
+- **Body.** 146–149 → 47–50. 150–153 and 154–157 → 51–54. The body gives the tables; the rules below come from the number on disk.
+- **Two independent options.** 146–149 permit `ReleaseUnknown` only, 150–153 `AdoptStatement` only, 154–157 both. In 150–153 the release tables exist and stay empty.
+- **Log coverage.** That of 136–145 with record tag `alan/admission-record/v2`, plus one record kind per settlement row: `gate`, `release`, `late`, `adoption`, `conflict`, `peer-late`. A late record also binds the late result. The `store` record of 150–157 binds every route.
+- **Routes.** 150–157 have the table `peer_routes`, written at creation and never changed. The reader requires it exactly on these numbers.
+- **What an adoption retains.** 150–157 retain the peer's whole statement (`Statement`) where 51–54 retain an unchecked answer (`Evidence`). `Replay` checks every retained statement against the call, its route and its dispatch gate.
+- **Promotion.** 146→147, 148→149, 150→151, 152→153, 154→155, 156→157.
+- **Creation.** `Provision.UnknownRelease` makes 146 or 148, `Provision.PeerSettlement` 150 or 152, and both 154 or 156. `WithoutAdmissionLog` or `WithoutListSegments` keeps 47–54. There is no migration into or out of these numbers.
 
 ## Phase 4F template admission (122–123 research), 2026-12-12 (ALN-62)
 

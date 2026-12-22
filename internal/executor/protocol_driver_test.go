@@ -7,6 +7,8 @@ package executor
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -296,10 +298,10 @@ func pClassify(err error) string {
 		return "corrupt"
 	case errors.Is(err, ErrVersion):
 		return "version"
-	case errors.Is(err, ErrReleaseRefused), errors.Is(err, ErrStale), errors.Is(err, ErrClosed):
-		return "precondition"
-	case errors.Is(err, ErrAdoptionRefused):
+	case errors.Is(err, ErrAdoptionRefused) && errors.Is(err, os.ErrInvalid):
 		return "invalid"
+	case errors.Is(err, ErrReleaseRefused), errors.Is(err, ErrAdoptionRefused), errors.Is(err, ErrFenceRefused), errors.Is(err, ErrStale), errors.Is(err, ErrClosed):
+		return "precondition"
 	case errors.Is(err, ErrLimit):
 		// Go's ErrLimit covers both object limits and its own quotas.
 		return "invalid"
@@ -411,8 +413,12 @@ func (h *pHarness) create(store string, args map[string]any) pOutcome {
 			return pOutcome{}
 		}
 	}
-	if _, ok := args["routes"]; ok {
-		h.note("Routes (STATE-18) have no counterpart in this runtime: a peer settlement store records no authority scope, so the routes are not given to it.")
+	if routes, ok := args["routes"].(map[string]any); ok {
+		p.PeerRoutes = map[string]PeerRoute{}
+		for capability, r := range routes {
+			rm, _ := r.(map[string]any)
+			p.PeerRoutes[capability] = PeerRoute{Namespace: pNamespace(fmt.Sprint(rm["peer"])), Subject: fmt.Sprint(rm["subject"]), Obligation: fmt.Sprint(rm["obligation"])}
+		}
 	}
 	grants, _ := args["grants"].(map[string]any)
 	programs := map[string]Artifact{}
@@ -484,11 +490,9 @@ func (h *pHarness) create(store string, args map[string]any) pOutcome {
 			}
 		}
 	}
-	ctx := h.ctx
-	if p.UnknownRelease || p.PeerSettlement {
-		// The release and peer settlement lines have no admission log form.
-		ctx = context.Background()
-	}
+	// A vector can route to a store it creates later, so each store's
+	// namespace follows from its name.
+	ctx := context.WithValue(h.ctx, namespaceTestKey{}, pNamespace(store))
 	s, err := Create(ctx, path, p, DefaultLimits())
 	if err != nil {
 		return pOutcome{class: pClassify(err), errText: err.Error()}
@@ -498,6 +502,12 @@ func (h *pHarness) create(store string, args map[string]any) pOutcome {
 	h.st.Stores[store] = ss
 	h.open[store] = s
 	return pOutcome{result: map[string]any{}}
+}
+
+// pNamespace is the namespace the harness gives the store a vector calls name.
+func pNamespace(name string) string {
+	sum := sha256.Sum256([]byte("alan conformance store " + name))
+	return hex.EncodeToString(sum[:])
 }
 
 func pSortedKeys[V any](m map[string]V) []string {
@@ -744,11 +754,6 @@ func (h *pHarness) adopt(store string, args map[string]any) pOutcome {
 		resolved["key"] = key
 		stmt = resolved
 	}
-	for _, member := range []string{"issuer", "subject", "obligation", "attempt"} {
-		if _, ok := stmt[member]; ok {
-			h.note("This runtime's PeerEvidence has no %s; a statement's %s is not given to it and is not checked.", member, member)
-		}
-	}
 	if cs != store {
 		h.note("This runtime adopts by its own unknown call's basis; an adoption naming another store's call is attempted for the same intent identity in the adopting store.")
 	}
@@ -756,13 +761,26 @@ func (h *pHarness) adopt(store string, args map[string]any) pOutcome {
 	if err != nil {
 		return pOutcome{class: pClassify(err), errText: err.Error()}
 	}
-	ev := PeerEvidence{Key: fmt.Sprint(stmt["key"]), Answer: fmt.Sprint(stmt["answer"])}
+	text := func(member string) string {
+		v, _ := stmt[member].(string)
+		return v
+	}
+	st := PeerStatement{Key: text("key"), Answer: text("answer"), Subject: text("subject"), Obligation: text("obligation")}
+	if issuer := text("issuer"); issuer != "" {
+		st.Issuer = pNamespace(issuer)
+	}
+	switch n := stmt["attempt"].(type) {
+	case float64:
+		st.Attempt = int64(n)
+	case int64: // from the statement of an earlier step
+		st.Attempt = n
+	}
 	if p, ok := stmt["payload"]; ok {
-		if ev.Payload, err = pPayload(p); err != nil {
+		if st.Payload, err = pPayload(p); err != nil {
 			return pOutcome{class: "invalid", errText: err.Error()}
 		}
 	}
-	if _, err := s.AdoptPeerAnswer(h.ctx, basis, ev); err != nil {
+	if _, err := s.AdoptStatement(h.ctx, basis, st); err != nil {
 		return pOutcome{class: pClassify(err), errText: err.Error()}
 	}
 	return pOutcome{result: map[string]any{"record": h.callResult(store, subject, seq, ord)}}
@@ -784,6 +802,7 @@ func (h *pHarness) replay(store string) pOutcome {
 		runs[r.ID.Subject] = map[string]any{"status": r.Projection.Status, "sequence": r.Sequence}
 	}
 	report["runs"] = runs
+	report["contested"] = rep.Contested
 	// The rest of the report is read from the verified store.
 	state := h.observable(store)
 	consumed, pending := 0, 0
@@ -866,21 +885,13 @@ func (h *pHarness) compareOutcome(op, store string, expect map[string]any, out p
 				}
 				continue
 			}
-			if k == "contested" {
-				h.note("This runtime has no contested call state (EFF-30); a report's contested count is compared as 0.")
-				if !pEqual(v, 0) {
-					h.fail("report contested: expected %v, got 0", v)
-					return
-				}
-				continue
-			}
 			if !pEqual(v, g) {
 				h.fail("report %s: expected %s, got %s", k, pJSON(v), pJSON(g))
 				return
 			}
 		}
-		if _, ok := w["contested"]; !ok {
-			_ = 0
+		if _, ok := w["contested"]; !ok && !pEqual(got["contested"], 0) {
+			h.fail("report contested: expected 0, got %v", got["contested"])
 		}
 		return
 	}

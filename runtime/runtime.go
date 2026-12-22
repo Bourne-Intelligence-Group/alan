@@ -65,16 +65,31 @@ type Provision struct {
 	Subjects    []Subject
 	Runs        []InitialRun
 	Permissions []Permission
-	// UnknownRelease creates a release store (formats 47 and 49): the ordinary
+	// UnknownRelease creates a release store (formats 146 and 148): the ordinary
 	// line plus operator release of a settled unknown adapter await with
 	// Store.ReleaseUnknown. It cannot be combined with Composition or
 	// Reconciliation, which return ErrVersion.
 	UnknownRelease bool `json:",omitempty"`
-	// PeerSettlement creates a peer settlement store (formats 51 and 53): the
-	// release line of UnknownRelease plus Store.AdoptPeerAnswer, which records
-	// a peer's stable answer for an unknown send as that send's result. It
-	// implies UnknownRelease and has the same restrictions.
+	// PeerSettlement creates a peer settlement store (formats 150 and 152):
+	// the ordinary line plus Store.AdoptStatement, which records a peer's
+	// statement about an unknown send as that send's result, if it is about
+	// exactly that send. PeerRoutes says which peer may settle which
+	// capability. It has the restrictions of UnknownRelease and does not
+	// enable it; set both for a store that can do both (154 and 156).
+	//
+	// With WithoutAdmissionLog or WithoutListSegments it creates the line of
+	// v0.3 and v0.4 instead (51 and 53), which implies UnknownRelease, has no
+	// routes and adopts with Store.AdoptPeerAnswer.
 	PeerSettlement bool `json:",omitempty"`
+	// PeerRoutes names, for each capability whose adapter delivers to another
+	// ALAN store, the only peer whose statement can settle its calls. It needs
+	// PeerSettlement and is fixed when the store is created, so create the
+	// receiving store first and take its Namespace. A call of a capability
+	// without a route cannot be adopted. A store with a route to a peer never
+	// answers for that peer's own calls (ErrFenceRefused): settlement between
+	// two stores runs in one direction. An invalid route, or a route to the
+	// store itself, matches fs.ErrInvalid.
+	PeerRoutes map[string]PeerRoute `json:",omitempty"`
 	// TemplateAdmission creates a template-admission store (formats 57 and
 	// 59): an alan/composition/v2 Composition in which a run whose program
 	// declares Admissions may admit a template at run time and any run
@@ -91,11 +106,12 @@ type Provision struct {
 	// scopes) or reconciliation (112) keep a hash-chained admission log, so
 	// Replay detects an out-of-band edit of a stored observation, a run's
 	// program binding or initial projection, or a history row. Set it to
-	// create the format without a log (3, 17, 31, 35 or 32), for example to
-	// keep a store readable by alan v0.2 or earlier. Stores of every other
-	// line have no log form and are unaffected. See docs/admission-log.md.
+	// create the format without a log (3, 17, 31, 35 or 32, or 47-54 with
+	// UnknownRelease or PeerSettlement), for example to keep a store readable
+	// by alan v0.2 or earlier. Stores of every other line have no log form
+	// and are unaffected. See docs/admission-log.md.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments requires the list-segment form (formats 136-145) of the
+	// ListSegments requires the list-segment form (formats 136-157) of the
 	// admission-log store. Since v0.5, Create makes that form by default
 	// wherever it makes an admission-log store, so set this only to make
 	// Create fail with ErrVersion when the form is unavailable: with
@@ -285,6 +301,12 @@ type PeerAdoptionStatus = executor.PeerAdoptionStatus
 // report it.
 type InputFence = executor.InputFence
 
+// PeerRoute is the authority scope of one capability's calls: the namespace of
+// the store its adapter delivers to, and the subject and obligation it
+// delivers to there. Only that store's statement about that subject and
+// obligation can settle a call. See Provision.PeerRoutes.
+type PeerRoute = executor.PeerRoute
+
 // PeerStatement is a store's complete answer for one input key, as
 // Store.FenceStatement gives it: the store's namespace, the key, the answer,
 // and for an admission or refusal the target it names. An admitted answer also
@@ -392,13 +414,19 @@ var ErrDispatchAuthorityOpen = executor.ErrDispatchAuthorityOpen
 var ErrReleaseRefused = executor.ErrReleaseRefused
 
 // ErrAdoptionRefused means an adoption's preconditions do not hold. The
-// message names the reason, for example key_mismatch or not_awaiting.
+// message names the reason, for example key_mismatch or not_awaiting. From
+// Store.AdoptStatement it also matches fs.ErrInvalid when the statement itself
+// is at fault, so that no later attempt with the same statement can succeed.
 var ErrAdoptionRefused = executor.ErrAdoptionRefused
 
 // ErrAdoptionConflict means a peer answer differs from the one already
 // adopted for the same send. The answer was retained as a conflict and the
 // adoption is unchanged. It matches ErrConflict.
 var ErrAdoptionConflict = executor.ErrAdoptionConflict
+
+// ErrFenceRefused means a store was asked to answer for the call of a peer it
+// has a route to (Provision.PeerRoutes). Nothing was recorded.
+var ErrFenceRefused = executor.ErrFenceRefused
 
 // ErrInputFenced means an input's key holds a fence, so nothing was admitted.
 // It matches ErrConflict.

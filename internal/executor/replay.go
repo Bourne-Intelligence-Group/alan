@@ -20,6 +20,9 @@ type ReplayReport struct {
 	Runs                      []RunState
 	Roots                     []RootCompletion
 	ReceiptEvidence           []ReceiptEvidence `json:",omitempty"`
+	// Contested counts the adopted calls whose retained evidence contradicts
+	// the adoption (PeerAdoptionStatus.Contested).
+	Contested int `json:",omitempty"`
 	// AdmissionLog is the verified admission log, present only for a store in an
 	// admission-log format (110-119).
 	AdmissionLog *AdmissionLogReport `json:",omitempty"`
@@ -134,6 +137,9 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 		return report, err
 	}
 	if err := validatePeerAdoptions(ctx, q, limits); err != nil {
+		return report, err
+	}
+	if report.Contested, err = countContested(ctx, q); err != nil {
 		return report, err
 	}
 	if _, err := readInputFences(ctx, q); err != nil {

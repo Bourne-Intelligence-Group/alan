@@ -43,7 +43,7 @@ func (s *Store) RunProgress(ctx context.Context, options RunOptions) (RunProgres
 // AdmitInput delivers an application event to a declared local input port.
 // Reuse the same transport ID and content for redelivery. Check both the error
 // and the returned admission decision. Call Run to consume an accepted event.
-// When several pending events match one receive, a store in formats 136-145 (the
+// When several pending events match one receive, a store in formats 136-157 (the
 // default since v0.5) consumes the one admitted first; any other store consumes
 // the one whose observation ID sorts first.
 func (s *Store) AdmitInput(ctx context.Context, input Input) (AdmissionResult, error) {
@@ -142,13 +142,45 @@ func (s *Store) ReleaseUnknown(ctx context.Context, basis ReleaseBasis, reason s
 // call's Await, and no result or release yet. The first adopted answer wins:
 // a different answer later is retained as a conflict and returns the original
 // adoption with ErrAdoptionConflict. The Store does not contact the peer and
-// cannot check that the answer is true. Stores created without
-// Provision.PeerSettlement return ErrVersion.
+// cannot check that the answer is true. It works only in the peer
+// settlement formats of v0.3 and v0.4 (51-54); every other store returns
+// ErrVersion, and a store created with Provision.PeerSettlement since v0.5
+// uses AdoptStatement.
 func (s *Store) AdoptPeerAnswer(ctx context.Context, basis ReleaseBasis, evidence PeerEvidence) (PeerAdoption, error) {
 	if err := s.owned(); err != nil {
 		return PeerAdoption{}, err
 	}
 	return s.owner.AdoptPeerAnswer(ctx, basis, evidence)
+}
+
+// AdoptStatement records a peer's statement as the result of one adapter send
+// whose outcome is unknown. basis comes from UnknownBasis or UnknownBases, and
+// the statement from the peer's FenceStatement. It settles the call only if it
+// is about exactly this call: the send's own key, the peer, subject and
+// obligation of the capability's route (Provision.PeerRoutes), and for an
+// admission the attempt this store made. PeerAdmitted then binds a validated
+// result whose fields are the admitted input's payload, which must satisfy the
+// effect's output schema; PeerFenced and PeerRefused bind a known not-applied
+// result (valid=false, disposition peer_not_applied), after which a
+// byte-identical retry is allowed. As for ReleaseUnknown, a later owner than
+// the one that gated the call must adopt, while the run waits at the call's
+// Await and the call has no result or release.
+//
+// A call that cannot be adopted returns ErrAdoptionRefused, or ErrStale when
+// the basis changed or the call is settled. A statement that is inconsistent
+// or about something else returns ErrAdoptionRefused that also matches
+// fs.ErrInvalid. The first adoption wins: a different applicable statement
+// later is retained (at most 16 per call), makes the call contested in
+// Inspection.PeerAdoptions and ReplayReport.Contested, and returns the
+// original adoption with ErrAdoptionConflict.
+//
+// The caller vouches that the statement came from the peer it names. The Store
+// does not contact the peer and cannot check that the statement is true.
+func (s *Store) AdoptStatement(ctx context.Context, basis ReleaseBasis, statement PeerStatement) (PeerAdoption, error) {
+	if err := s.owned(); err != nil {
+		return PeerAdoption{}, err
+	}
+	return s.owner.AdoptStatement(ctx, basis, statement)
 }
 
 // FenceInput is fence-if-absent for one input key, for a store that receives
@@ -158,7 +190,8 @@ func (s *Store) AdoptPeerAnswer(ctx context.Context, basis ReleaseBasis, evidenc
 // reports PeerFenced; a later AdmitInput under the key returns
 // ErrInputFenced. The answer for a key never changes afterwards, so a sender
 // can adopt it. A fence is exactly as durable as the store: restoring the
-// store from a backup that predates the fence removes it.
+// store from a backup that predates the fence removes it. A store with a route
+// to the peer whose call the key names returns ErrFenceRefused.
 func (s *Store) FenceInput(ctx context.Context, transportID string) (InputFence, error) {
 	if err := s.owned(); err != nil {
 		return InputFence{}, err
@@ -187,7 +220,7 @@ func (s *Store) AwaitDispatchQuiescence(ctx context.Context, target DispatchAuth
 
 // Commit performs one reduction under the supplied activation authority,
 // selecting the observation ID when required. Run schedules these automatically.
-// In formats 136-145 it returns ErrIneligible when an observation admitted
+// In formats 136-157 it returns ErrIneligible when an observation admitted
 // earlier is still pending and eligible.
 func (s *Store) Commit(ctx context.Context, authority Authority, selected string) (RunState, error) {
 	if err := s.owned(); err != nil {

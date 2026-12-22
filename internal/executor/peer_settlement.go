@@ -6,8 +6,10 @@ package executor
 // alan-research docs/foundational/phase4i/00-contract.md P5 and review
 // decision D1 in docs/foundational/phase4j/01-decisions.md.
 //
-// Only formats 51-54 hold adoptions (release_formats.go). They are the release
-// line (47-50) plus three tables. An adoption binds the peer's answer for the send's
+// Formats 51-54 (release_formats.go) and 150-157 (settlement_formats.go) hold
+// adoptions, in three tables. The latter adopt a full statement that is checked
+// against the call and its route (statement.go); this file has what both
+// share, and AdoptPeerAnswer of the former. An adoption binds the peer's answer for the send's
 // own key to the program's Await for that send:
 //
 //   - "admitted": the peer durably accepted the send. The Await binds a
@@ -90,8 +92,11 @@ type PeerEvidence struct {
 
 // PeerAdoption is the retained adoption.
 type PeerAdoption struct {
-	Basis    ReleaseBasis
-	Evidence PeerEvidence
+	Basis ReleaseBasis
+	// Evidence is the answer AdoptPeerAnswer adopted (formats 51-54).
+	Evidence PeerEvidence `json:",omitzero"`
+	// Statement is the statement AdoptStatement adopted (formats 150-157).
+	Statement *PeerStatement `json:",omitempty"`
 	// Epoch is the adopting owner's epoch. It exceeds Basis.GateEpoch.
 	Epoch int64
 	// RunSequence is the run's sequence while it waited at the Await.
@@ -100,7 +105,15 @@ type PeerAdoption struct {
 }
 
 // Applied reports whether the adoption claims that the send applied.
-func (a PeerAdoption) Applied() bool { return a.Evidence.Answer == PeerAdmitted }
+func (a PeerAdoption) Applied() bool { return a.answer().Answer == PeerAdmitted }
+
+// answer is what the adoption binds, whichever form it was given in.
+func (a PeerAdoption) answer() PeerEvidence {
+	if a.Statement != nil {
+		return a.Statement.evidence()
+	}
+	return a.Evidence
+}
 
 func peerSettlementFormatIn(ctx context.Context, q queryer) (bool, error) {
 	stored, err := storedSchemaNumber(ctx, q)
@@ -225,6 +238,9 @@ func (s *Store) AdoptPeerAnswer(ctx context.Context, basis ReleaseBasis, evidenc
 	if !s.peerSettlement {
 		return PeerAdoption{}, ErrVersion
 	}
+	if s.statements {
+		return PeerAdoption{}, fmt.Errorf("this store checks a peer's whole statement, use AdoptStatement: %w", ErrVersion)
+	}
 	if err := evidence.check(); err != nil {
 		return PeerAdoption{}, fmt.Errorf("%w: %v", ErrAdoptionRefused, err)
 	}
@@ -270,18 +286,30 @@ func (s *Store) AdoptPeerAnswer(ctx context.Context, basis ReleaseBasis, evidenc
 	if why != "" {
 		return refuse(why)
 	}
+	return s.recordAdoption(ctx, tx, run, o, PeerAdoption{Basis: basis, Evidence: evidence})
+}
+
+// recordAdoption commits an adoption the caller has checked, with the
+// observation o it delivers to run.
+func (s *Store) recordAdoption(ctx context.Context, tx *sql.Tx, run RunState, o Observation, adoption PeerAdoption) (PeerAdoption, error) {
+	basis := adoption.Basis
+	adoption.Epoch, adoption.RunSequence, adoption.ObservationID = run.Epoch, run.Sequence, o.ID
 	var decision int64
-	if err = tx.QueryRowContext(ctx, "SELECT coalesce(max(decision),0)+1 FROM peer_adoptions").Scan(&decision); err != nil {
+	err := tx.QueryRowContext(ctx, "SELECT coalesce(max(decision),0)+1 FROM peer_adoptions").Scan(&decision)
+	if err != nil {
 		return PeerAdoption{}, err
 	}
-	adoption := PeerAdoption{Basis: basis, Evidence: evidence, Epoch: run.Epoch, RunSequence: run.Sequence, ObservationID: o.ID}
-	if raw, err = json.Marshal(adoption); err != nil {
+	raw, err := json.Marshal(adoption)
+	if err != nil {
 		return PeerAdoption{}, err
 	}
 	if err = insertObservation(ctx, tx, o, s.limits); err != nil {
 		return PeerAdoption{}, err
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO peer_adoptions VALUES(?,?,?,?)", basis.Operation, decision, raw, o.ID); err != nil {
+		return PeerAdoption{}, err
+	}
+	if err = appendAdmission(ctx, tx, "adoption", admissionRef(basis.Operation)); err != nil {
 		return PeerAdoption{}, err
 	}
 	event := boundary.Event{Boundary: "adoption.staged", Phase: "pre-commit", Subject: run.ID.Subject, Generation: run.ID.Generation, Epoch: run.Epoch, Sequence: run.Sequence, Intent: basis.Operation}
@@ -357,8 +385,10 @@ func recordPeerLateResult(ctx context.Context, tx *sql.Tx, id string) error {
 	if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM peer_adoptions WHERE intent_id=?", id).Scan(&n); err != nil || n == 0 {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO peer_late_results VALUES(?)", id)
-	return err
+	if _, err = tx.ExecContext(ctx, "INSERT INTO peer_late_results VALUES(?)", id); err != nil {
+		return err
+	}
+	return appendAdmission(ctx, tx, "peer-late", admissionRef(id))
 }
 
 // validatePeerAdoptions is Replay's independent check of every adoption. It
@@ -377,11 +407,28 @@ func validatePeerAdoptions(ctx context.Context, q queryer, limits Limits) error 
 	if err != nil {
 		return err
 	}
+	statements, err := adoptsStatementsIn(ctx, q)
+	if err != nil {
+		return err
+	}
+	var routes map[string]PeerRoute
+	if statements {
+		namespace, err := readNamespace(ctx, q)
+		if err != nil {
+			return err
+		}
+		if routes, err = validatePeerRoutes(ctx, q, namespace); err != nil {
+			return err
+		}
+	}
 	for i, r := range adoptions {
 		if r.decision != int64(i+1) {
 			return corrupt("adoption decision order")
 		}
-		if r.Evidence.check() != nil {
+		if statements != (r.Statement != nil) || statements && !reflect.DeepEqual(r.Evidence, PeerEvidence{}) {
+			return corrupt("adoption form does not match the store's format")
+		}
+		if !statements && r.Evidence.check() != nil {
 			return corrupt("adoption evidence")
 		}
 		a, err := loadAdapterAttempt(ctx, q, r.Basis.Operation)
@@ -395,8 +442,13 @@ func validatePeerAdoptions(ctx context.Context, q queryer, limits Limits) error 
 		if !a.Allowed || a.Intent.Run != r.Basis.Run || a.Prepared.Digest != r.Basis.PreparedDigest || gateEpoch != r.Basis.GateEpoch {
 			return corrupt("adoption basis does not match its gate")
 		}
-		if r.Evidence.Key != a.Prepared.Request.Key {
+		if r.answer().Key != a.Prepared.Request.Key {
 			return corrupt("adoption evidence bound to another key")
+		}
+		if statements {
+			if err = checkStatement(*r.Statement, a, routes, gateEpoch, limits); err != nil {
+				return corrupt("adopted statement: %v", err)
+			}
 		}
 		if r.Basis.GateEpoch >= r.Epoch {
 			return corrupt("adoption by the gate's own owner")
@@ -425,7 +477,7 @@ func validatePeerAdoptions(ctx context.Context, q queryer, limits Limits) error 
 		if results != late {
 			return corrupt("result for an adopted operation is not marked late")
 		}
-		want, err := peerAdoptionObservation(a, r.Evidence)
+		want, err := peerAdoptionObservation(a, r.answer())
 		if err != nil {
 			return corrupt("adoption payload")
 		}
@@ -440,6 +492,12 @@ func validatePeerAdoptions(ctx context.Context, q queryer, limits Limits) error 
 			if id != r.ObservationID && other.Kind == "adapter" && other.Operation == r.Basis.Operation && other.consumed.Valid {
 				return corrupt("adopted await consumed a result")
 			}
+		}
+		if statements {
+			if err = validateConflictingStatements(ctx, q, r.PeerAdoption, a, routes, limits); err != nil {
+				return err
+			}
+			continue
 		}
 		conflicts, err := readPeerConflicts(ctx, q, r.Basis.Operation)
 		if err != nil {
@@ -519,6 +577,13 @@ type PeerAdoptionStatus struct {
 	Consumed   bool
 	Conflicts  []PeerEvidence
 	LateResult bool
+	// ConflictingStatements is Conflicts for a store that adopts statements
+	// (formats 150-157): at most 16, the first ones that arrived.
+	ConflictingStatements []PeerStatement `json:",omitempty"`
+	// Contested reports that retained evidence contradicts the adoption: a
+	// different answer for the same call, or a late result with an output the
+	// adoption did not bind. It is permanent, and never changes the adoption.
+	Contested bool `json:",omitempty"`
 }
 
 func peerAdoptionStatuses(ctx context.Context, q queryer) ([]PeerAdoptionStatus, error) {
@@ -534,7 +599,13 @@ func peerAdoptionStatuses(ctx context.Context, q queryer) ([]PeerAdoptionStatus,
 			return nil, err
 		}
 		st.Consumed = consumed.Valid
-		if st.Conflicts, err = readPeerConflicts(ctx, q, r.Basis.Operation); err != nil {
+		if r.Statement == nil {
+			st.Conflicts, err = readPeerConflicts(ctx, q, r.Basis.Operation)
+		} else {
+			st.Conflicts = []PeerEvidence{}
+			st.ConflictingStatements, err = readConflictingStatements(ctx, q, r.Basis.Operation)
+		}
+		if err != nil {
 			return nil, err
 		}
 		var n int
@@ -542,6 +613,9 @@ func peerAdoptionStatuses(ctx context.Context, q queryer) ([]PeerAdoptionStatus,
 			return nil, err
 		}
 		st.LateResult = n == 1
+		if st.Contested, err = adoptionContested(ctx, q, r.PeerAdoption); err != nil {
+			return nil, err
+		}
 		out = append(out, st)
 	}
 	return out, nil

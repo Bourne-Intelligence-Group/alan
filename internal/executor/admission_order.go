@@ -82,10 +82,10 @@ func orderedFormatFor(segmented int) int {
 }
 
 // consumesInAdmissionOrder reports whether a stored number is an
-// admission-order format.
+// admission-order format: 136-145 or a settlement format.
 func consumesInAdmissionOrder(physical int) bool {
 	_, ok := orderedTwins[physical]
-	return ok
+	return ok || isSettlementLogFormat(physical)
 }
 
 // refusesUndeclaredInput reports whether a format refuses an input under an
