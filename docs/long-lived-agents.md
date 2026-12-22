@@ -9,9 +9,10 @@ Everything the agent needs to continue is in the SQLite store:
 - the programs and each run's next instruction, variables and collections;
 - every admitted input, including inputs that arrived while no process was running;
 - every effect request, its authorization, its attempt and its result, if one was retained;
-- operator approvals and the resource charges they spent.
+- operator approvals and the resource charges they spent;
+- the deadline of every [sleep and timed receive](deadlines.md).
 
-Nothing else survives: Go variables, adapter state, open connections, timers. A call that was in flight when a process died has no retained result. It stays unresolved and is never sent again automatically. [Interrupts and crashes](host.md#interrupts-and-crashes)
+Nothing else survives: Go variables, adapter state, open connections, in-process timers. A call that was in flight when a process died has no retained result. It stays unresolved and is never sent again automatically. [Interrupts and crashes](host.md#interrupts-and-crashes)
 
 ## Pattern 1: one run serves a bounded number of requests
 
@@ -41,6 +42,8 @@ Bounds:
 - **The count is fixed.** `Repeat` takes a compile-time count, and `author` has no backward jump. After the last iteration the program ends and the store refuses further input with `target_closed`. To keep serving, create a new store (Pattern 3).
 - **The record is bounded.** A retained collection has a `MaxItems` and a `MaxBytes`, and a run's data must also fit `runtime.Limits.MaxDataBytes` (1 MiB by default). Keep only what later steps need, and keep the rest in your own system through an adapter.
 - **An unresolved call stops the loop.** If an adapter call ends with no known result, `Await` cannot proceed and the later requests wait behind it. Decide in the adapter what is known: a validated result or a known rejection lets the program continue. The runtime will not guess.
+
+To act when nobody writes, for example to send a reminder or stop waiting after two days, use `author.Sleep` or `author.ReceiveWithin`. The deadline survives restarts, and `run` prints when to run next. [Sleeps and message deadlines](deadlines.md)
 
 ## Pattern 2: each step needs an operator's approval
 

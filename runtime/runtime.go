@@ -113,7 +113,7 @@ type Provision struct {
 	// by alan v0.2 or earlier. Stores of every other line have no log form
 	// and are unaffected. See docs/admission-log.md.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments requires the list-segment form (formats 136-161) of the
+	// ListSegments requires the list-segment form (formats 136-165) of the
 	// admission-log store. Since v0.5, Create makes that form by default
 	// wherever it makes an admission-log store, so set this only to make
 	// Create fail with ErrVersion when the form is unavailable: with
@@ -242,8 +242,13 @@ type RunOptions struct {
 // Quiescent means no eligible work remained and accounting succeeded. Check
 // OpenRuns and UnknownAdapters or UnknownExternal for unresolved work.
 type RunReport struct {
-	Steps, Dispatches  int
-	Quiescent          bool
+	Steps, Dispatches int
+	Quiescent         bool
+	// NextDeadline is the earliest deadline a run waits for
+	// (author.ReceiveWithin, author.Sleep), in UTC, or zero. Timers fire only
+	// during a Run, at the first turn at or after the deadline, so call Run
+	// again then. A store that waits only for a deadline is quiescent.
+	NextDeadline       time.Time
 	OpenRuns           []RunID
 	UnresolvedIntents  []Intent
 	PendingDeliveries  []string
@@ -257,6 +262,8 @@ type RunReport struct {
 type RunProgress struct {
 	Steps, Dispatches int
 	Quiescent         bool
+	// NextDeadline is RunReport.NextDeadline.
+	NextDeadline time.Time
 }
 
 // Inspection is a detached raw table snapshot; Tables maps table names to rows.

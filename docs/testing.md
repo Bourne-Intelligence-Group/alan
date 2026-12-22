@@ -73,6 +73,23 @@ has an ID derived from its store, so the two stores name it differently.
 `CheckRestarts` matches such runs by program, generation and projection, with
 the IDs of created runs written as a placeholder, and compares the rest by ID.
 
+### Deadlines
+
+An agent that [waits on time](deadlines.md) runs on a test clock that starts at
+`alantest.Start`. Whenever the agent has no more work, `Run` and both runs of
+`CheckRestarts` move the clock to the next deadline or arrival and run again,
+so a wait of 48 hours takes milliseconds. `Agent.Arrivals` says which inputs
+arrive when:
+
+```go
+agent.Arrivals = []alantest.Arrival{
+	{After: 47 * time.Hour, Input: approval}, // in time for a 48-hour deadline
+}
+```
+
+An input that arrives at or after a deadline is too late for it. The clock
+moves only this way: a test cannot set it back, or make it jump during a run.
+
 ### Tool calls that need approval
 
 When a tool loop waits for a person to approve a call

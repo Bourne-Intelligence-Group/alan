@@ -5,15 +5,36 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 )
 
-func readWait(program Program, m *Match, p Projection) *ReceiveWait {
+// readWait describes the receive in, which the commit at seq reached.
+func readWait(program Program, in Instruction, p Projection, id RunID, seq int64) *ReceiveWait {
+	m := in.Match
 	w := &ReceiveWait{
 		Kind: m.Kind, Provenance: m.Provenance,
 		anyGeneration: anyGenerationMatch(program, *m),
 		anyOperation:  program.protocol && m.Kind == "input",
 	}
+	if in.Within != nil {
+		firing := firingFor(id, seq)
+		w.firing = &firing
+	}
+	if m.Kind == timerKind {
+		w.Source, w.SourceGeneration, w.OperationID, w.Resolved = id.Subject, id.Generation, w.firing.Operation, true
+		return w
+	}
 	var err error
+	for field, operand := range in.Where {
+		value, err := eval(operand, p.Data)
+		if err != nil {
+			return w
+		}
+		if w.where == nil {
+			w.where = map[string]Value{}
+		}
+		w.where[field] = value
+	}
 	if w.Source, err = stringOperand(m.Source, p.Data); err != nil {
 		return w
 	}
@@ -33,6 +54,14 @@ func readWait(program Program, m *Match, p Projection) *ReceiveWait {
 }
 
 func (w *ReceiveWait) matches(o Observation) bool {
+	if o.Kind == timerKind {
+		return w.firing != nil && reflect.DeepEqual(o, *w.firing)
+	}
+	for field, want := range w.where {
+		if got, ok := o.Payload[field]; !ok || !got.Equal(want) {
+			return false
+		}
+	}
 	return w.Resolved && w.Kind == o.Kind && w.Provenance == o.Provenance && w.Source == o.Source && (w.anyGeneration || w.SourceGeneration == o.SourceGeneration) && w.Obligation == o.Obligation && (w.anyOperation || w.OperationID == o.Operation)
 }
 
@@ -50,6 +79,10 @@ func (b *inspectionBuilder) buildHistory() error {
 			return corrupt("original operation identity")
 		}
 		b.intents[v.ID] = retainedIntent{Intent: v, revision: inspectInt(row, "source_revision"), raw: []byte(inspectText(row, "descriptor"))}
+	}
+	b.deadlines = map[ReductionRef]int64{}
+	for _, row := range b.tables["timed_waits"] {
+		b.deadlines[ReductionRef{inspectionRun(row), inspectInt(row, "sequence")}] = inspectInt(row, "deadline")
 	}
 	b.snap.history = make([]ExecutionStep, 0, len(b.tables["history"]))
 	last := map[RunID]ExecutionStep{}
@@ -189,7 +222,14 @@ func (b *inspectionBuilder) buildHistory() error {
 		if p.Status == "open" {
 			run.Instruction = inst.Op
 			if inst.Match != nil && inst.Op == "receive" {
-				run.Wait = readWait(b.resolved[run.ID], inst.Match, p)
+				run.Wait = readWait(b.resolved[run.ID], inst, p, run.ID, run.Sequence)
+				if inst.Within != nil {
+					ms, ok := b.deadlines[ReductionRef{run.ID, run.Sequence}]
+					if !ok {
+						return corrupt("timed wait of %+v has no deadline", run.ID)
+					}
+					run.Wait.Deadline = time.UnixMilli(ms).UTC()
+				}
 			}
 		}
 	}
@@ -205,8 +245,14 @@ func (b *inspectionBuilder) checkSelections() error {
 		pre := b.before[step.ReductionRef]
 		next := b.after[step.ReductionRef]
 		in := b.resolved[step.Run].Code[pre.PC]
-		if o == nil || o.Run != step.Run || o.SelectedAt == nil || *o.SelectedAt != step.ReductionRef || !readWait(b.resolved[step.Run], in.Match, pre).matches(o.Observation) {
+		if o == nil || o.Run != step.Run || o.SelectedAt == nil || *o.SelectedAt != step.ReductionRef || !readWait(b.resolved[step.Run], in, pre, step.Run, step.Sequence-1).matches(o.Observation) {
 			return corrupt("wrong original selected at %+v", step.ReductionRef)
+		}
+		if o.Kind == timerKind {
+			if next.PC != in.Otherwise {
+				return corrupt("timeout position %+v", step.ReductionRef)
+			}
+			continue // a timeout binds nothing
 		}
 		for field, dst := range in.Bind {
 			if in.Match.Kind == "invocation" && strings.HasPrefix(field, "response.") && !o.Payload["response_present"].Flag {

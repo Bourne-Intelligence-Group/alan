@@ -33,6 +33,7 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
@@ -261,6 +262,9 @@ func (a App) run(ctx context.Context, store string, args []string, events string
 	if n := len(report.UnknownAdapters) + len(report.UnknownExternal); n != 0 {
 		fmt.Fprintf(out, " unresolved=%d", n)
 	}
+	if !report.NextDeadline.IsZero() {
+		fmt.Fprintf(out, " next deadline %s", formatDeadline(report.NextDeadline))
+	}
 	fmt.Fprintln(out)
 	return nil
 }
@@ -437,8 +441,16 @@ func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 		} else if waiting[r.ID] && r.Wait != nil {
 			if r.Wait.Kind == "invocation" {
 				line += " waiting for sub-agent " + r.Wait.Obligation
+			} else if r.Wait.Kind == "timer" {
+				line += " waiting"
 			} else {
 				line += " waiting for " + strings.TrimSpace(r.Wait.Kind+" "+r.Wait.Obligation)
+			}
+			if !r.Wait.Deadline.IsZero() {
+				line += " until " + formatDeadline(r.Wait.Deadline)
+				if !time.Now().Before(r.Wait.Deadline) {
+					line += " (passed; times out at the next run)"
+				}
 			}
 		}
 		fmt.Fprintln(out, line)
@@ -461,6 +473,20 @@ func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 			fmt.Fprintf(out, "  %s %s: result retained, not yet delivered%s\n", e.Capability, e.Name, where)
 		}
 	}
+}
+
+// formatDeadline writes a deadline in UTC, to the minute when it is a whole
+// one. A fraction of a second is rounded up, so that a run started at the
+// printed time finds the deadline passed.
+func formatDeadline(t time.Time) string {
+	t = t.UTC()
+	if whole := t.Truncate(time.Second); !whole.Equal(t) {
+		t = whole.Add(time.Second)
+	}
+	if t.Second() == 0 {
+		return t.Format("2006-01-02 15:04 UTC")
+	}
+	return t.Format("2006-01-02 15:04:05 UTC")
 }
 
 // runNames names every run created by an invocation after its caller's name

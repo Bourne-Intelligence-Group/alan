@@ -10,7 +10,9 @@ import (
 	"github.com/Bourne-Intelligence-Group/alan/internal/protocol"
 	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 	"io"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -57,6 +59,12 @@ type Instruction struct {
 	Updates           map[string]Operand
 	Collection        *recordschema.Field `json:",omitempty"`
 	Outcome           string
+	// Within makes a receive a timed wait: its duration in milliseconds. When
+	// it passes, the run continues at Otherwise. Where lists payload fields a
+	// message must carry with these values to be eligible. Both need
+	// TimedSemanticVersion.
+	Within *Operand           `json:",omitempty"`
+	Where  map[string]Operand `json:",omitempty"`
 }
 type Match struct {
 	Kind, Provenance                          string
@@ -96,6 +104,9 @@ type Intent struct {
 type Reduction struct {
 	Projection Projection
 	Intents    []Intent
+	// Within is the duration in milliseconds of the timed wait that
+	// Projection has reached, or nil.
+	Within *int64
 }
 
 // Limits are operational byte bounds. MaxOutputBytes covers the complete JSON
@@ -168,7 +179,14 @@ func validateProgram(p Program) error {
 		if (admissionEffect || admissionReceive) && (p.Semantics != AdmissionSemanticVersion || p.Author == nil || len(p.Author.Admissions) == 0) {
 			return ErrVersion
 		}
+		if err := validateTimed(p, i, in); err != nil {
+			return err
+		}
 		switch in.Op {
+		case "token":
+			if in.Dst == "" {
+				return fmt.Errorf("instruction %d: empty destination", i)
+			}
 		case "foreach", "next", "loop", "append":
 			if !collectionProfile(p.Semantics) {
 				return ErrVersion
@@ -209,6 +227,48 @@ func validateProgram(p Program) error {
 		}
 	}
 	return validateCollections(p)
+}
+
+// validateTimed checks the parts of an instruction that only
+// TimedSemanticVersion has.
+func validateTimed(p Program, i int, in Instruction) error {
+	timer := in.Match != nil && in.Match.Kind == timerKind
+	if in.Op != "token" && in.Within == nil && in.Where == nil && !timer {
+		return nil
+	}
+	if p.Semantics != TimedSemanticVersion {
+		return ErrVersion
+	}
+	if in.Op == "token" {
+		if in.Within != nil || in.Where != nil || timer {
+			return fmt.Errorf("instruction %d: a token takes no wait", i)
+		}
+		return nil
+	}
+	if in.Op != "receive" || in.Match == nil {
+		return fmt.Errorf("instruction %d: only a receive can wait", i)
+	}
+	if !timer && in.Match.Kind != "message" && in.Match.Kind != "input" {
+		return fmt.Errorf("instruction %d: only a message can have a deadline or required values", i)
+	}
+	if timer && (in.Match.Provenance != timerProvenance || in.Within == nil || in.Where != nil || len(in.Bind) != 0) {
+		return fmt.Errorf("instruction %d: invalid sleep", i)
+	}
+	for field := range in.Where {
+		if field == "" {
+			return fmt.Errorf("instruction %d: empty field name", i)
+		}
+	}
+	if in.Within != nil {
+		// Only Commit arms a wait, so no run may start at one.
+		if i == 0 {
+			return fmt.Errorf("a program cannot start at a timed wait")
+		}
+		if in.Otherwise <= i || in.Otherwise >= len(p.Code) {
+			return fmt.Errorf("instruction %d: invalid timeout target", i)
+		}
+	}
+	return nil
 }
 
 // Keep the original untyped scalar reducer's acceptance and comparison rules.
@@ -412,12 +472,18 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 		}
 	case "jump":
 		next.PC = in.Target
+	case "token":
+		next.Data[in.Dst] = Text(token(id, seq))
 	case "receive":
 		if o == nil || o.Run != id {
 			return Reduction{}, ErrIneligible
 		}
 		if err := checkSize(o, l.MaxObservationBytes); err != nil {
 			return Reduction{}, fmt.Errorf("%w: %w", ErrIneligible, err)
+		}
+		if endsTimedWait(in, *o, id, seq) {
+			next.PC = in.Otherwise
+			break
 		}
 		if p.protocol {
 			if err := receiveProtocol(p, in, s, *o, &next); err != nil {
@@ -426,6 +492,9 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 			break
 		}
 		m := in.Match
+		if m.Kind == timerKind {
+			return Reduction{}, ErrIneligible
+		}
 		source, err := stringOperand(m.Source, s.Data)
 		if err != nil {
 			return Reduction{}, err
@@ -471,6 +540,15 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 				if err != nil {
 					return Reduction{}, fmt.Errorf("%w: receive schema: %w", ErrIneligible, err)
 				}
+			}
+		}
+		for _, field := range slices.Sorted(maps.Keys(in.Where)) {
+			want, err := eval(in.Where[field], s.Data)
+			if err != nil {
+				return Reduction{}, err
+			}
+			if got, ok := o.Payload[field]; !ok || !got.Equal(want) {
+				return Reduction{}, ErrIneligible
 			}
 		}
 		for field, dst := range in.Bind {
@@ -568,6 +646,10 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 		return Reduction{}, err
 	}
 	result.Projection = next
+	var err error
+	if result.Within, err = waitDuration(p, next); err != nil {
+		return Reduction{}, err
+	}
 	return result, nil
 }
 

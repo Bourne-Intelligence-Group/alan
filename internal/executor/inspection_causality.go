@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 )
 
 // InvocationView follows one committed invocation operation through its original
@@ -66,6 +67,9 @@ type ObservationView struct {
 	SourceOperationID string
 	Admissions        []string
 	SelectedAt        *ReductionRef
+	// Reading is the store's clock when this was admitted to a run that was
+	// waiting on time, or when a timeout was added. It is zero otherwise.
+	Reading time.Time `json:",omitzero"`
 }
 
 // AdmissionView describes one transport attempt. A refused transport has no
@@ -475,8 +479,24 @@ func (c *causalCut) readAdmissions() error {
 		}
 		o.Origin, o.SourceOperationID = "template_admission", op
 	}
+	for _, row := range c.tables["timed_waits"] {
+		// A timeout has no transport admission. Its wait explains it.
+		if o := c.observations[firingFor(inspectionRun(row), inspectInt(row, "sequence")).ID]; o != nil {
+			o.Origin = timerKind
+		}
+	}
+	for _, row := range c.tables["observation_readings"] {
+		o := c.observations[inspectText(row, "observation_id")]
+		if o == nil {
+			return corrupt("reading without its observation")
+		}
+		o.Reading = time.UnixMilli(inspectInt(row, "reading")).UTC()
+	}
 	for _, o := range c.observations {
 		slices.Sort(o.Admissions)
+		if (o.Provenance == timerProvenance) != (o.Origin == timerKind) && hasTimers(c.snap.StorageVersion) {
+			return corrupt("timeout %s has no wait", o.ID)
+		}
 		if o.Origin == "release" || o.Origin == "peer_adoption" || o.Origin == "template_admission" {
 			continue
 		}

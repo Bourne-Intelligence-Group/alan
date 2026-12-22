@@ -82,10 +82,10 @@ func orderedFormatFor(segmented int) int {
 }
 
 // consumesInAdmissionOrder reports whether a stored number is an
-// admission-order format: 136-145 or a settlement format.
+// admission-order format: 136-145, a settlement format or a timed format.
 func consumesInAdmissionOrder(physical int) bool {
 	_, ok := orderedTwins[physical]
-	return ok || isSettlementLogFormat(physical)
+	return ok || isSettlementLogFormat(physical) || hasTimers(physical)
 }
 
 // refusesUndeclaredInput reports whether a format refuses an input under an
@@ -195,7 +195,7 @@ func readSelectionOrder(ctx context.Context, q queryer, observations map[string]
 	if err != nil || !consumesInAdmissionOrder(stored) {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, "SELECT kind,ref,position FROM admission_log WHERE kind IN ('observation','commit')")
+	rows, err := q.QueryContext(ctx, "SELECT kind,ref,position FROM admission_log WHERE kind IN ('observation','commit','wait')")
 	if err != nil {
 		return nil, err
 	}

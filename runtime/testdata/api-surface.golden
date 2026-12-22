@@ -541,6 +541,7 @@ executor.ObservationView: struct
 	field SourceOperationID string
 	field Admissions []string
 	field SelectedAt *executor.ReductionRef
+	field Reading time.Time `json:",omitzero"`
 
 executor.PeerAdoption: struct
 	field Basis executor.ReleaseBasis
@@ -625,6 +626,7 @@ executor.ReceiveWait: struct
 	field OperationID string
 	field Resolved bool
 	field MatchingObservationIDs []string
+	field Deadline time.Time `json:",omitzero"`
 
 executor.ReconciliationProfile: struct
 	field Grants []executor.ReceiptGrant
@@ -996,11 +998,13 @@ runtime.RunProgress: struct
 	field Steps int
 	field Dispatches int
 	field Quiescent bool
+	field NextDeadline time.Time
 
 runtime.RunReport: struct
 	field Steps int
 	field Dispatches int
 	field Quiescent bool
+	field NextDeadline time.Time
 	field OpenRuns []executor.RunID
 	field UnresolvedIntents []executor.Intent
 	field PendingDeliveries []string
