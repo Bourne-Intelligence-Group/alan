@@ -21,7 +21,7 @@ These decisions authorized the specification (D1), the vector schema and review 
 - **fail**: a step did not. The verdict names the first step that differed and what differed;
 - **unsupported**: the harness could not perform a step on this runtime at all, for example a crash point the operation never reached.
 
-The vectors are copied verbatim into [`conformance/alan-protocol/v0.1.0`](../conformance/README.md), pinned to protocol 0.1.0 at alan-protocol commit `8287c88`. `PIN.json` records each file's SHA-256, and the test refuses to run if a vendored file was edited. The verdicts are committed in [`conformance/results/go-0.1.0.json`](../conformance/results/go-0.1.0.json). The test recomputes them and fails when any verdict or detail changes, so a runtime change that fixes or breaks conformance shows up as a diff:
+The vectors are copied verbatim into [`conformance/alan-protocol/v0.1.1`](../conformance/README.md), pinned to protocol 0.1.1 at alan-protocol commit `14fd24b`. `PIN.json` records each file's SHA-256, and the test refuses to run if a vendored file was edited. The verdicts are committed in [`conformance/results/go-0.1.1.json`](../conformance/results/go-0.1.1.json). The test recomputes them and fails when any verdict or detail changes, so a runtime change that fixes or breaks conformance shows up as a diff:
 
 ```sh
 go test ./internal/executor -run '^TestProtocolConformance$'                                   # check
@@ -29,6 +29,10 @@ go test ./internal/executor -run '^TestProtocolConformance$' -args -update-proto
 ```
 
 A fail is a known gap, never a reason to edit a vector. Vectors change only in alan-protocol, and a new protocol version is vendored next to this one.
+
+### The canonical encoding
+
+`internal/protocol` reads and writes the protocol's canonical encoding `enc-1`: typed values, program documents, the limits on one object, and program, intent, observation and external-key identities. It refuses any document that is not in canonical form. It passes the six `encoding/*` vectors (83 cases) that protocol 0.1.1 added, in `TestEncodingVectors`. No store uses it yet, so stores keep Go's encoding and identities, and the size-limit vectors below still fail.
 
 ### How the harness maps the protocol onto Go
 
@@ -44,9 +48,9 @@ The harness is test code only. It changes no runtime code, format or API.
 
 Where Go has no counterpart for something a vector asks for, the vector's notes say so, and it is judged by its outcome.
 
-### Results at protocol 0.1.0
+### Results at protocol 0.1.1
 
-43 pass, 9 fail, 0 unsupported. The failures are filed as one issue (classified under C3, not blocking):
+Of the 52 vectors that drive a store, 43 pass, 9 fail and 0 are unsupported, as at 0.1.0. The failures are filed as one issue (classified under C3, not blocking):
 
 | Issue | Gap | Failing vectors |
 | --- | --- | --- |

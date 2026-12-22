@@ -1,0 +1,394 @@
+{
+  "notice": "Verdicts of the Go runtime on the pinned alan-protocol conformance vectors, recomputed by TestProtocolConformance. A fail or unsupported verdict is a known gap in Go or in the harness mapping, never a change to the protocol.",
+  "protocol_version": "0.1.1",
+  "protocol_commit": "14fd24b9566e8970a7f2867a82f3da67541ef170",
+  "spec_sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699",
+  "summary": {
+    "fail": 9,
+    "pass": 43,
+    "unsupported": 0
+  },
+  "vectors": [
+    {
+      "vector": "v0.1/admit/accepted-and-consumed",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/admit/admission-order",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-14 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/admit/conflict-and-invalid",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/admit/idempotent-retry",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-10 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/admit/refusal-reasons",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/admit/selective-receive",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-14 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/crash/admit-after",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/crash/admit-before",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/crash/open-while-owned",
+      "verdict": "pass"
+    },
+    {
+      "vector": "v0.1/crash/result-after",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/crash/send-after",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/crash/send-before",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/crash/step-after",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/effects/cannot-tell-stays-unknown",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/effects/grant-denied",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/effects/known-failure",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/effects/reserved-disposition",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/effects/schema-invalid-output",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/effects/validated",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/limits/external-key-identifier",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "Stores share one process here, so a simulated crash also ends the owner of every other open store; the harness reopens such a store before its next operation, which raises its epoch by one.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/limits/identifiers",
+      "verdict": "fail",
+      "step": 1,
+      "detail": "expected error invalid, got result {}"
+    },
+    {
+      "vector": "v0.1/limits/instruction-count",
+      "verdict": "fail",
+      "step": 0,
+      "detail": "expected a result, got error invalid (invalid argument: initial provision: resource limit)"
+    },
+    {
+      "vector": "v0.1/limits/payload",
+      "verdict": "fail",
+      "step": 2,
+      "detail": "expected error invalid, got result {\"result\":\"accepted\"}",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/limits/program-size",
+      "verdict": "fail",
+      "step": 0,
+      "detail": "expected a result, got error invalid (invalid argument: initial provision: resource limit)"
+    },
+    {
+      "vector": "v0.1/limits/request-payload",
+      "verdict": "fail",
+      "step": 3,
+      "detail": "expected error step_fault, got result {\"quiescent\":true,\"steps\":1}"
+    },
+    {
+      "vector": "v0.1/limits/result-payload",
+      "verdict": "fail",
+      "step": 3,
+      "detail": "state runs alice data: expected {\"d\":{\"str\":\"schema_invalid\"},\"ok\":{\"bool\":false},\"r\":{\"intent_identity_of\":{\"ordinal\":0,\"sequence\":1,\"store\":\"B\",\"subject\":\"alice\"}}}, got {\"d\":{\"str\":\"validated\"},\"ok\":{\"bool\":true},\"r\":{\"str\":\"[\\\"alice\\\",1,1,0]\"}}"
+    },
+    {
+      "vector": "v0.1/limits/run-data",
+      "verdict": "fail",
+      "step": 0,
+      "detail": "expected a result, got error invalid (invalid argument: initial provision: resource limit)"
+    },
+    {
+      "vector": "v0.1/limits/schema-counts",
+      "verdict": "fail",
+      "step": 3,
+      "detail": "expected error invalid, got result {}",
+      "notes": [
+        "This runtime's program and schema validation errors carry no error class; the harness classes a program the runtime rejects as invalid."
+      ]
+    },
+    {
+      "vector": "v0.1/limits/string-field",
+      "verdict": "fail",
+      "step": 1,
+      "detail": "expected error invalid, got result {}"
+    },
+    {
+      "vector": "v0.1/peer/adopt-admitted",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "Stores share one process here, so a simulated crash also ends the owner of every other open store; the harness reopens such a store before its next operation, which raises its epoch by one.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply.",
+        "INV-15 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/peer/adopt-fenced",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply.",
+        "Stores share one process here, so a simulated crash also ends the owner of every other open store; the harness reopens such a store before its next operation, which raises its epoch by one."
+      ]
+    },
+    {
+      "vector": "v0.1/peer/false-fence-counterexample",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "Stores share one process here, so a simulated crash also ends the owner of every other open store; the harness reopens such a store before its next operation, which raises its epoch by one.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply.",
+        "INV-15 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/peer/fence-unseen-key",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/peer/reject-inconsistent-statement",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "Stores share one process here, so a simulated crash also ends the owner of every other open store; the harness reopens such a store before its next operation, which raises its epoch by one.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/peer/reject-mismatched-key",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "Stores share one process here, so a simulated crash also ends the owner of every other open store; the harness reopens such a store before its next operation, which raises its epoch by one.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/peer/reject-other-store-call",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "Stores share one process here, so a simulated crash also ends the owner of every other open store; the harness reopens such a store before its next operation, which raises its epoch by one.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/peer/reject-stale-attempt",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "Stores share one process here, so a simulated crash also ends the owner of every other open store; the harness reopens such a store before its next operation, which raises its epoch by one.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/peer/reject-wrong-issuer",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/peer/reject-wrong-scope",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "Stores share one process here, so a simulated crash also ends the owner of every other open store; the harness reopens such a store before its next operation, which raises its epoch by one.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/release/duplicate-not-sent",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-11 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/release/release-after-reopen",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/replay/corrupt-admission-order",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/replay/corrupt-deleted-intent",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/replay/corrupt-pending-observation",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/replay/corrupt-second-dispatch",
+      "verdict": "pass",
+      "detail": "This runtime's representation cannot hold a second dispatch record for one call (adapter_attempts is keyed by intent), so the vector is satisfied (CORRUPT-3).",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/replay/corrupt-successor",
+      "verdict": "pass"
+    },
+    {
+      "vector": "v0.1/replay/report",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+      ]
+    },
+    {
+      "vector": "v0.1/values/add-overflow-faults",
+      "verdict": "pass"
+    },
+    {
+      "vector": "v0.1/values/counter-runs-to-end",
+      "verdict": "pass",
+      "notes": [
+        "INV-2 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
+      ]
+    },
+    {
+      "vector": "v0.1/values/ill-formed-rejected",
+      "verdict": "pass",
+      "notes": [
+        "This runtime's program and schema validation errors carry no error class; the harness classes a program the runtime rejects as invalid."
+      ]
+    },
+    {
+      "vector": "v0.1/values/max-steps",
+      "verdict": "pass",
+      "notes": [
+        "This runtime reports a spent max_steps budget as an error (execution budget exhausted); the harness reads it as a result that is not quiescent."
+      ]
+    },
+    {
+      "vector": "v0.1/values/output-missing-faults",
+      "verdict": "pass"
+    }
+  ]
+}

@@ -26,8 +26,8 @@ import (
 
 var updateProtocolResults = flag.Bool("update-protocol-results", false, "rewrite conformance/results/go-<version>.json from this run")
 
-const protocolRoot = "../../conformance/alan-protocol/v0.1.0"
-const protocolResults = "../../conformance/results/go-0.1.0.json"
+const protocolRoot = "../../conformance/alan-protocol/v0.1.1"
+const protocolResults = "../../conformance/results/go-0.1.1.json"
 
 // pVerdict is one vector's outcome on Go.
 type pVerdict struct {
@@ -90,6 +90,9 @@ func TestProtocolConformance(t *testing.T) {
 		Summary:        map[string]int{"pass": 0, "fail": 0, "unsupported": 0},
 	}
 	for _, name := range names {
+		if strings.HasPrefix(name, "vectors/encoding/") {
+			continue // no store: internal/protocol runs these
+		}
 		v := loadProtocolVector(t, filepath.Join(protocolRoot, name))
 		var verdict pVerdict
 		t.Run(v.ID, func(t *testing.T) {

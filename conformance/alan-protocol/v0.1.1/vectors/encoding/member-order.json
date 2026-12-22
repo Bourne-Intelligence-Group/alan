@@ -1,0 +1,156 @@
+{
+  "vector": "v0.1/encoding/member-order",
+  "title": "Members are ordered by UTF-16 code units at every level",
+  "summary": "Payloads and a program are given as logical documents whose members are listed out of order, with names chosen so that UTF-8, UTF-16 and case-insensitive orders differ. Two payloads are also given as bytes, one in UTF-16 order and one in UTF-8 order.",
+  "level": "encoding",
+  "clauses": [
+    "ENC-6",
+    "ENC-10"
+  ],
+  "depends_on": [],
+  "cases": [
+    {
+      "name": "names-in-many-scripts",
+      "op": "write",
+      "args": {
+        "document": "payload",
+        "value": {
+          "\ud800\udc00": {
+            "int": "0"
+          },
+          "\ufffd": {
+            "int": "1"
+          },
+          "b": {
+            "int": "2"
+          },
+          "B": {
+            "int": "3"
+          },
+          "\u00e9": {
+            "int": "4"
+          },
+          "e\u0301": {
+            "int": "5"
+          },
+          "10": {
+            "int": "6"
+          },
+          "9": {
+            "int": "7"
+          },
+          "a\u20ac": {
+            "int": "8"
+          },
+          "ab": {
+            "int": "9"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "utf8": "{\"10\":{\"int\":\"6\"},\"9\":{\"int\":\"7\"},\"B\":{\"int\":\"3\"},\"ab\":{\"int\":\"9\"},\"a\u20ac\":{\"int\":\"8\"},\"b\":{\"int\":\"2\"},\"e\u0301\":{\"int\":\"5\"},\"\u00e9\":{\"int\":\"4\"},\"\ud800\udc00\":{\"int\":\"0\"},\"\ufffd\":{\"int\":\"1\"}}",
+          "length": 174
+        }
+      }
+    },
+    {
+      "name": "list-order-is-kept",
+      "op": "write",
+      "args": {
+        "document": "program",
+        "value": {
+          "semantics": "alan-protocol/program/0.1",
+          "output": {
+            "z": {
+              "kind": "str",
+              "max_bytes": 4,
+              "allowed": [
+                "b",
+                "a",
+                "\ud800\udc00",
+                "\ufffd"
+              ]
+            },
+            "a": {
+              "kind": "int"
+            }
+          },
+          "inputs": {},
+          "effects": {},
+          "code": [
+            {
+              "op": "end",
+              "outcome": "succeeded"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "result": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{\"a\":{\"kind\":\"int\"},\"z\":{\"allowed\":[\"b\",\"a\",\"\ud800\udc00\",\"\ufffd\"],\"kind\":\"str\",\"max_bytes\":4}},\"semantics\":\"alan-protocol/program/0.1\"}",
+          "length": 206,
+          "identity": "program:enc-1:sha256:18e566090f937bc86392b7be0d24da58414145c82123c76afc04628ce85421d8"
+        }
+      }
+    },
+    {
+      "name": "utf-16-order",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"\ud800\udc00\":{\"int\":\"1\"},\"\ufffd\":{\"int\":\"2\"}}"
+        }
+      },
+      "expect": {
+        "result": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "name": "utf-8-order",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"\ufffd\":{\"int\":\"2\"},\"\ud800\udc00\":{\"int\":\"1\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "nested-members-out-of-order",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"outcome\":\"succeeded\",\"op\":\"end\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.1",
+      "sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699"
+    },
+    "author": "Claude (claude-opus-5-6), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session, encoding round",
+        "model": "claude-sonnet-5-6",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-22-encoding.md"
+      }
+    ]
+  }
+}
