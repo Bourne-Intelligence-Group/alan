@@ -424,9 +424,18 @@ func (s *Store) selectReadyBaselineLocked(ctx context.Context, last *RunID) (*re
 		if supersededByRelease(released, observation.Observation) {
 			continue
 		}
+		if s.admissionOrder && observation.consumed.Valid {
+			continue // never a candidate, so its position is not needed
+		}
 		observationIDs = append(observationIDs, id)
 	}
-	sort.Strings(observationIDs)
+	if s.admissionOrder {
+		if err = sortByAdmission(ctx, s.conn, observationIDs); err != nil {
+			return nil, err
+		}
+	} else {
+		sort.Strings(observationIDs)
+	}
 	loadObservation := func(id string) (retainedObservation, error) {
 		return observations[id], nil
 	}

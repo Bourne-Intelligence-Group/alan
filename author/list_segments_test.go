@@ -128,7 +128,7 @@ func normalizedTables(t *testing.T, path string, names ...string) map[string]str
 
 // TestToolLoopStoreUsesListSegmentsByDefault creates a tool loop's store from
 // its provision with no storage options set: since v0.5 that is the
-// list-segment form (126), so the transcript is stored once.
+// list-segment form with the admission-order rule (136), so the transcript is stored once.
 func TestToolLoopStoreUsesListSegmentsByDefault(t *testing.T) {
 	d, err := author.ToolLoop(author.ToolLoopOptions{Name: "plain", Turns: 2, Instructions: "Answer.", ModelCapability: "model", TaskBytes: 32, AnswerBytes: 32, TextBytes: 32,
 		Tools: map[string]author.Tool{"fetch": {Capability: "tools", Input: schema.Record{"key": str(16)}, Output: schema.Record{"text": str(32)}}}})
@@ -151,8 +151,8 @@ func TestToolLoopStoreUsesListSegmentsByDefault(t *testing.T) {
 	if err = owner.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFormat(t, path); got != 126 {
-		t.Fatalf("default tool-loop store format %d, want 126", got)
+	if got := storeFormat(t, path); got != 136 {
+		t.Fatalf("default tool-loop store format %d, want 136", got)
 	}
 }
 
@@ -162,7 +162,7 @@ func TestListSegmentsToolLoopMatchesLogFormat(t *testing.T) {
 	if got := storeFormat(t, logged); got != 110 {
 		t.Fatalf("log store format %d", got)
 	}
-	if got := storeFormat(t, segmented); got != 126 {
+	if got := storeFormat(t, segmented); got != 136 {
 		t.Fatalf("segment store format %d", got)
 	}
 	for _, path := range []string{logged, segmented} {
@@ -174,14 +174,14 @@ func TestListSegmentsToolLoopMatchesLogFormat(t *testing.T) {
 	a, b := normalizedTables(t, logged, tables...), normalizedTables(t, segmented, tables...)
 	for _, name := range tables {
 		if a[name] != b[name] {
-			t.Errorf("table %s differs between 110 and 126", name)
+			t.Errorf("table %s differs between 110 and 136", name)
 		}
 	}
 	if !reflect.DeepEqual(a, b) {
 		t.FailNow()
 	}
 	rawA, rawB := storedHistoryBytes(t, logged), storedHistoryBytes(t, segmented)
-	t.Logf("stored history+intents+attempts bytes: 110 %d, 126 %d", rawA, rawB)
+	t.Logf("stored history+intents+attempts bytes: 110 %d, 136 %d", rawA, rawB)
 	if rawB >= rawA/2 {
 		t.Fatalf("segment store keeps %d bytes against %d", rawB, rawA)
 	}
@@ -190,7 +190,7 @@ func TestListSegmentsToolLoopMatchesLogFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner.Close()
-	if got := storeFormat(t, segmented); got != 126 {
+	if got := storeFormat(t, segmented); got != 136 {
 		t.Fatalf("Open changed the format to %d", got)
 	}
 }
@@ -244,7 +244,7 @@ func copyStore(t *testing.T, path string) string {
 	return out
 }
 
-// TestListSegmentsTamperFailsReplay edits a 126 store's segment tables or
+// TestListSegmentsTamperFailsReplay edits a 136 store's segment tables or
 // skeletons out of band; Replay must refuse every edit.
 func TestListSegmentsTamperFailsReplay(t *testing.T) {
 	base := segmentLoop(t, 4, 32, true)
@@ -292,7 +292,7 @@ func TestListSegmentsTamperFailsReplay(t *testing.T) {
 	}
 }
 
-// TestListSegmentsRestartMatchesLogFormat closes and reopens a 126 store
+// TestListSegmentsRestartMatchesLogFormat closes and reopens a 136 store
 // after every committed reduction, so the writer's segment cache starts empty
 // each time. Its tables must match a 110 store run on the same schedule
 // (reopening raises epochs, so an uninterrupted run is not the reference).
@@ -329,7 +329,7 @@ func TestListSegmentsRestartMatchesLogFormat(t *testing.T) {
 	}
 }
 
-// TestListSegmentsKeepEveryResult checks the final history row of a 126
+// TestListSegmentsKeepEveryResult checks the final history row of a 136
 // store still holds every tool result in full: no truncation or eviction.
 func TestListSegmentsKeepEveryResult(t *testing.T) {
 	const n, size = 6, 200
@@ -368,7 +368,7 @@ func TestListSegmentsNeedTheAdmissionLog(t *testing.T) {
 	}
 }
 
-// listSegmentBytesBound bounds the 16 to 32 turn ratio of the bytes a 126
+// listSegmentBytesBound bounds the 16 to 32 turn ratio of the bytes a 136
 // store keeps for history, intents and attempts (storedHistoryBytes), with
 // 128-byte tool results. Measured when set (2026-12-15): 2.04 at 16->32 and
 // 2.02 at 32->64 with list segments; 3.84 and 3.91 for the 110 twin.

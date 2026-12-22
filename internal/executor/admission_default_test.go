@@ -12,7 +12,12 @@ import (
 // For the same reason Create keeps the admission-log formats (110-119) rather
 // than their list-segment twins; list-segment tests opt in with
 // withListSegmentsForTest.
-func init() { testWithoutAdmissionLog, testWithoutListSegments = true, true }
+// And it keeps the list-segment formats (126-135) rather than their
+// admission-order twins, which production creates; admission-order tests opt in
+// with withAdmissionOrderForTest.
+func init() {
+	testWithoutAdmissionLog, testWithoutListSegments, testWithoutAdmissionOrder = true, true, true
+}
 
 func withAdmissionLogForTest(ctx context.Context) context.Context {
 	return context.WithValue(ctx, admissionLogTestKey{}, true)
@@ -20,6 +25,11 @@ func withAdmissionLogForTest(ctx context.Context) context.Context {
 
 func withListSegmentsForTest(ctx context.Context) context.Context {
 	return context.WithValue(withAdmissionLogForTest(ctx), listSegmentsTestKey{}, true)
+}
+
+// withAdmissionOrderForTest gives Create the formats a production binary picks.
+func withAdmissionOrderForTest(ctx context.Context) context.Context {
+	return context.WithValue(withListSegmentsForTest(ctx), admissionOrderTestKey{}, true)
 }
 
 // loggedMessageStore is messageStore with the admission log.

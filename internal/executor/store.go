@@ -84,18 +84,19 @@ type Provision struct {
 	// 110-119), so Replay detects out-of-band edits of observations, run
 	// bindings and history. Other lines have no log form and ignore this.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments creates the list-segment twin (formats 126-135) of the
+	// ListSegments creates the list-segment form (formats 136-145) of the
 	// admission-log format Create would otherwise make: every list value in
 	// history rows and intent and attempt descriptors is stored once, in
 	// append-only chained segments, so a run whose lists grow each step (a
 	// tool loop's transcript) grows linearly instead of quadratically. Every
 	// row reads back byte for byte as the twin format stores it. Create picks
-	// the twin by default wherever it makes an admission-log store; setting
+	// that form by default wherever it makes an admission-log store; setting
 	// ListSegments makes it a requirement, so a line without a log form, or
 	// WithoutAdmissionLog, fails with ErrVersion.
 	ListSegments bool `json:",omitempty"`
 	// WithoutListSegments keeps the admission-log format (110-119) instead of
-	// its list-segment twin, which Create otherwise picks by default. With
+	// its list-segment form, which Create otherwise picks by default, and so
+	// also keeps observation-ID order (admission_order.go). With
 	// ListSegments it fails with ErrVersion.
 	WithoutListSegments bool `json:",omitempty"`
 }
@@ -123,6 +124,18 @@ func listSegmentsDefault(ctx context.Context, p Provision) bool {
 		return false
 	}
 	return !testWithoutListSegments || ctx.Value(listSegmentsTestKey{}) != nil
+}
+
+// testWithoutAdmissionOrder is false in every production binary. The
+// executor's list-segment tests assert formats 126-135, which production no
+// longer creates but still opens, so they set it in an init function;
+// admission-order tests opt back in (withAdmissionOrderForTest).
+var testWithoutAdmissionOrder bool
+
+type admissionOrderTestKey struct{}
+
+func admissionOrderDefault(ctx context.Context) bool {
+	return !testWithoutAdmissionOrder || ctx.Value(admissionOrderTestKey{}) != nil
 }
 
 func admissionLogRequested(ctx context.Context, p Provision) bool {
@@ -178,7 +191,8 @@ type Store struct {
 
 	execution          *staticExecution
 	intentKinds        *intentKindCache // protected by mu; see intent_kinds.go
-	segments           segmentCache     // list-segment writer cache, protected by mu; nil unless 126-135
+	admissionOrder     bool             // receives consume in admission order (formats 136-145)
+	segments           segmentCache     // list-segment writer cache, protected by mu; nil unless 126-145
 	executionFallbacks uint64
 	dispatchAdmissions bool // scoped ordinary adapter admissions are journaled in this format
 	release            bool // formats 47-54 (Phase 4E release)
@@ -659,6 +673,9 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 	} else if p.ListSegments {
 		return ErrVersion
 	}
+	if ordered := orderedFormatFor(version); ordered != 0 && admissionOrderDefault(ctx) {
+		version = ordered
+	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO metadata VALUES(1,?,?,?,?)", version, SemanticVersion, ExternalKeyVersion, s.namespace); err != nil {
 		return err
 	}
@@ -672,6 +689,12 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return err
 		}
 		s.segments = segmentCache{}
+	}
+	if consumesInAdmissionOrder(version) {
+		if _, err = tx.ExecContext(ctx, pendingObservationsIndex); err != nil {
+			return err
+		}
+		s.admissionOrder = true
 	}
 	if hasAssetScopeFormat(body) {
 		if err = writeAssetScopes(ctx, tx, p); err != nil {
@@ -978,11 +1001,14 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 	s.release = isReleaseFormat(stored)
 	s.peerSettlement = isPeerSettlementFormat(stored)
 	s.templateAdmission = isTemplateAdmissionFormat(stored)
-	if physical, e := physicalSchemaNumber(ctx, tx); e != nil {
-		return nil, e
-	} else if hasListSegments(physical) {
+	physical, err := physicalSchemaNumber(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if hasListSegments(physical) {
 		s.segments = segmentCache{} // writer state comes only from committed rows
 	}
+	s.admissionOrder = consumesInAdmissionOrder(physical)
 	s.namespace = report.Namespace
 	for _, r := range report.Runs {
 		if r.Projection.Status != "open" {
@@ -1251,6 +1277,11 @@ func (s *Store) Commit(ctx context.Context, a Authority, selected string) (RunSt
 	reduction, err := Reduce(p, r.Projection, observation, r.ID, r.Sequence+1, s.limits)
 	if err != nil {
 		return RunState{}, err
+	}
+	if s.admissionOrder && selected != "" {
+		if err = checkAdmissionOrder(ctx, tx, p, r, selected, s.limits); err != nil {
+			return RunState{}, err
+		}
 	}
 	if slot, guarded := s.continuationSlot(r.ID); guarded {
 		if err = checkContinuationIntents(ctx, tx, slot, r, reduction.Intents); err != nil {

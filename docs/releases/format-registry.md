@@ -82,10 +82,20 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 133 | List-segment twin of 117 (132 promoted) | `scopedOrdinarySegmentConflictSchema` | scoped | Not used |
 | 134 | List-segment twin of 118 | `scopedCompositionDrainSegmentSchema` | scoped | Not used |
 | 135 | List-segment twin of 119 (134 promoted) | `scopedCompositionDrainSegmentConflictSchema` | scoped | Not used |
+| 136 | Admission-order twin of 126 (`alan/ordinary/log-v1/segments-v1/admission-order-v1`, the `Create` default) | `ordinaryOrderedSchema` (`admission_order.go`) | unscoped | Not used |
+| 137 | Admission-order twin of 127 | `compositionDrainOrderedSchema` | unscoped | Not used |
+| 138 | Admission-order twin of 128 | `reconciliationDrainOrderedSchema` | unscoped | Not used |
+| 139 | Admission-order twin of 129 (136 promoted) | `ordinaryOrderedConflictSchema` | unscoped | Not used |
+| 140 | Admission-order twin of 130 (137 promoted) | `compositionDrainOrderedConflictSchema` | unscoped | Not used |
+| 141 | Admission-order twin of 131 (138 promoted) | `reconciliationDrainOrderedConflictSchema` | unscoped | Not used |
+| 142 | Admission-order twin of 132 | `scopedOrdinaryOrderedSchema` | scoped | Not used |
+| 143 | Admission-order twin of 133 (142 promoted) | `scopedOrdinaryOrderedConflictSchema` | scoped | Not used |
+| 144 | Admission-order twin of 134 | `scopedCompositionDrainOrderedSchema` | scoped | Not used |
+| 145 | Admission-order twin of 135 (144 promoted) | `scopedCompositionDrainOrderedConflictSchema` | scoped | Not used |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**61 is the first unreserved number.** Numbers 61–99 and from 136 up are free. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**61 is the first unreserved number.** Numbers 61–99 and from 146 up are free. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Admission log (110–119), assigned 2026-12-13 (ALN-81)
 
@@ -103,8 +113,19 @@ From audit finding CX-20261215-1 (quadratic tool-loop history), design approved 
 
 - **Body and rules** are the twin's: 126→110, 127→111, 128→112, 129→113, 130→114, 131→115, 132→116, 133→117, 134→118, 135→119. Only the physical form of history rows and intent, attempt and adapter-attempt descriptors differs: lists are stored once in the tables `list_segments`, `list_items` and `list_refs`, which exist exactly on these numbers.
 - **Promotion** follows the twin: 126→129, 127→130, 128→131, 132→133, 134→135.
-- **Created only on request.** `Provision.ListSegments` maps the log format `Create` would make to its twin, and needs the log. There is no migration into or out of these numbers.
+- **Creation.** From v0.3 to v0.4, `Provision.ListSegments` made these numbers on request. During v0.5 development they were the `Create` default (ALN-119). From v0.5 `Create` makes their admission-order twins 136–145 instead, and this runtime still opens, runs and replays 126–135. `Create` needs the log for them, and there is no migration into or out of these numbers.
 - **Lines without twins.** Release, peer settlement and template admission (47–60) and every line without a log form.
+
+## Admission order (136–145), assigned 2026-12-22 (ALN-136)
+
+From [alan #112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), found by the alan-protocol 0.1.0 conformance harness. Recorded in alan-research's registry in the same block. Each number is a row of `admissionLines`, added by `admission_order.go` from its twin in `orderedTwins`, with the twin's lineage plus `/admission-order-v1` (before any `+receipt-conflict`).
+
+- **What differs from 126–135.** One rule: a receive consumes the eligible pending observation admitted first, where every other format consumes the one whose ID sorts first. Admission order is the position of the observation's record in the admission log. `Commit` refuses a selection that passes over an earlier eligible observation, and `Replay` checks every retained selection (alan-protocol OP-RUN-3, REPLAY-10, INV-14).
+- **Why new numbers.** The rule decides which history a store computes. A store in 126–135 may already hold selections made in ID order, and an older reader would continue a new store in ID order. The number keeps the two apart.
+- **Tables** are the twin's, plus the partial index `observations_pending`.
+- **Promotion** follows the twin: 136→139, 137→140, 138→141, 142→143, 144→145.
+- **Created by default** wherever `Create` makes a list-segment store. There is no migration into or out of these numbers.
+- **Lines without twins** keep ID order: 110–119, and every line without a log form, release and peer settlement (47–54) included.
 
 ## Phase 4F template admission (122–123 research), 2026-12-12 (ALN-62)
 

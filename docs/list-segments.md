@@ -11,10 +11,10 @@ p, err := app.Provision()
 if err != nil {
 	return err
 }
-owner, err := runtime.Create(ctx, path, p, runtime.DefaultLimits()) // format 126, or 132 with asset scopes
+owner, err := runtime.Create(ctx, path, p, runtime.DefaultLimits()) // format 136, or 142 with asset scopes
 ```
 
-Set `p.WithoutListSegments = true` to keep the admission-log format (110–119), or `p.ListSegments = true` to make `Create` fail with `ErrVersion` when the segment form is unavailable. From v0.3 to v0.4 the form was opt-in through `ListSegments`. Stores that already exist keep their format.
+Set `p.WithoutListSegments = true` to keep the admission-log format (110–119), or `p.ListSegments = true` to make `Create` fail with `ErrVersion` when the segment form is unavailable. From v0.3 to v0.4 the form was opt-in through `ListSegments`, in formats 126–135. Since v0.5 `Create` makes 136–145, which store lists the same way and also consume pending observations in [admission order](admission-log.md#admission-order). Stores that already exist keep their format.
 
 ## What stays the same
 
@@ -41,7 +41,9 @@ Each format is the twin of an admission-log format, with the same body, rules an
 | 134 | 118 | asset-scoped composition v2 |
 | 135 | 119 | 134 after a conflicting receipt |
 
-The segment form needs the admission log. With `WithoutAdmissionLog`, or on a line without a log form, `Create` makes the store without segments, as before; with `ListSegments` set it fails with `ErrVersion` instead, and so does setting both `ListSegments` and `WithoutListSegments`. Opening or replaying a store keeps its format, and there is no migration from 110–119: an existing store keeps growing as before. alan v0.2 and earlier cannot open these formats.
+Formats 136–145 are the admission-order twins of 126–135, in the same order (136 for 126, through 145 for 135), with the same three tables. Everything on this page applies to both ranges.
+
+The segment form needs the admission log. With `WithoutAdmissionLog`, or on a line without a log form, `Create` makes the store without segments, as before; with `ListSegments` set it fails with `ErrVersion` instead, and so does setting both `ListSegments` and `WithoutListSegments`. Opening or replaying a store keeps its format, and there is no migration from 110–119: an existing store keeps growing as before. alan v0.2 and earlier cannot open 126–135, and v0.4 and earlier cannot open 136–145.
 
 ## How it is stored
 
@@ -55,7 +57,7 @@ In the row itself, each list value keeps its other fields and an empty `"List":[
 
 ## What Replay checks
 
-Every reconstruction recomputes the chain of the items it reads and compares it with each stored chain and with the reference, and checks that the skeleton has exactly one empty list per reference. `Replay` also checks the tables as a whole: each segment's items are numbered without gaps, the longest reference to a segment covers all its items (no orphan items or unreferenced segments), no item lies outside a segment, every reference belongs to a retained row, and the segment tables are present exactly on 126–135. Any mismatch fails with `ErrCorrupt`, or `ErrVersion` for missing tables. The tests edit an item, a chain, a reference's length, segment or chain, a skeleton, delete an item, a segment or a reference, and add an orphan segment, item or reference; `Replay` refuses each one.
+Every reconstruction recomputes the chain of the items it reads and compares it with each stored chain and with the reference, and checks that the skeleton has exactly one empty list per reference. `Replay` also checks the tables as a whole: each segment's items are numbered without gaps, the longest reference to a segment covers all its items (no orphan items or unreferenced segments), no item lies outside a segment, every reference belongs to a retained row, and the segment tables are present exactly on 126–145. Any mismatch fails with `ErrCorrupt`, or `ErrVersion` for missing tables. The tests edit an item, a chain, a reference's length, segment or chain, a skeleton, delete an item, a segment or a reference, and add an orphan segment, item or reference; `Replay` refuses each one.
 
 Like the admission log, the chains detect an out-of-band edit that leaves them alone. They do not detect a consistent rewrite of items, chains and the log together, or a rollback of the whole file: the store still assumes a single trusted writer ([admission log limits](admission-log.md#what-the-log-does-not-detect)).
 

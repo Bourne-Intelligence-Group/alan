@@ -95,7 +95,7 @@ type Provision struct {
 	// keep a store readable by alan v0.2 or earlier. Stores of every other
 	// line have no log form and are unaffected. See docs/admission-log.md.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments requires the list-segment form (formats 126-135) of the
+	// ListSegments requires the list-segment form (formats 136-145) of the
 	// admission-log store. Since v0.5, Create makes that form by default
 	// wherever it makes an admission-log store, so set this only to make
 	// Create fail with ErrVersion when the form is unavailable: with
@@ -105,13 +105,15 @@ type Provision struct {
 	// whose lists grow every step, such as an author.ToolLoop transcript,
 	// grows linearly in storage instead of quadratically. Every row reads
 	// back byte for byte as the admission-log format stores it, and Replay
-	// checks the chains. alan v0.2 and earlier cannot open these stores. See
-	// docs/list-segments.md.
+	// checks the chains. These stores also consume pending observations in
+	// admission order (docs/admission-log.md#admission-order). alan v0.4 and
+	// earlier cannot open them. See docs/list-segments.md.
 	ListSegments bool `json:",omitempty"`
 	// WithoutListSegments keeps the admission-log format (110-119) instead of
-	// the list-segment form Create picks by default. Every alan release
-	// since v0.3 opens both, so it only matters to a reader that compares
-	// format numbers or row layouts.
+	// the list-segment form Create picks by default. alan v0.3 and v0.4 open
+	// 110-119 and not the default form. A store in 110-119 consumes the
+	// eligible pending observation whose ID sorts first, not the one
+	// admitted first.
 	WithoutListSegments bool `json:",omitempty"`
 }
 

@@ -1,10 +1,12 @@
 package executor
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // staticExecution is disposable discovery state, never authority. All access is
@@ -22,7 +24,8 @@ type staticExecution struct {
 	ids                 []RunID
 	rank                map[RunID]int
 	candidates          []int
-	observations        map[RunID][]string
+	observations        map[RunID][]string // unconsumed, in selection order (compareObservations)
+	positions           map[string]int64   // admission order of the IDs in observations; nil in ID order
 	changedObservations map[string]bool
 	pending             map[string]bool
 	rootRank            map[string]int
@@ -153,6 +156,14 @@ func (s *Store) commitExecutionTx(ctx context.Context, tx *sql.Tx, d *executionD
 	x.stamp = stamp
 	return nil
 }
+
+// compareObservations is the order in which a receive considers observations.
+func (x *staticExecution) compareObservations(a, b string) int {
+	if x.positions != nil {
+		return cmp.Compare(x.positions[a], x.positions[b])
+	}
+	return strings.Compare(a, b)
+}
 func (x *staticExecution) dirtyRoot(id string) { x.dirtyRoots[id] = true }
 
 // Initialization is opportunistic after activation. Errors here only select the
@@ -234,8 +245,18 @@ func (s *Store) initializeExecution(ctx context.Context) {
 			x.observations[o.Run] = append(x.observations[o.Run], id)
 		}
 	}
+	if s.admissionOrder {
+		x.positions = map[string]int64{}
+		for _, ids := range x.observations {
+			for _, id := range ids {
+				if x.positions[id], err = observationPosition(ctx, s.conn, id); err != nil {
+					return
+				}
+			}
+		}
+	}
 	for run := range x.observations {
-		sort.Strings(x.observations[run])
+		slices.SortFunc(x.observations[run], x.compareObservations)
 	}
 	intents, err := readIntents(ctx, s.conn)
 	if err != nil {
@@ -298,11 +319,14 @@ func (s *Store) initializeExecution(ctx context.Context) {
 // A primary-key query, never an unindexed subject predicate, uses the complete
 // retained observation validator including consumed rows.
 func (s *Store) executionObservation(ctx context.Context, id string) (retainedObservation, error) {
-	rows, err := s.conn.QueryContext(ctx, "SELECT id,subject,generation,descriptor,consumed_sequence FROM observations WHERE id=?", id)
+	return loadObservation(ctx, s.conn, id, s.limits)
+}
+func loadObservation(ctx context.Context, q queryer, id string, limits Limits) (retainedObservation, error) {
+	rows, err := q.QueryContext(ctx, "SELECT id,subject,generation,descriptor,consumed_sequence FROM observations WHERE id=?", id)
 	if err != nil {
 		return retainedObservation{}, err
 	}
-	observations, err := readObservationRows(rows, s.limits)
+	observations, err := readObservationRows(rows, limits)
 	if err != nil {
 		return retainedObservation{}, err
 	}
@@ -329,14 +353,22 @@ func (s *Store) selectExecutionReady(ctx context.Context, last *RunID) (*readyRu
 			s.disableExecution()
 			return s.selectReadyBaselineLocked(ctx, last)
 		}
+		if x.positions != nil {
+			if x.positions[id], err = observationPosition(ctx, s.conn, id); err != nil {
+				return nil, err
+			}
+		}
 		list := x.observations[o.Run]
-		at, found := slices.BinarySearch(list, id)
+		at, found := slices.BinarySearchFunc(list, id, x.compareObservations)
 		if o.consumed.Valid && found {
 			list = slices.Delete(list, at, at+1)
 		} else if !o.consumed.Valid && !found {
 			list = slices.Insert(list, at, id)
 		}
 		x.observations[o.Run] = list
+		if o.consumed.Valid {
+			delete(x.positions, id)
+		}
 		delete(x.changedObservations, id)
 	}
 	start := 0

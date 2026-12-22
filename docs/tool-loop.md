@@ -213,7 +213,7 @@ tools := map[string]author.Tool{
   default.** Each model request carries the transcript and the
   `history_<name>` and `result_<name>` lists so far, so the requests of one run
   total up to `Turns` times their combined bounds. Since v0.5 a new store keeps
-  each list once, in list segments (formats 126–135), so retained bytes grow
+  each list once, in list segments (formats 136–145), so retained bytes grow
   about linearly with the turns ([list segments](list-segments.md)). A store
   created with `Provision.WithoutListSegments`, without the admission log, on
   a line without a log form, or before v0.5 keeps a copy of the whole

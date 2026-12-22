@@ -68,17 +68,22 @@ func init() {
 	// its own promotion; everything else is its twin's.
 	for n, twin := range segmentTwins {
 		line := admissionLines[twin]
-		lineage, conflict, _ := strings.Cut(line.lineage, "+")
-		lineage += "/segments-v1"
-		if conflict != "" {
-			lineage += "+" + conflict
-		}
 		promoted := 0
 		if line.promoted != 0 {
 			promoted = segmentFormatFor(line.promoted)
 		}
-		admissionLines[n] = admissionLine{lineage, line.body, promoted}
+		admissionLines[n] = admissionLine{lineageWith(line.lineage, "/segments-v1"), line.body, promoted}
 	}
+	addOrderedLines()
+}
+
+// lineageWith adds a suffix to a lineage marker, before any "+receipt-conflict".
+func lineageWith(lineage, suffix string) string {
+	line, conflict, promoted := strings.Cut(lineage, "+")
+	if promoted {
+		return line + suffix + "+" + conflict
+	}
+	return line + suffix
 }
 
 // segmentFormatFor maps an admission-log format to its list-segment twin, or 0.
@@ -91,7 +96,12 @@ func segmentFormatFor(logged int) int {
 	return 0
 }
 
+// hasListSegments reports whether a stored number keeps list segments: the
+// segment formats and their admission-order twins.
 func hasListSegments(physical int) bool {
+	if twin, ok := orderedTwins[physical]; ok {
+		physical = twin
+	}
 	_, ok := segmentTwins[physical]
 	return ok
 }
