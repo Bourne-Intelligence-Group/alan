@@ -166,6 +166,16 @@ func (s *Store) FenceInput(ctx context.Context, transportID string) (InputFence,
 	return s.owner.FenceInput(ctx, transportID)
 }
 
+// FenceStatement is FenceInput with the store's full statement as its answer.
+// A statement about an admission without an attempt has Attempt zero, which
+// says that the store cannot tell which delivery it admitted.
+func (s *Store) FenceStatement(ctx context.Context, transportID string) (PeerStatement, error) {
+	if err := s.owned(); err != nil {
+		return PeerStatement{}, err
+	}
+	return s.owner.FenceStatement(ctx, transportID)
+}
+
 // AwaitDispatchQuiescence waits for covered local dispatches and their
 // accounting after revocation. Previously transmitted effects can remain unknown.
 func (s *Store) AwaitDispatchQuiescence(ctx context.Context, target DispatchAuthority) error {

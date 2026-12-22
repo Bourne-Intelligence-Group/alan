@@ -86,6 +86,10 @@ knows B's answer, not the original reply.
   (FR-20261212-1), so a later owner cannot adopt such a call early, as for a
   release.
 
+- **Statements and attempts (ALN-137, not a port).** `Store.FenceStatement`,
+  `runtime.PeerStatement` and `Input.Attempt` follow alan-protocol 0.1.0, not
+  research. Research's fence returns no issuer and records no attempt.
+
 ## Regression cases
 
 - `internal/executor/peer_settlement_test.go`: the research executor

@@ -62,6 +62,7 @@ runtime.ObservationView = executor.ObservationView
 runtime.PeerAdoption = executor.PeerAdoption
 runtime.PeerAdoptionStatus = executor.PeerAdoptionStatus
 runtime.PeerEvidence = executor.PeerEvidence
+runtime.PeerStatement = executor.PeerStatement
 runtime.PendingObligation = executor.PendingObligation
 runtime.Permission = executor.Permission
 runtime.Projection = executor.Projection
@@ -559,6 +560,15 @@ executor.PeerEvidence: struct
 	field Payload map[string]schema.Value `json:",omitempty"`
 	field Receipt string `json:",omitempty"`
 
+executor.PeerStatement: struct
+	field Issuer string
+	field Key string
+	field Answer string
+	field Subject string `json:",omitempty"`
+	field Obligation string `json:",omitempty"`
+	field Payload map[string]schema.Value `json:",omitzero"`
+	field Attempt int64 `json:",omitempty"`
+
 executor.PendingObligation: struct
 	field Kind string
 	field Run executor.RunID
@@ -937,6 +947,7 @@ runtime.Input: struct
 	field Obligation string
 	field Operation string
 	field Payload map[string]schema.Value
+	field Attempt int64
 
 runtime.Limits: struct
 	field MaxProgramBytes int
@@ -1002,6 +1013,7 @@ runtime.Store: struct
 	method (*) DeliverTerminal func(context.Context, executor.RunID, executor.TerminalDestination, string) (executor.AdmissionResult, error)
 	method (*) DispatchExternal func(context.Context, string) (bool, error)
 	method (*) FenceInput func(context.Context, string) (executor.InputFence, error)
+	method (*) FenceStatement func(context.Context, string) (executor.PeerStatement, error)
 	method (*) LoadLifecycleRequest func(context.Context, string) (executor.LifecycleRequest, error)
 	method (*) Namespace func() (string)
 	method (*) PrepareInvocation func(context.Context, string) (executor.InvocationPreparation, error)

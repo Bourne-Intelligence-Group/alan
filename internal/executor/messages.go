@@ -20,6 +20,8 @@ type Input struct {
 	Generation                     int64 // Zero selects and retains the target's first current-run binding.
 	Obligation, Operation          string
 	Payload                        map[string]Value
+	// Attempt is the sender's effects.Attempt when the input is another store's adapter call; zero means none.
+	Attempt int64
 }
 type AdmissionResult struct {
 	TransportID   string
@@ -44,6 +46,9 @@ type AdmissionDescriptor struct {
 	IntentID                     string
 	TerminalSequence             int64
 	Continuation                 *ContinuationApproval `json:",omitempty"`
+	// Attempt is an input's Input.Attempt. Only a store whose admission log
+	// covers admissions records one (recordsAttempts).
+	Attempt int64 `json:",omitempty"`
 }
 type Authorization struct {
 	ID, IntentID     string
@@ -58,7 +63,7 @@ type authorizationRequest struct {
 }
 
 func (s *Store) AdmitInput(ctx context.Context, input Input) (AdmissionResult, error) {
-	d := AdmissionDescriptor{TransportID: input.TransportID, Kind: "input", LogicalID: input.LogicalID, Source: RunID{"local", 1}, Target: input.Target, Generation: input.Generation, Obligation: input.Obligation, Operation: input.Operation, Payload: input.Payload}
+	d := AdmissionDescriptor{TransportID: input.TransportID, Kind: "input", LogicalID: input.LogicalID, Source: RunID{"local", 1}, Target: input.Target, Generation: input.Generation, Obligation: input.Obligation, Operation: input.Operation, Payload: input.Payload, Attempt: input.Attempt}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -74,6 +79,13 @@ func (s *Store) AdmitInput(ctx context.Context, input Input) (AdmissionResult, e
 	}
 	if slot, ok := s.continuationSlot(RunID{input.Target, 1}); ok && slot.Obligation == input.Obligation {
 		return AdmissionResult{}, fmt.Errorf("reserved continuation input: %w", ErrConflict)
+	}
+	if d.Attempt > 0 {
+		if records, err := recordsAttempts(ctx, tx); err != nil {
+			return AdmissionResult{}, err
+		} else if !records {
+			return AdmissionResult{}, fmt.Errorf("this store's format cannot record an input's attempt: %w", ErrVersion)
+		}
 	}
 	result, err := admit(ctx, tx, d, s.limits, "")
 	if errors.Is(err, ErrConflict) {
@@ -418,7 +430,7 @@ func observationFor(d AdmissionDescriptor, bound RunID) Observation {
 // The writer checks these fields before looking up the target. A malformed
 // transport cannot supply a historical witness of presence or absence.
 func validAdmissionHeader(d AdmissionDescriptor) bool {
-	return d.TransportID != "" && d.LogicalID != "" && d.Target != "" && d.Generation >= 0 && d.Payload != nil &&
+	return d.TransportID != "" && d.LogicalID != "" && d.Target != "" && d.Generation >= 0 && d.Payload != nil && d.Attempt >= 0 && (d.Attempt == 0 || d.Kind == "input") &&
 		utf8.ValidString(d.TransportID) && utf8.ValidString(d.LogicalID) && utf8.ValidString(d.Target) &&
 		utf8.ValidString(d.Obligation) && utf8.ValidString(d.Operation)
 }
@@ -543,7 +555,10 @@ func admit(ctx context.Context, tx *sql.Tx, d AdmissionDescriptor, limits Limits
 	if _, err = tx.ExecContext(ctx, "INSERT INTO admissions VALUES(?,?,?,?,?,?)", key, d.Kind, d.TransportID, encoded, raw, observationID); err != nil {
 		return result, err
 	}
-	return result, nil
+	if d.Kind == "input" {
+		err = appendInputAdmission(ctx, tx, d.TransportID)
+	}
+	return result, err
 }
 func admissionPermitted(ctx context.Context, q queryer, d AdmissionDescriptor) (bool, error) {
 	if d.Kind == "terminal" || d.Kind == "lifecycle" || d.Kind == "receipt" || d.Kind == "adapter" {
@@ -719,6 +734,10 @@ func validateMessaging(ctx context.Context, q queryer, limits Limits) error {
 		return err
 	}
 	undeclaredRefusals := refusesUndeclaredInput(physical)
+	attempts, err := recordsAttempts(ctx, q)
+	if err != nil {
+		return err
+	}
 	programs := map[RunID]Program{}
 	explained := map[string]bool{}
 	descriptors := map[string]AdmissionDescriptor{}
@@ -746,6 +765,9 @@ func validateMessaging(ctx context.Context, q queryer, limits Limits) error {
 		case "input":
 			if d.Source != (RunID{"local", 1}) || d.IntentID != "" || d.TerminalSequence != 0 {
 				return corrupt("input origin")
+			}
+			if d.Attempt != 0 && !attempts {
+				return corrupt("input attempt in a format that records none")
 			}
 		case "message":
 			intent, e := loadIntent(ctx, q, d.IntentID)

@@ -27,12 +27,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 const (
 	admissionRecordTag = "alan/admission-record/v1"
-	admissionChainTag  = "alan/admission-chain/v1"
-	admissionSeedTag   = "alan/admission-seed/v1"
+	// admissionRecordTagV2 marks a log that also covers input admissions,
+	// fences and refusals included (ALN-137). Every record's digest binds the
+	// tag, so a store keeps the coverage it was created with. Formats 136-145
+	// use it. Development builds before it made stores in those formats with
+	// the first tag, which stay readable and keep their coverage.
+	admissionRecordTagV2 = "alan/admission-record/v2"
+	admissionChainTag    = "alan/admission-chain/v1"
+	admissionSeedTag     = "alan/admission-seed/v1"
 )
 
 // Admission-log formats, registered in docs/releases/format-registry.md.
@@ -216,9 +223,42 @@ func tableExists(ctx context.Context, q queryer, name string) (bool, error) {
 
 var errAdmissionRowMissing = errors.New("covered row is missing")
 
+// admissionTagFor is the record tag a new store of a format starts with.
+func admissionTagFor(stored int) string {
+	if consumesInAdmissionOrder(stored) {
+		return admissionRecordTagV2
+	}
+	return admissionRecordTag
+}
+
+// logsAdmissions reports whether a store's log covers its input admissions.
+func logsAdmissions(ctx context.Context, q queryer) (bool, error) {
+	stored, err := physicalSchemaNumber(ctx, q)
+	if err != nil || !hasAdmissionLog(stored) {
+		return false, err
+	}
+	var tag string
+	err = q.QueryRowContext(ctx, "SELECT record_tag FROM admission_profile WHERE singleton=1").Scan(&tag)
+	return tag == admissionRecordTagV2, err
+}
+
+// recordsAttempts reports whether a store can record the attempt that
+// delivered an input. An attempt is only as good as the record that binds it.
+func recordsAttempts(ctx context.Context, q queryer) (bool, error) { return logsAdmissions(ctx, q) }
+
+// appendInputAdmission logs an input admission the caller has just inserted,
+// in a store whose log covers them.
+func appendInputAdmission(ctx context.Context, tx *sql.Tx, transportID string) error {
+	covered, err := logsAdmissions(ctx, tx)
+	if err != nil || !covered {
+		return err
+	}
+	return appendAdmission(ctx, tx, "admission", admissionRef(transportID))
+}
+
 // admissionDigest recomputes a record's digest from the retained rows.
-// creation is the store's creation format (used only by the store record).
-func admissionDigest(ctx context.Context, q queryer, kind, ref string, creation int) ([]byte, error) {
+// tag is the store's record tag, and creation is the store's creation format (used only by the store record).
+func admissionDigest(ctx context.Context, q queryer, tag, kind, ref string, creation int) ([]byte, error) {
 	var key []any
 	dec := json.NewDecoder(bytes.NewReader([]byte(ref)))
 	dec.UseNumber()
@@ -243,7 +283,7 @@ func admissionDigest(ctx context.Context, q queryer, kind, ref string, creation 
 		v, err := n.Int64()
 		return v, err == nil
 	}
-	head := [][]byte{[]byte(admissionRecordTag), []byte(kind), []byte(ref)}
+	head := [][]byte{[]byte(tag), []byte(kind), []byte(ref)}
 	var fields [][]byte
 	switch kind {
 	case "store":
@@ -325,6 +365,19 @@ func admissionDigest(ctx context.Context, q queryer, kind, ref string, creation 
 			return nil, errAdmissionRowMissing
 		}
 		fields = row
+	case "admission":
+		transport, ok := str(0)
+		if !ok || len(key) != 1 || tag != admissionRecordTagV2 {
+			return nil, corrupt("admission input ref %s", ref)
+		}
+		row, found, err := admissionRow(ctx, q, "SELECT id,domain,transport_id,descriptor,result,observation_id FROM admissions WHERE domain='input' AND transport_id=?", transport)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, errAdmissionRowMissing
+		}
+		fields = row
 	case "commit":
 		subject, ok1 := str(0)
 		generation, ok2 := num(1)
@@ -385,13 +438,14 @@ func appendAdmission(ctx context.Context, tx *sql.Tx, kind, ref string) error {
 }
 
 func appendAdmissionRecord(ctx context.Context, tx *sql.Tx, kind, ref, origin string, creation int) error {
-	digest, err := admissionDigest(ctx, tx, kind, ref, creation)
-	if err != nil {
-		return err
-	}
 	var length int64
 	var previous []byte
-	if err = tx.QueryRowContext(ctx, "SELECT length,chain FROM admission_head WHERE singleton=1").Scan(&length, &previous); err != nil {
+	var tag string
+	if err := tx.QueryRowContext(ctx, "SELECT h.length,h.chain,p.record_tag FROM admission_head h, admission_profile p WHERE h.singleton=1 AND p.singleton=1").Scan(&length, &previous, &tag); err != nil {
+		return err
+	}
+	digest, err := admissionDigest(ctx, tx, tag, kind, ref, creation)
+	if err != nil {
 		return err
 	}
 	position := length + 1
@@ -412,7 +466,11 @@ func createAdmissionTables(ctx context.Context, tx *sql.Tx, stored int) error {
 	if !ok {
 		return ErrVersion
 	}
-	if _, err := tx.ExecContext(ctx, admissionSchema); err != nil {
+	ddl := admissionSchema
+	if admissionTagFor(stored) == admissionRecordTagV2 {
+		ddl = strings.Replace(ddl, "'format'))", "'format','admission'))", 1)
+	}
+	if _, err := tx.ExecContext(ctx, ddl); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "UPDATE metadata SET lineage=? WHERE singleton=1", line.lineage)
@@ -423,7 +481,7 @@ func createAdmissionTables(ctx context.Context, tx *sql.Tx, stored int) error {
 // record. It runs after every profile row exists.
 func createAdmissionLog(ctx context.Context, tx *sql.Tx, stored int, namespace string) error {
 	seed := admissionSeed(namespace, stored)
-	if _, err := tx.ExecContext(ctx, "INSERT INTO admission_profile VALUES(1,'sha-256',?,?,?,NULL)", admissionRecordTag, admissionChainTag, seed); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO admission_profile VALUES(1,'sha-256',?,?,?,NULL)", admissionTagFor(stored), admissionChainTag, seed); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO admission_head VALUES(1,0,?)", seed); err != nil {
@@ -511,7 +569,7 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 	if err = q.QueryRowContext(ctx, "SELECT algorithm,record_tag,chain_tag,seed,migration_boundary FROM admission_profile WHERE singleton=1").Scan(&algorithm, &recordTag, &chainTag, &seed, &boundary); err != nil {
 		return nil, corrupt("admission profile: %v", err)
 	}
-	if algorithm != "sha-256" || recordTag != admissionRecordTag || chainTag != admissionChainTag {
+	if algorithm != "sha-256" || recordTag != admissionRecordTag && recordTag != admissionTagFor(stored) || chainTag != admissionChainTag {
 		return nil, corrupt("admission profile tags %q %q %q are not recognised", algorithm, recordTag, chainTag)
 	}
 	rows, err := q.QueryContext(ctx, "SELECT position,kind,ref,digest,previous,chain,origin FROM admission_log ORDER BY position")
@@ -607,7 +665,7 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 		if r.kind == "store" && r.position != 1 {
 			return nil, corrupt("admission store record at position %d", r.position)
 		}
-		digest, err := admissionDigest(ctx, q, r.kind, r.ref, creation)
+		digest, err := admissionDigest(ctx, q, recordTag, r.kind, r.ref, creation)
 		if errors.Is(err, errAdmissionRowMissing) {
 			return nil, corrupt("admission %s record at position %d %s: covered row is missing", r.kind, r.position, r.ref)
 		}
@@ -633,6 +691,12 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 			kind, query string
 			columns     int
 		}{"binding", "SELECT id,0,0 FROM composition_bindings", 1})
+	}
+	if recordTag == admissionRecordTagV2 {
+		covered = append(covered, struct {
+			kind, query string
+			columns     int
+		}{"admission", "SELECT transport_id,0,0 FROM admissions WHERE domain='input'", 1})
 	}
 	for _, c := range covered {
 		rows, err := q.QueryContext(ctx, c.query)

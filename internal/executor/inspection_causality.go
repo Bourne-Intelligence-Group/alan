@@ -315,6 +315,9 @@ func (c *causalCut) readAdmissions() error {
 			if d.Source != (RunID{"local", 1}) || d.IntentID != "" || d.TerminalSequence != 0 {
 				return corrupt("local input source")
 			}
+			if d.Attempt != 0 && !consumesInAdmissionOrder(c.snap.StorageVersion) {
+				return corrupt("input attempt in a format that records none")
+			}
 		case "message":
 			i, ok := c.intents[d.IntentID]
 			auth, authorized := c.auth[d.IntentID]

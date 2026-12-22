@@ -294,27 +294,6 @@ func (h *pHarness) callResult(store, subject string, seq, ord int64) any {
 	return nil
 }
 
-type pAdmission struct {
-	Target, Obligation string
-	Payload            map[string]Value
-}
-
-func (h *pHarness) admissionRecord(store, tid string) *pAdmission {
-	in, ok := h.inspect(store)
-	if !ok {
-		return nil
-	}
-	for _, r := range in.Tables["admissions"] {
-		if r["domain"] == "input" && r["transport_id"] == tid {
-			d, err := pJSONField[pAdmission](r["descriptor"])
-			if err == nil {
-				return &d
-			}
-		}
-	}
-	return nil
-}
-
 // pMatchObservation compares the members an expectation gives.
 func (h *pHarness) pMatchObservation(want map[string]any, got map[string]any) bool {
 	for k, v := range want {

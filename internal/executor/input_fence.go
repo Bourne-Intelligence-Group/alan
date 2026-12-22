@@ -82,42 +82,82 @@ func fenceSubjectExists(ctx context.Context, q queryer) (bool, error) {
 // AdmitInput under a fenced key returns ErrInputFenced, and a fence never
 // replaces an admission. It never answers "absent".
 func (s *Store) FenceInput(ctx context.Context, transportID string) (InputFence, error) {
+	d, r, err := s.fence(ctx, transportID)
+	if err != nil {
+		return InputFence{}, err
+	}
+	return fenceState(d, r), nil
+}
+
+// PeerStatement is a store's complete answer for one input key, which another
+// store can check against its own call (alan-protocol 0.1.0 EFF-24).
+type PeerStatement struct {
+	// Issuer is the namespace of the store that made the statement.
+	Issuer string
+	// Key is the transport ID the statement is about.
+	Key string
+	// Answer is PeerAdmitted, PeerRefused or PeerFenced.
+	Answer string
+	// Subject and Obligation are the target of the admission under the key.
+	// They are empty for PeerFenced.
+	Subject    string `json:",omitempty"`
+	Obligation string `json:",omitempty"`
+	// Payload is the admitted input's payload; nil for any other answer.
+	Payload map[string]Value `json:",omitzero"`
+	// Attempt is the attempt the admitted input carried; zero for none and
+	// for any other answer.
+	Attempt int64 `json:",omitempty"`
+}
+
+// FenceStatement is FenceInput with the full statement as its answer.
+func (s *Store) FenceStatement(ctx context.Context, transportID string) (PeerStatement, error) {
+	d, r, err := s.fence(ctx, transportID)
+	if err != nil {
+		return PeerStatement{}, err
+	}
+	st := PeerStatement{Issuer: s.namespace, Key: transportID, Answer: fenceState(d, r).State}
+	if st.Answer != PeerFenced {
+		st.Subject, st.Obligation = d.Target, d.Obligation
+	}
+	if st.Answer == PeerAdmitted {
+		st.Payload, st.Attempt = d.Payload, d.Attempt
+	}
+	return st, nil
+}
+
+// fence returns the input admission retained under transportID, after writing
+// a fence if there was none.
+func (s *Store) fence(ctx context.Context, transportID string) (d AdmissionDescriptor, r AdmissionResult, err error) {
 	if transportID == "" || !utf8.ValidString(transportID) {
-		return InputFence{}, errors.New("invalid transport id")
+		return d, r, errors.New("invalid transport id")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return InputFence{}, sql.ErrConnDone
+		return d, r, sql.ErrConnDone
 	}
 	tx, err := s.beginOwnedTx(ctx)
 	if err != nil {
-		return InputFence{}, err
+		return d, r, err
 	}
 	defer tx.Rollback()
 	if exists, err := fenceSubjectExists(ctx, tx); err != nil {
-		return InputFence{}, err
+		return d, r, err
 	} else if exists {
-		return InputFence{}, fmt.Errorf("subject %s exists: %w", InputFenceTarget, ErrConflict)
+		return d, r, fmt.Errorf("subject %s exists: %w", InputFenceTarget, ErrConflict)
 	}
-	d, r, err := loadAdmission(ctx, tx, "input", transportID)
-	if err == nil {
-		return fenceState(d, r), nil
-	}
+	d, r, err = loadAdmission(ctx, tx, "input", transportID)
 	if !errors.Is(err, sql.ErrNoRows) {
-		return InputFence{}, err
+		return d, r, err
 	}
 	d = fenceDescriptor(transportID)
 	if r, err = admit(ctx, tx, d, s.limits, ""); err != nil {
-		return InputFence{}, err
+		return d, r, err
 	}
 	if r.Accepted || r.Reason != "target_missing" {
-		return InputFence{}, corrupt("fence admission was not refused as target_missing")
+		return d, r, corrupt("fence admission was not refused as target_missing")
 	}
-	if err = s.commitOwnedTx(ctx, tx); err != nil {
-		return InputFence{}, err
-	}
-	return fenceState(d, r), nil
+	return d, r, s.commitOwnedTx(ctx, tx)
 }
 
 // readInputFences lists the fences a store holds, in key order, and checks

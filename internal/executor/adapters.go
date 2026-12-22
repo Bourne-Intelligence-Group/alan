@@ -62,6 +62,7 @@ type adapterWork struct {
 	read    *receiptReadOrdinal
 	refusal string
 	attempt AdapterAttempt
+	epoch   int64 // the gate's owner epoch, passed with effects.WithAttempt
 	adapter effects.Adapter
 	timeout time.Duration
 	event   boundary.Event
@@ -270,7 +271,7 @@ func (s *Store) prepareAdapterWork(ctx context.Context, id string, registry map[
 	if e != nil {
 		return nil, e
 	}
-	a, e := s.reserveAdapterAttempt(ctx, id, intent, request, p, withheld, auth)
+	a, epoch, e := s.reserveAdapterAttempt(ctx, id, intent, request, p, withheld, auth)
 	if e != nil {
 		return nil, e
 	}
@@ -283,39 +284,40 @@ func (s *Store) prepareAdapterWork(ctx context.Context, id string, registry map[
 		}
 		return nil, s.settleAdapter(ctx, a, r)
 	}
-	return &adapterWork{attempt: effects.Copy(a), adapter: adapter, timeout: timeout, event: event, hold: s.holdLock, late: s.recordAbandonedResult}, nil
+	return &adapterWork{attempt: effects.Copy(a), epoch: epoch, adapter: adapter, timeout: timeout, event: event, hold: s.holdLock, late: s.recordAbandonedResult}, nil
 }
 
 // reserveAdapterAttempt records the single durable attempt for one adapter
-// intent. It owns mu for the whole transaction, including rollback: the pinned
+// intent, and returns it with the epoch of the owner that gated it (zero when
+// the attempt is not allowed). It owns mu for the whole transaction, including rollback: the pinned
 // connection rejects a second BEGIN, so releasing mu before the deferred
 // rollback would fail a concurrent caller's transaction.
-func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent retainedIntent, request effects.Request, p effects.Prepared, withheld *effects.Prepared, auth Authorization) (AdapterAttempt, error) {
+func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent retainedIntent, request effects.Request, p effects.Prepared, withheld *effects.Prepared, auth Authorization) (AdapterAttempt, int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return AdapterAttempt{}, sql.ErrConnDone
+		return AdapterAttempt{}, 0, sql.ErrConnDone
 	}
 	tx, e := s.beginOwnedTx(ctx)
 	if e != nil {
-		return AdapterAttempt{}, e
+		return AdapterAttempt{}, 0, e
 	}
 	defer tx.Rollback()
 	current, _, e := adapterRequest(ctx, tx, id, s.namespace, s.limits)
 	if e != nil {
-		return AdapterAttempt{}, e
+		return AdapterAttempt{}, 0, e
 	}
 	if !reflect.DeepEqual(current, request) {
-		return AdapterAttempt{}, ErrConflict
+		return AdapterAttempt{}, 0, ErrConflict
 	}
 	if slot, guarded := s.continuationSlot(intent.Run); guarded {
 		if e = checkContinuationPreparation(ctx, tx, slot, intent, p); e != nil {
-			return AdapterAttempt{}, e
+			return AdapterAttempt{}, 0, e
 		}
 	}
 	grant, e := adapterGrant(ctx, tx, intent)
 	if e != nil {
-		return AdapterAttempt{}, e
+		return AdapterAttempt{}, 0, e
 	}
 	a := AdapterAttempt{Intent: intent.Intent, AuthorizationID: auth.ID, Prepared: p, Allowed: auth.Allowed && grant, Reason: auth.Reason}
 	if auth.Allowed && !grant {
@@ -323,12 +325,12 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 	}
 	enabled, e := requestAuthorityEnabled(ctx, tx)
 	if e != nil {
-		return AdapterAttempt{}, e
+		return AdapterAttempt{}, 0, e
 	}
 	if enabled {
 		a.Authority, e = evaluateEffectAuthority(ctx, tx, intent, authorityCurrentPrefix)
 		if e != nil {
-			return AdapterAttempt{}, e
+			return AdapterAttempt{}, 0, e
 		}
 		a.Allowed = auth.Allowed && a.Authority.Allowed
 		a.Reason = auth.Reason
@@ -340,7 +342,7 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 		// R4: the fence decides before any reservation or send.
 		duplicate, err := fencedDuplicate(ctx, tx, intent.Intent)
 		if err != nil {
-			return AdapterAttempt{}, err
+			return AdapterAttempt{}, 0, err
 		}
 		if duplicate {
 			a.Allowed, a.Reason = false, duplicateDisposition
@@ -348,7 +350,7 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 	}
 	a.Allowed, a.Reason, e = compositionReservationDecision(ctx, tx, intent.Intent, a.Allowed, a.Reason)
 	if e != nil {
-		return AdapterAttempt{}, e
+		return AdapterAttempt{}, 0, e
 	}
 	if withheld != nil && a.Allowed {
 		// A previously authorized source can close before preparation. Its
@@ -356,10 +358,10 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 		// the earlier denial has instead cleared, retry real preparation.
 		reason, err := s.dispatchSourceReason(ctx, intent.Run, intent.revision)
 		if err != nil {
-			return AdapterAttempt{}, err
+			return AdapterAttempt{}, 0, err
 		}
 		if reason == "" {
-			return AdapterAttempt{}, ErrStale
+			return AdapterAttempt{}, 0, ErrStale
 		}
 	}
 	b, e := json.Marshal(a)
@@ -369,8 +371,15 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 	if e == nil {
 		_, e = tx.ExecContext(ctx, "INSERT INTO adapter_attempts VALUES(?,?)", id, b)
 	}
+	var epoch int64
+	if e == nil && a.Allowed {
+		// The authorization's epoch is not this epoch: an authorization can
+		// survive a crash and be reused by the next owner, which then gates
+		// and sends.
+		e = tx.QueryRowContext(ctx, "SELECT epoch FROM runs WHERE subject=? AND generation=?", intent.Run.Subject, intent.Run.Generation).Scan(&epoch)
+	}
 	if e == nil && a.Allowed && s.release {
-		e = recordDispatchGate(ctx, tx, a)
+		e = recordDispatchGate(ctx, tx, id, epoch)
 	}
 	if e == nil {
 		e = recordCompositionReservation(ctx, tx, intent.Intent, a.Allowed, a.Reason, a)
@@ -379,9 +388,9 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 		e = s.commitOwnedTx(ctx, tx, executionDelta{run: intent.Run})
 	}
 	if e != nil {
-		return AdapterAttempt{}, e
+		return AdapterAttempt{}, 0, e
 	}
-	return a, nil
+	return a, epoch, nil
 }
 
 // prepareAdapter converts a panic in trusted Prepare code into an error. No
@@ -511,7 +520,7 @@ func transportAdapter(ctx context.Context, w adapterWork) adapterCompletion {
 		})
 	} else {
 		r.candidate, callErr = callAdapter(limited, w.attempt, w.hold, w.late, func() effects.Candidate {
-			return w.adapter.Execute(limited, effects.Copy(w.attempt.Prepared))
+			return w.adapter.Execute(effects.WithAttempt(limited, w.epoch), effects.Copy(w.attempt.Prepared))
 		})
 	}
 	r.event.Boundary = "adapter.response"

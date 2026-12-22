@@ -166,6 +166,13 @@ type Input struct {
 	Generation            int64
 	Obligation, Operation string
 	Payload               map[string]Value
+	// Attempt identifies the delivery when the input is another store's
+	// adapter call: pass effects.Attempt(ctx) of the call, with the
+	// request's Key as TransportID. The store records it, reports it in
+	// FenceStatement, and treats the same key with another attempt as
+	// ErrConflict. Zero means none. A store in a format before 136 cannot
+	// record an attempt and refuses a nonzero one with ErrVersion.
+	Attempt int64
 }
 
 // AdmissionResult records a durable admission decision. Check Accepted and
@@ -277,6 +284,13 @@ type PeerAdoptionStatus = executor.PeerAdoptionStatus
 // PeerRefused or PeerFenced, as Store.FenceInput and Inspection.InputFences
 // report it.
 type InputFence = executor.InputFence
+
+// PeerStatement is a store's complete answer for one input key, as
+// Store.FenceStatement gives it: the store's namespace, the key, the answer,
+// and for an admission or refusal the target it names. An admitted answer also
+// has the payload and the attempt the input carried. It survives a JSON round
+// trip, so a process can send it to the store whose call it is about.
+type PeerStatement = executor.PeerStatement
 
 // The answers a peer gives for a key. A peer never answers "absent": absence
 // is not stable, because a send still in flight can arrive later.
