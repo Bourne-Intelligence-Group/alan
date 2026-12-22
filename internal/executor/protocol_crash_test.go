@@ -14,6 +14,8 @@ import (
 	"syscall"
 
 	"github.com/mattn/go-sqlite3"
+
+	"github.com/Bourne-Intelligence-Group/alan/internal/protocol"
 )
 
 type pCrashPlan struct {
@@ -210,7 +212,11 @@ func (h *pHarness) corrupt(store string, args map[string]any) pOutcome {
 		exec(`DELETE FROM intents WHERE id=?`, pGoIntentID(subj, seq, ord))
 	case "set_pending_payload_field":
 		ref, _ := args["observation"].(map[string]any)
-		id := identity("observation", "input", ref["input"])
+		id, err := protocol.ObservationIdentity("input", fmt.Sprint(ref["input"]))
+		if err != nil {
+			h.unusable("%v", err)
+			return pOutcome{}
+		}
 		var raw []byte
 		if err := db.QueryRowContext(ctx, `SELECT descriptor FROM observations WHERE id=? AND consumed_sequence IS NULL`, id).Scan(&raw); err != nil {
 			h.unusable("pending observation %s: %v", id, err)

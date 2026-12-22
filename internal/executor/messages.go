@@ -64,6 +64,9 @@ type authorizationRequest struct {
 
 func (s *Store) AdmitInput(ctx context.Context, input Input) (AdmissionResult, error) {
 	d := AdmissionDescriptor{TransportID: input.TransportID, Kind: "input", LogicalID: input.LogicalID, Source: RunID{"local", 1}, Target: input.Target, Generation: input.Generation, Obligation: input.Obligation, Operation: input.Operation, Payload: input.Payload, Attempt: input.Attempt}
+	if err := s.limits.protocol.checkInput(d); err != nil {
+		return AdmissionResult{TransportID: d.TransportID}, invalidArgument(err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -480,6 +483,11 @@ func admit(ctx context.Context, tx *sql.Tx, d AdmissionDescriptor, limits Limits
 	if !errors.Is(err, sql.ErrNoRows) {
 		return result, err
 	}
+	if limits.protocol != nil {
+		if err = conflictingObservation(ctx, tx, d, limits); err != nil {
+			return result, err
+		}
+	}
 	var generation int64
 	var retired bool
 	err = tx.QueryRowContext(ctx, "SELECT generation,retired FROM subjects WHERE id=?", d.Target).Scan(&generation, &retired)
@@ -538,7 +546,7 @@ func admit(ctx context.Context, tx *sql.Tx, d AdmissionDescriptor, limits Limits
 		result.Reason = sourceDenial
 	}
 	if result.Accepted {
-		observation := observationFor(d, *result.Bound)
+		observation := limits.protocol.observationFor(d, *result.Bound)
 		if err = insertObservation(ctx, tx, observation, limits); err != nil {
 			return result, err
 		}
@@ -758,6 +766,11 @@ func validateMessaging(ctx context.Context, q queryer, limits Limits) error {
 		if !validAdmissionHeader(d) || !validAdmissionPayload(d.Payload) {
 			return corrupt("invalid admission descriptor")
 		}
+		if d.Kind == "input" {
+			if err = limits.protocol.checkInput(d); err != nil {
+				return err
+			}
+		}
 		if err = checkSize(d, limits.MaxObservationBytes); err != nil {
 			return err
 		}
@@ -943,7 +956,7 @@ func validateMessaging(ctx context.Context, q queryer, limits Limits) error {
 			if d.Generation != 0 && d.Generation != r.Bound.Generation {
 				return corrupt("accepted admission generation")
 			}
-			expected := observationFor(d, *r.Bound)
+			expected := limits.protocol.observationFor(d, *r.Bound)
 			o, ok := observations[r.ObservationID]
 			if !ok {
 				return corrupt("admission observation missing")

@@ -140,7 +140,7 @@ func adapterRequest(ctx context.Context, q queryer, id, namespace string, l Limi
 		return effects.Request{}, i, fmt.Errorf("adapter input schema: %w", e)
 	}
 	assets, e := scopedAssets(ctx, q, i.Target)
-	return effects.Request{ID: id, Key: ExternalKey(namespace, id), Capability: i.Target, Effect: i.Obligation, Input: effect.Input, Output: effect.Output, Payload: i.Payload, Assets: assets}, i, e
+	return effects.Request{ID: id, Key: l.protocol.externalKey(namespace, id), Capability: i.Target, Effect: i.Obligation, Input: effect.Input, Output: effect.Output, Payload: i.Payload, Assets: assets}, i, e
 }
 func loadAdapterAttempt(ctx context.Context, q queryer, id string) (AdapterAttempt, error) {
 	var a AdapterAttempt
@@ -666,6 +666,7 @@ func (s *Store) recordAdapterResult(ctx context.Context, a AdapterAttempt, c eff
 	if a.Allowed && runtimeDisposition(c.Disposition) {
 		c.Disposition = "protocol_invalid"
 	}
+	c = s.limits.protocol.boundCandidate(c)
 	values, d := effects.Result(a.Prepared.Request.Output.Record, c)
 	// Build the retained copy using the same JSON representation as historical
 	// results. Invalid RawMessage or other unencodable response data must surface
@@ -768,7 +769,7 @@ func (s *Store) settleAdapterLocked(ctx context.Context, a AdapterAttempt, r Ada
 		return e
 	}
 	bound := a.Intent.Run
-	o := observationFor(d, bound)
+	o := s.limits.protocol.observationFor(d, bound)
 	if e = insertObservation(ctx, tx, o, s.limits); e != nil {
 		return e
 	}
@@ -887,7 +888,7 @@ func checkAdapterResult(a AdapterAttempt, r AdapterResult, l Limits, class error
 		values["adoption"] = Text(r.Read.Adoption)
 		values["adopted"] = publicschema.Bool(r.Read.Adoption == "adopted")
 	}
-	if d != r.Disposition || !reflect.DeepEqual(values, r.Values) || publicschema.ValidateResult(a.Prepared.Request.Output.Record, r.Values) != nil {
+	if d != r.Disposition || !reflect.DeepEqual(values, r.Values) || !reflect.DeepEqual(l.protocol.boundCandidate(c), c) || l.protocol.validateResult(a.Prepared.Request.Output.Record, r.Values) != nil {
 		return fmt.Errorf("%w: adapter result validation", class)
 	}
 	if err := checkSize(r, l.MaxObservationBytes); err != nil {
@@ -997,7 +998,7 @@ func validateAdapterEdges(ctx context.Context, q queryer, l Limits) error {
 		}
 		expected := adapterDescriptor(a, r)
 		bound := a.Intent.Run
-		o := observationFor(expected, bound)
+		o := l.protocol.observationFor(expected, bound)
 		expectedAdmission := AdmissionResult{TransportID: expected.TransportID, Accepted: true, Reason: "settled", Bound: &bound, ObservationID: o.ID}
 		if id != admissionKey("adapter", expected.TransportID) || transport != expected.TransportID || observation != o.ID || !sameJSON(raw, expected) || !sameJSON(resultRaw, expectedAdmission) {
 			return corrupt("adapter admission identity")

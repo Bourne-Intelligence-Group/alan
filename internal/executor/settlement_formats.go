@@ -1,6 +1,7 @@
 package executor
 
-// Settlement formats 146-157 (ALN-137): the release and peer settlement lines
+// Settlement formats 146-157 (ALN-137), and the lines of the protocol formats
+// 158-161 (protocol_store.go): the release and peer settlement lines
 // with an admission log, list segments and admission order. Each keeps the
 // tables and rules of an earlier line as its body, with these differences:
 //
@@ -20,6 +21,8 @@ import (
 	"maps"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/Bourne-Intelligence-Group/alan/internal/protocol"
 )
 
 // Settlement formats, registered in docs/releases/format-registry.md and in
@@ -65,6 +68,13 @@ var settlementLines = map[int]settlementLine{
 	statementReleaseOrderedConflictSchema:       {admissionLine{"alan/release-peer-settlement" + settlementSuffix + "+receipt-conflict", peerSettlementConflictSchema, 0}, true, true},
 	scopedStatementReleaseOrderedSchema:         {admissionLine{"alan/scoped-release-peer-settlement" + settlementSuffix, scopedPeerSettlementSchema, scopedStatementReleaseOrderedConflictSchema}, true, true},
 	scopedStatementReleaseOrderedConflictSchema: {admissionLine{"alan/scoped-release-peer-settlement" + settlementSuffix + "+receipt-conflict", scopedPeerSettlementConflictSchema, 0}, true, true},
+
+	// Protocol stores (protocol_store.go) have the conflict bodies from
+	// creation, so they have no promotion.
+	protocolSchema:                 {admissionLine{"alan/protocol" + settlementSuffix, SchemaVersion + receiptConflictSchemaOffset, 0}, false, false},
+	protocolReleaseSchema:          {admissionLine{"alan/protocol-release" + settlementSuffix, releaseConflictSchema, 0}, true, false},
+	protocolStatementSchema:        {admissionLine{"alan/protocol-peer-settlement" + settlementSuffix, peerSettlementConflictSchema, 0}, false, true},
+	protocolStatementReleaseSchema: {admissionLine{"alan/protocol-release-peer-settlement" + settlementSuffix, peerSettlementConflictSchema, 0}, true, true},
 }
 
 func addSettlementLines() {
@@ -115,9 +125,11 @@ type PeerRoute struct {
 
 const peerRoutesDDL = `CREATE TABLE peer_routes(capability TEXT PRIMARY KEY, namespace TEXT NOT NULL, subject TEXT NOT NULL, obligation TEXT NOT NULL)`
 
-func (r PeerRoute) check(own string) error {
+// check reports why r cannot be a route of the store own. A protocol store's
+// peer may be another implementation, whose namespace is any identifier.
+func (r PeerRoute) check(own string, protocolStore bool) error {
 	switch {
-	case !validNamespace(r.Namespace):
+	case protocolStore && protocol.CheckIdentifier(r.Namespace) != nil, !protocolStore && !validNamespace(r.Namespace):
 		return errors.New("its namespace is not a store namespace")
 	case r.Namespace == own:
 		return errors.New("it leads to the store itself")
@@ -130,7 +142,7 @@ func (r PeerRoute) check(own string) error {
 }
 
 // createPeerRoutes retains the routes of a new store. They never change.
-func createPeerRoutes(ctx context.Context, tx *sql.Tx, routes map[string]PeerRoute, own string) error {
+func createPeerRoutes(ctx context.Context, tx *sql.Tx, routes map[string]PeerRoute, own string, protocolStore bool) error {
 	if _, err := tx.ExecContext(ctx, peerRoutesDDL); err != nil {
 		return err
 	}
@@ -139,7 +151,7 @@ func createPeerRoutes(ctx context.Context, tx *sql.Tx, routes map[string]PeerRou
 		if capability == "" || !utf8.ValidString(capability) {
 			return errors.New("invalid peer route capability")
 		}
-		if err := r.check(own); err != nil {
+		if err := r.check(own, protocolStore); err != nil {
 			return fmt.Errorf("peer route for capability %q: %w", capability, err)
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO peer_routes VALUES(?,?,?,?)", capability, r.Namespace, r.Subject, r.Obligation); err != nil {
@@ -174,8 +186,12 @@ func validatePeerRoutes(ctx context.Context, q queryer, namespace string) (map[s
 	if err != nil {
 		return nil, err
 	}
+	physical, err := physicalSchemaNumber(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	for capability, r := range routes {
-		if capability == "" || r.check(namespace) != nil {
+		if capability == "" || r.check(namespace, isProtocolFormat(physical)) != nil {
 			return nil, corrupt("peer route for capability %q", capability)
 		}
 	}
@@ -228,7 +244,7 @@ var settlementRecords = map[string]settlementRecord{
 func settlementRecordKinds(physical int) []string {
 	line, ok := settlementLines[physical]
 	switch {
-	case !ok:
+	case !ok, !line.release && !line.statements:
 		return nil
 	case line.statements:
 		return []string{"gate", "release", "late", "adoption", "conflict", "peer-late"}

@@ -59,6 +59,13 @@ func protocolSchemaNumber(version int) int {
 	return version
 }
 
+const receiptConflictDDL = `CREATE TABLE receipt_conflicts(
+		intent_id TEXT NOT NULL REFERENCES intents(id),
+		winner_digest TEXT NOT NULL,
+		offer_digest TEXT NOT NULL,
+		descriptor BLOB NOT NULL,
+		PRIMARY KEY(intent_id,offer_digest))`
+
 func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
 	physical, err := physicalSchemaNumber(ctx, tx)
 	if err != nil {
@@ -78,12 +85,7 @@ func ensureReceiptConflictSchema(ctx context.Context, tx *sql.Tx) error {
 	if protocolSchemaNumber(version) != SchemaVersion && !isCompositionSchema(protocolSchemaNumber(version)) {
 		return ErrVersion
 	}
-	if _, err = tx.ExecContext(ctx, `CREATE TABLE receipt_conflicts(
-		intent_id TEXT NOT NULL REFERENCES intents(id),
-		winner_digest TEXT NOT NULL,
-		offer_digest TEXT NOT NULL,
-		descriptor BLOB NOT NULL,
-		PRIMARY KEY(intent_id,offer_digest))`); err != nil {
+	if _, err = tx.ExecContext(ctx, receiptConflictDDL); err != nil {
 		return err
 	}
 	offset := version - unscopedFormat(version)

@@ -115,7 +115,7 @@ func (c *effectCut) readSettlements() error {
 			d = externalDescriptor(o)
 			key = identity("external-outcome", id)
 		}
-		o := observationFor(d, x.Source)
+		o := c.limits.protocol.observationFor(d, x.Source)
 		ad := admissions[o.ID]
 		want := AdmissionResult{TransportID: d.TransportID, Accepted: true, Reason: "settled", Bound: &x.Source, ObservationID: o.ID}
 		expectedObs := c.observations[o.ID]
@@ -146,7 +146,7 @@ func (c *effectCut) readSettlements() error {
 
 func (c *effectCut) readAdditionalReceipts() error {
 	rows := c.tables["receipt_conflicts"]
-	if hasReceiptConflictSchema(c.snap.body) != (len(rows) > 0) {
+	if conflict := hasReceiptConflictSchema(c.snap.body); conflict != (len(rows) > 0) && !(conflict && c.limits.protocol != nil) {
 		return corrupt("receipt evidence inconsistent with storage format")
 	}
 	seen := map[[2]string]bool{}

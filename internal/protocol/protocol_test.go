@@ -337,3 +337,46 @@ func FuzzDecodeProgram(f *testing.F) {
 		}
 	})
 }
+
+// ENC-24: an external key may be longer than an identifier when the
+// identifiers it is made of are not, and only in its canonical spelling.
+func TestCheckTransportIdentity(t *testing.T) {
+	at := strings.Repeat("a", MaxIdentifierBytes)
+	key := func(namespace, subject string) string {
+		id, err := IntentIdentity(subject, 1, 2, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := ExternalKey(namespace, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	long := key(at, at)
+	for name, tc := range map[string]struct {
+		id string
+		ok bool
+	}{
+		"identifier at the limit":       {at, true},
+		"identifier over the limit":     {at + "a", false},
+		"empty":                         {"", false},
+		"external key":                  {long, true},
+		"external key, long namespace":  {key(at+"a", at), false},
+		"external key, long subject":    {key(at, at+"a"), false},
+		"external key, trailing space":  {long + " ", false},
+		"external key, escaped letter":  {strings.Replace(long, "aaa", `\u0061aa`, 1), false},
+		"external key, another tag":     {strings.Replace(long, "enc-1", "enc-2", 1), false},
+		"external key, negative number": {strings.Replace(long, ",2,0]", ",-2,0]", 1), false},
+		"external key, fraction":        {strings.Replace(long, ",2,0]", ",2.0,0]", 1), false},
+	} {
+		if err := CheckTransportIdentity(tc.id); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for n, ok := range map[int64]bool{-1: false, 0: true, 1<<53 - 1: true, 1 << 53: false} {
+		if err := CheckStructural(n); (err == nil) != ok {
+			t.Errorf("%d: %v", n, err)
+		}
+	}
+}

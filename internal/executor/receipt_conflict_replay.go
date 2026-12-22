@@ -41,7 +41,7 @@ func readReceiptEvidence(ctx context.Context, q queryer, limits Limits) ([]Recei
 	if err != nil {
 		return nil, err
 	}
-	if len(ids) == 0 {
+	if len(ids) == 0 && limits.protocol == nil {
 		return nil, corrupt("receipt evidence format without a retained offer")
 	}
 	var evidence []ReceiptEvidence

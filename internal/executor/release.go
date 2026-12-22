@@ -247,7 +247,10 @@ func (s *Store) ReleaseUnknown(ctx context.Context, basis ReleaseBasis, reason s
 	if !s.permitsRelease {
 		return UnknownRelease{}, fmt.Errorf("%w: no_release: the store was created without UnknownRelease", ErrReleaseRefused)
 	}
-	if reason == "" || len(reason) > maxReleaseReasonBytes || !utf8.ValidString(reason) {
+	if s.limits.protocol != nil && (len(reason) > maxReleaseReasonBytes || !utf8.ValidString(reason)) {
+		return UnknownRelease{}, invalidArgument(errors.New("the release reason is over 512 bytes or not UTF-8"))
+	}
+	if reason == "" && s.limits.protocol == nil || len(reason) > maxReleaseReasonBytes || !utf8.ValidString(reason) {
 		return UnknownRelease{}, fmt.Errorf("%w: invalid reason", ErrReleaseRefused)
 	}
 	tx, err := s.beginOwnedTx(ctx)
@@ -456,7 +459,7 @@ func validateReleases(ctx context.Context, q queryer, limits Limits) (map[string
 		if r.Basis.GateEpoch >= r.Epoch {
 			return nil, corrupt("release by the gate's own owner")
 		}
-		if r.Reason == "" || len(r.Reason) > maxReleaseReasonBytes || !utf8.ValidString(r.Reason) {
+		if r.Reason == "" && limits.protocol == nil || len(r.Reason) > maxReleaseReasonBytes || !utf8.ValidString(r.Reason) {
 			return nil, corrupt("release reason")
 		}
 		run, err := loadRun(ctx, q, r.Basis.Run)

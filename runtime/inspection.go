@@ -9,7 +9,7 @@ import (
 // InspectExecution reads one coherent cut of the retained computation without
 // taking ownership, executing the reducer or contacting external services.
 func InspectExecution(ctx context.Context, path string, limits Limits) (*ExecutionSnapshot, error) {
-	cut, err := executor.InspectExecution(ctx, path, executor.Limits(limits))
+	cut, err := executor.InspectExecution(ctx, path, limits.bounds())
 	return (*ExecutionSnapshot)(cut), err
 }
 

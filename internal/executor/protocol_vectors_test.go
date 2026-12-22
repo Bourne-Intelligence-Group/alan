@@ -1,16 +1,17 @@
 package executor
 
-// Loading protocol vectors and translating protocol 0.1 programs and values
-// into this runtime's program and value types.
+// Loading protocol vectors, and converting protocol 0.1 values to and from this
+// runtime's value type.
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"os"
-	"sort"
 	"strings"
 	"testing"
 
+	"github.com/Bourne-Intelligence-Group/alan/internal/protocol"
 	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
@@ -151,241 +152,22 @@ func pPayload(x any) (map[string]Value, error) {
 	return out, nil
 }
 
-func pRecord(x any) (recordschema.Record, error) {
-	r := recordschema.Record{}
-	m, ok := x.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("record schema is not an object")
-	}
-	for name, ft := range m {
-		f := ft.(map[string]any)
-		var field recordschema.Field
-		switch f["kind"] {
-		case "int":
-			field.Kind = "int"
-		case "bool":
-			field.Kind = "bool"
-		case "str":
-			field.Kind = "string"
-			if n, ok := f["max_bytes"].(float64); ok {
-				field.MaxBytes = int(n)
-			}
-			if a, ok := f["allowed"].([]any); ok {
-				for _, s := range a {
-					field.Enum = append(field.Enum, s.(string))
-				}
-			}
-		default:
-			return nil, fmt.Errorf("field %q kind %v", name, f["kind"])
-		}
-		r[name] = field
-	}
-	return r, nil
-}
-
-func pOperand(x any) (Operand, error) {
-	m, ok := x.(map[string]any)
-	if !ok {
-		return Operand{}, fmt.Errorf("operand %v", x)
-	}
-	var o Operand
-	if r, ok := m["ref"].(string); ok {
-		o.Ref = r
-	}
-	if l, ok := m["lit"]; ok {
-		v, err := pValue(l)
-		if err != nil {
-			return Operand{}, err
-		}
-		o.Literal = &v
-	}
-	if off, ok := m["offset"].(string); ok {
-		var n int64
-		if _, err := fmt.Sscan(off, &n); err != nil {
-			return Operand{}, err
-		}
-		o.Offset = &n
-	}
-	return o, nil
-}
-
 func pIndex(x any) int {
 	n, _ := x.(float64)
 	return int(n)
 }
 
-// pProgram translates a protocol 0.1 program document into a Go program,
-// instruction for instruction, so that program counters and history sequence
-// numbers coincide:
-//
-//	set, add, branch, jump, end -> the same Go instruction
-//	request                     -> emit of an adapter effect (target = capability, obligation = effect name)
-//	receive                     -> receive of a local input
-//	await                       -> receive of the adapter result whose operation is the request variable
-//
-// The declarations become the program's author metadata, as author.Compile
-// would write them.
-//
-// This runtime declares the initial data of a program's runs as the closed
-// record Inputs; a protocol program has no such declaration. The harness
-// declares the variables of the initial data the vector gives (initial, the
-// union over the program's runs in one store), each string bounded by the
-// longest value given.
-func pProgram(doc map[string]any, initial map[string]Value) (Artifact, error) {
-	if doc["semantics"] != "alan-protocol/program/0.1" {
-		return Artifact{}, ErrVersion
-	}
-	empty, _ := recordschema.Record{}.Retain()
-	declared := recordschema.Record{}
-	for name, v := range initial {
-		f := recordschema.Field{Kind: v.Kind}
-		if v.Kind == "string" {
-			f.MaxBytes = max(len(v.Text), 1)
-		}
-		declared[name] = f
-	}
-	initialRecord, err := declared.Retain()
+// pProgram writes a vector's program document in its canonical bytes and
+// addresses it by the protocol's identity. It checks nothing: whether the
+// document is a program is for the runtime to say.
+func pProgram(doc map[string]any) (Artifact, error) {
+	raw, err := json.Marshal(doc)
 	if err != nil {
 		return Artifact{}, err
 	}
-	meta := &ProgramMetadata{Compiler: AuthorCompilerVersion, Name: "protocol", Inputs: initialRecord, Templates: map[string]string{},
-		Effects: map[string]EffectDeclaration{}, Ports: map[string]PortDeclaration{}, Receives: map[int]recordschema.Retained{}, Labels: map[string]int{}}
-	inputs := map[string]recordschema.Retained{}
-	if m, ok := doc["inputs"].(map[string]any); ok {
-		names := make([]string, 0, len(m))
-		for name := range m {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			r, err := pRecord(m[name])
-			if err != nil {
-				return Artifact{}, err
-			}
-			retained, err := r.Retain()
-			if err != nil {
-				return Artifact{}, err
-			}
-			inputs[name] = retained
-			meta.Ports[name] = PortDeclaration{Peer: "local", Local: true, Obligation: name, Receive: retained, ReceiveUsed: true, Send: empty}
-		}
-	}
-	results := map[string]recordschema.Retained{}
-	if m, ok := doc["effects"].(map[string]any); ok {
-		for name, e := range m {
-			em := e.(map[string]any)
-			in, err := pRecord(em["input"])
-			if err != nil {
-				return Artifact{}, err
-			}
-			out, err := pRecord(em["output"])
-			if err != nil {
-				return Artifact{}, err
-			}
-			rin, err := in.Retain()
-			if err != nil {
-				return Artifact{}, err
-			}
-			rout, err := out.Retain()
-			if err != nil {
-				return Artifact{}, err
-			}
-			result, err := recordschema.ResultRecord(out)
-			if err != nil {
-				return Artifact{}, err
-			}
-			rres, err := result.Retain()
-			if err != nil {
-				return Artifact{}, err
-			}
-			capability, _ := em["capability"].(string)
-			meta.Effects[name] = EffectDeclaration{Capability: capability, Input: rin, Output: rout}
-			results[name] = rres
-		}
-	}
-	out, err := pRecord(doc["output"])
-	if err != nil {
+	canonical := jsontext.Value(raw)
+	if err = canonical.Canonicalize(); err != nil {
 		return Artifact{}, err
 	}
-	if meta.Outputs, err = out.Retain(); err != nil {
-		return Artifact{}, err
-	}
-	code, _ := doc["code"].([]any)
-	var p Program
-	p.Semantics = AuthorSemanticVersion
-	for pc, x := range code {
-		in := x.(map[string]any)
-		op, _ := in["op"].(string)
-		var g Instruction
-		switch op {
-		case "set", "add":
-			g = Instruction{Op: op, Dst: fmt.Sprint(in["dst"])}
-			if g.A, err = pOperand(in["a"]); err != nil {
-				return Artifact{}, err
-			}
-			if op == "add" {
-				if g.B, err = pOperand(in["b"]); err != nil {
-					return Artifact{}, err
-				}
-			}
-		case "branch":
-			g = Instruction{Op: op, Target: pIndex(in["target"]), Otherwise: pIndex(in["otherwise"])}
-			if g.A, err = pOperand(in["a"]); err != nil {
-				return Artifact{}, err
-			}
-			if g.B, err = pOperand(in["b"]); err != nil {
-				return Artifact{}, err
-			}
-		case "jump":
-			g = Instruction{Op: op, Target: pIndex(in["target"])}
-		case "end":
-			g = Instruction{Op: op, Outcome: fmt.Sprint(in["outcome"])}
-		case "request":
-			name := fmt.Sprint(in["effect"])
-			// An undeclared effect is passed through for the runtime to reject.
-			decl := meta.Effects[name]
-			payload := map[string]Operand{}
-			if m, ok := in["payload"].(map[string]any); ok {
-				for f, o := range m {
-					if payload[f], err = pOperand(o); err != nil {
-						return Artifact{}, err
-					}
-				}
-			}
-			g = Instruction{Op: "emit", Dst: fmt.Sprint(in["dst"]), Effect: &Effect{Kind: "adapter", Target: Lit(Text(decl.Capability)), Generation: Lit(Int(1)), Obligation: Lit(Text(name)), Payload: payload}}
-		case "receive":
-			name := fmt.Sprint(in["obligation"])
-			retained, ok := inputs[name]
-			if !ok {
-				retained = empty
-			}
-			g = Instruction{Op: "receive", Match: &Match{Kind: "input", Provenance: "local-input", Source: Lit(Text("local")), Generation: Lit(Int(1)), Obligation: Lit(Text(name)), Operation: Lit(Text(""))}, Bind: pBind(in["bind"])}
-			meta.Receives[pc] = retained
-		case "await":
-			name := fmt.Sprint(in["effect"])
-			decl := meta.Effects[name]
-			g = Instruction{Op: "receive", Match: &Match{Kind: "adapter", Provenance: "runtime-adapter", Source: Lit(Text(decl.Capability)), Generation: Lit(Int(1)), Obligation: Lit(Text(name)), Operation: Ref(fmt.Sprint(in["request"]))}, Bind: pBind(in["bind"])}
-			meta.Receives[pc] = results[name]
-		default:
-			return Artifact{}, fmt.Errorf("instruction %d: op %q", pc, op)
-		}
-		p.Code = append(p.Code, g)
-		meta.Positions = append(meta.Positions, fmt.Sprintf("code/%d:%s", pc, op))
-	}
-	p.Author = meta
-	raw, id, err := EncodeProgram(p)
-	if err != nil {
-		return Artifact{}, err
-	}
-	return Artifact{ID: id, Semantics: AuthorSemanticVersion, Bytes: raw}, nil
-}
-
-func pBind(x any) map[string]string {
-	out := map[string]string{}
-	if m, ok := x.(map[string]any); ok {
-		for k, v := range m {
-			out[k] = fmt.Sprint(v)
-		}
-	}
-	return out
+	return Artifact{ID: protocol.ProgramIdentity(canonical), Semantics: fmt.Sprint(doc["semantics"]), Bytes: canonical}, nil
 }

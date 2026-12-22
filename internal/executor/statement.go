@@ -78,6 +78,9 @@ func checkStatement(st PeerStatement, a AdapterAttempt, routes map[string]PeerRo
 	if err := st.consistent(); err != nil {
 		return err
 	}
+	if err := limits.protocol.checkStatement(st); err != nil {
+		return err
+	}
 	switch {
 	case st.Key != a.Prepared.Request.Key:
 		return errors.New("key_mismatch")
@@ -125,6 +128,9 @@ func sameStatement(a, b PeerStatement) bool {
 // adoption with ErrAdoptionConflict. ErrAdoptionRefused reports a call that
 // cannot be adopted now; a statement at fault also matches fs.ErrInvalid.
 func (s *Store) AdoptStatement(ctx context.Context, basis ReleaseBasis, statement PeerStatement) (PeerAdoption, error) {
+	if err := s.limits.protocol.checkStatement(statement); err != nil {
+		return PeerAdoption{}, invalidStatement(err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {

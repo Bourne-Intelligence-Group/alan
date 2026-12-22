@@ -125,7 +125,7 @@ func selectedOriginalRequest(ctx context.Context, q queryer, x *authorityPrefix,
 	// Check the actual receive transition, independent of its retained successor.
 	// Byte ceilings are enforced by Commit and whole-ledger validation with caller
 	// Limits. This semantic recheck must not introduce a smaller default ceiling.
-	limits := Limits{math.MaxInt, math.MaxInt, math.MaxInt, math.MaxInt}
+	limits := Limits{MaxProgramBytes: math.MaxInt, MaxDataBytes: math.MaxInt, MaxObservationBytes: math.MaxInt, MaxOutputBytes: math.MaxInt}
 	runState, err := loadRun(ctx, q, service.Run)
 	if err != nil {
 		return "", 0, err
