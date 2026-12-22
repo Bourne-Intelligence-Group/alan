@@ -23,6 +23,7 @@ func (c *causalCut) validTransport(d AdmissionDescriptor, r AdmissionResult, see
 		}
 		w.permitted = d.Kind == "terminal" || routes[Permission{Kind: d.Kind, Source: d.Source.Subject, Target: d.Target, Operation: d.Kind, Revision: revision, Obligation: d.Obligation}]
 		w.schemaValid = authorAdmissionValid(c.resolved[*bound], d)
+		w.undeclared = refusesUndeclaredInput(c.snap.StorageVersion) && undeclaredInput(c.resolved[*bound], d)
 	}
 	return seen.valid(d, r, w)
 }
@@ -33,6 +34,9 @@ func (c *causalCut) validTransport(d AdmissionDescriptor, r AdmissionResult, see
 type transportWitness struct {
 	source                                  Authorization
 	retired, closed, permitted, schemaValid bool
+	// undeclared: the format may refuse this ungranted input as schema_invalid.
+	// route_denied stays readable, for a store written before that rule.
+	undeclared bool
 }
 
 func (seen *transportBounds) valid(d AdmissionDescriptor, r AdmissionResult, w transportWitness) bool {
@@ -84,7 +88,7 @@ func (seen *transportBounds) valid(d AdmissionDescriptor, r AdmissionResult, w t
 	// No ordinary transport timestamp orders it against a later closure.
 	// Immutable route and program witnesses still determine these decisions.
 	if !w.permitted {
-		return !r.Accepted && r.Reason == "route_denied"
+		return !r.Accepted && (r.Reason == "route_denied" || w.undeclared && r.Reason == "schema_invalid")
 	}
 	if !w.schemaValid {
 		return !r.Accepted && r.Reason == "schema_invalid"

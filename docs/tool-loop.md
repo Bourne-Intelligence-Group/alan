@@ -55,7 +55,7 @@ retained:
 | The function returns | The store retains |
 | --- | --- |
 | fields and a nil error | a validated result, after the runtime checks the fields against the declared output (`schema_invalid` otherwise) |
-| `effects.Known("d")`, possibly wrapped | the known disposition `d`, with `valid=false`. Use it only when the function knows what happened. |
+| `effects.Known("d")`, possibly wrapped | the known disposition `d`, with `valid=false`. Use it only when the function knows what happened. The names the runtime assigns itself (`grant_denied`, `unresolved_duplicate`, `released_unknown`, `peer_not_applied`) are retained as `protocol_invalid`. |
 | any other error, including a context error | an unknown outcome: the function may have acted, so the call is never sent again and the loop waits for a release |
 | (not called, because the context had already ended) | the known disposition `not_called` |
 

@@ -84,7 +84,9 @@ When several pending observations could satisfy one receive, the store has to pi
 
 Every other format consumes the eligible observation whose ID sorts first, which follows the spelling of the sender's `LogicalID` rather than arrival. That includes stores created before v0.5, stores created with `WithoutListSegments` or `WithoutAdmissionLog`, and the lines without a log form (release and peer settlement among them). Such a store keeps ID order for its whole life, because the rule decides which history it computes. If order matters to an application on one of those lines, admit one input at a time and run the store in between.
 
-The rule is alan-protocol 0.1.0's (OP-RUN-3, REPLAY-10, INV-14). [Protocol conformance](protocol-conformance.md)
+Formats 136–145 also differ in one refusal reason. An input under an obligation that the target's program does not declare is refused as `schema_invalid`; every other format says `route_denied`, because no input permission names it. An obligation the program declares but the provision did not grant is `route_denied` in every format.
+
+The order rule is alan-protocol 0.1.0's (OP-RUN-3, REPLAY-10, INV-14). [Protocol conformance](protocol-conformance.md)
 
 ## List-segment stores
 

@@ -46,7 +46,9 @@ func (e *KnownError) Error() string { return "effects: known outcome " + e.Dispo
 // "no_match" or "rejected". Use it only when the function knows what happened.
 // The disposition must be valid UTF-8, at most 128 bytes, and must not be
 // empty, "validated" or "unknown"; otherwise the adapter treats the error as
-// unknown.
+// unknown. The runtime assigns "grant_denied", "unresolved_duplicate",
+// "released_unknown" and "peer_not_applied" itself: a call that reports one of
+// them is retained as "protocol_invalid".
 func Known(disposition string) error { return &KnownError{Disposition: disposition} }
 
 // FuncOptions configures [FuncWith].

@@ -50,7 +50,7 @@ A surviving mutant is resolved in one of two ways. Either a new test tampers one
 ## Observations
 
 - Six of the seven guards that new tests kill (L6, L7, M2, M6 for lifecycle settlements, C1, C3) guarded corruption that Replay accepted under the mutant with no error. C7b is the seventh. These are real coverage gaps the existing suite left open, now closed by a test.
-- A missing composition reservation row (C10b test) is refused with `sql: no rows in result set` rather than `ErrCorrupt`. The store is still refused, but callers that branch on `ErrCorrupt` see a different error.
+- A missing composition reservation row (C10b test) is refused with `sql: no rows in result set` rather than `ErrCorrupt`. The store is still refused, but callers that branch on `ErrCorrupt` see a different error. (Since v0.5 `Replay` and `Open` report it as `ErrCorrupt`, ALN-140.)
 - "Redundant" means another check refuses the same corruption on the paths exercised here. It is a code-reading argument backed by the pinned tests, not a proof that the guard can never matter. Removing a redundant guard is a separate decision, and none was removed.
 
 ## Limits

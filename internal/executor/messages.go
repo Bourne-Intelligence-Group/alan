@@ -497,23 +497,26 @@ func admit(ctx context.Context, tx *sql.Tx, d AdmissionDescriptor, limits Limits
 				if e != nil {
 					return result, e
 				}
-				if !permitted {
+				program, e := loadProgram(ctx, tx, target.ProgramID, limits)
+				if e != nil {
+					return result, e
+				}
+				program, e = boundCompositionProgram(ctx, tx, program, target.ID, limits)
+				if e != nil {
+					return result, e
+				}
+				physical, e := physicalSchemaNumber(ctx, tx)
+				if e != nil {
+					return result, e
+				}
+				switch {
+				case !permitted && !(refusesUndeclaredInput(physical) && undeclaredInput(program, d)):
 					result.Reason = "route_denied"
-				} else {
-					program, e := loadProgram(ctx, tx, target.ProgramID, limits)
-					if e != nil {
-						return result, e
-					}
-					program, e = boundCompositionProgram(ctx, tx, program, target.ID, limits)
-					if e != nil {
-						return result, e
-					}
-					if !authorAdmissionValid(program, d) {
-						result.Reason = "schema_invalid"
-					} else {
-						result.Accepted = true
-						result.Reason = "accepted"
-					}
+				case !permitted || !authorAdmissionValid(program, d):
+					result.Reason = "schema_invalid"
+				default:
+					result.Accepted = true
+					result.Reason = "accepted"
 				}
 			}
 		}
@@ -711,6 +714,11 @@ func validateMessaging(ctx context.Context, q queryer, limits Limits) error {
 			return err
 		}
 	}
+	physical, err := physicalSchemaNumber(ctx, q)
+	if err != nil {
+		return err
+	}
+	undeclaredRefusals := refusesUndeclaredInput(physical)
 	programs := map[RunID]Program{}
 	explained := map[string]bool{}
 	descriptors := map[string]AdmissionDescriptor{}
@@ -881,7 +889,7 @@ func validateMessaging(ctx context.Context, q queryer, limits Limits) error {
 			if e != nil {
 				return e
 			}
-			if w.permitted {
+			if w.permitted || undeclaredRefusals {
 				p, ok := programs[*r.Bound]
 				if !ok {
 					p, e = loadProgram(ctx, q, target.program, limits)
@@ -895,6 +903,7 @@ func validateMessaging(ctx context.Context, q queryer, limits Limits) error {
 					programs[*r.Bound] = p
 				}
 				w.schemaValid = authorAdmissionValid(p, d)
+				w.undeclared = undeclaredRefusals && undeclaredInput(p, d)
 			}
 		}
 		if settlement {
