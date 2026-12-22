@@ -1,0 +1,120 @@
+{
+  "vector": "v0.1/limits/instruction-count",
+  "title": "A program has at most 32,768 instructions",
+  "summary": "Program j32768's code is 32,768 copies of the instruction jump to 0 (819,287 canonical bytes); program j32769 is the same with 32,769 copies (819,312 bytes). Both declare no inputs, effects or output fields. Store A is created with j32768 and store B with j32769.",
+  "level": "executor",
+  "clauses": [
+    "ENC-22",
+    "ENC-23",
+    "ENC-29",
+    "OP-CREATE-2"
+  ],
+  "depends_on": [],
+  "programs": {
+    "j32768": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {},
+      "effects": {},
+      "output": {},
+      "code": {
+        "$list": [
+          [
+            {
+              "op": "jump",
+              "target": 0
+            },
+            32768
+          ]
+        ]
+      }
+    },
+    "j32769": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {},
+      "effects": {},
+      "output": {},
+      "code": {
+        "$list": [
+          [
+            {
+              "op": "jump",
+              "target": 0
+            },
+            32769
+          ]
+        ]
+      }
+    }
+  },
+  "world": {
+    "answers": []
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "A",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "j32768",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": []
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "create",
+      "store": "B",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "j32769",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": []
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.1",
+      "sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "notes": "Expected outcomes derived by the author from the specification alone, then derived blind in round 4, authorized by the maintainer after the task's three rounds were used. Approved against 0.1.0. Re-pinned to 0.1.1 by reviews/2026-12-22-encoding.md: decision 0006 alters no expectation in this vector.",
+    "reviews": [
+      {
+        "reviewer": "blind agent session r4",
+        "model": "claude-sonnet-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round4.md"
+      }
+    ]
+  }
+}

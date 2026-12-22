@@ -1,0 +1,148 @@
+{
+  "vector": "v0.1/values/counter-runs-to-end",
+  "title": "A loop with no inputs or effects runs to completion",
+  "summary": "One run of the counter program, which counts to 3 in a loop and ends. The store is created and run with a generous step limit.",
+  "level": "executor",
+  "clauses": [
+    "STEP-1",
+    "STEP-6",
+    "PROG-3",
+    "OP-RUN-1",
+    "OP-RUN-5",
+    "INV-2"
+  ],
+  "depends_on": [],
+  "programs": {
+    "counter": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {},
+      "effects": {},
+      "output": {
+        "n": {
+          "kind": "int"
+        }
+      },
+      "code": [
+        {
+          "op": "set",
+          "dst": "n",
+          "a": {
+            "lit": {
+              "int": "0"
+            }
+          }
+        },
+        {
+          "op": "add",
+          "dst": "n",
+          "a": {
+            "ref": "n"
+          },
+          "b": {
+            "lit": {
+              "int": "1"
+            }
+          }
+        },
+        {
+          "op": "branch",
+          "a": {
+            "ref": "n"
+          },
+          "b": {
+            "lit": {
+              "int": "3"
+            }
+          },
+          "target": 3,
+          "otherwise": 1
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    }
+  },
+  "world": {
+    "answers": []
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "A",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "counter",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": []
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "run",
+      "store": "A",
+      "args": {
+        "max_steps": 100
+      },
+      "expect": {
+        "result": {
+          "steps": 8,
+          "quiescent": true
+        },
+        "dispatches": [],
+        "state": {
+          "runs": {
+            "alice": {
+              "status": "succeeded",
+              "pc": 3,
+              "sequence": 8,
+              "data": {
+                "n": {
+                  "int": "3"
+                }
+              },
+              "waiting": "none"
+            }
+          },
+          "calls": [],
+          "calls_exactly": true
+        },
+        "invariants": [
+          "INV-2"
+        ]
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.1",
+      "sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session g1",
+        "model": "claude-opus-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-initial.md"
+      }
+    ],
+    "notes": "Derived blind against 0.1.0-draft.1; re-pinned to draft.3 by reviews/2026-12-21-round2.md: the draft.2 and draft.3 changes alter no expectation in this vector. Re-pinned to 0.1.0-draft.4 by reviews/2026-12-21-round3.md: the draft.4 changes alter no expectation in this vector. Approved with specification 0.1.0 (decision 0005); re-pinned to it, since decisions 0004 and 0005 alter no expectation in this vector. Re-pinned to 0.1.1 by reviews/2026-12-22-encoding.md: decision 0006 alters no expectation in this vector."
+  }
+}

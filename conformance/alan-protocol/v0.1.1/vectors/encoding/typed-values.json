@@ -1,0 +1,381 @@
+{
+  "vector": "v0.1/encoding/typed-values",
+  "title": "Each value has one spelling and one type",
+  "summary": "Payloads hold integers at and beyond the ends of the range, in canonical and other spellings, and values whose type member is wrong.",
+  "level": "encoding",
+  "clauses": [
+    "ENC-5",
+    "ENC-16",
+    "ENC-17",
+    "ENC-3"
+  ],
+  "depends_on": [],
+  "cases": [
+    {
+      "name": "integers",
+      "op": "write",
+      "args": {
+        "document": "payload",
+        "value": {
+          "min": {
+            "int": "-9223372036854775808"
+          },
+          "max": {
+            "int": "9223372036854775807"
+          },
+          "zero": {
+            "int": "0"
+          },
+          "minus-one": {
+            "int": "-1"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "utf8": "{\"max\":{\"int\":\"9223372036854775807\"},\"min\":{\"int\":\"-9223372036854775808\"},\"minus-one\":{\"int\":\"-1\"},\"zero\":{\"int\":\"0\"}}",
+          "length": 118
+        }
+      }
+    },
+    {
+      "name": "int-str-and-bool",
+      "op": "write",
+      "args": {
+        "document": "payload",
+        "value": {
+          "i": {
+            "int": "5"
+          },
+          "s": {
+            "str": "5"
+          },
+          "t": {
+            "bool": true
+          },
+          "f": {
+            "bool": false
+          },
+          "e": {
+            "str": ""
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "utf8": "{\"e\":{\"str\":\"\"},\"f\":{\"bool\":false},\"i\":{\"int\":\"5\"},\"s\":{\"str\":\"5\"},\"t\":{\"bool\":true}}",
+          "length": 85
+        }
+      }
+    },
+    {
+      "name": "largest",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"9223372036854775807\"}}"
+        }
+      },
+      "expect": {
+        "result": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "name": "one-past-largest",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"9223372036854775808\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "smallest",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"-9223372036854775808\"}}"
+        }
+      },
+      "expect": {
+        "result": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "name": "one-past-smallest",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"-9223372036854775809\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "minus-zero",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"-0\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "plus-sign",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"+1\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "leading-zero",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"01\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "fraction",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"1.0\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "exponent",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"1e3\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "leading-space",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\" 1\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "empty",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "non-ascii-digit",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"\u0665\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "json-number",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":5}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "null",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":null}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "null-value",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":null}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "untyped-string",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":\"x\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "type-in-another-case",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"Int\":\"5\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "unknown-type",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"float\":\"5\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "two-types",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"5\",\"str\":\"5\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "no-type",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "bool-as-string",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"bool\":\"true\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "empty-payload",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{}"
+        }
+      },
+      "expect": {
+        "result": {
+          "accepted": true
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.1",
+      "sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699"
+    },
+    "author": "Claude (claude-opus-5-6), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session, encoding round",
+        "model": "claude-sonnet-5-6",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-22-encoding.md"
+      }
+    ]
+  }
+}

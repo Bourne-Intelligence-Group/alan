@@ -1,0 +1,331 @@
+{
+  "vector": "v0.1/limits/payload",
+  "title": "A payload is limited to 262,144 canonical bytes, counting escapes",
+  "summary": "Program quad declares input obligation doc with four string fields f1 to f4, each with max_bytes 65536, and only ends. Four docs are admitted. t-1: f1, f2 and f3 are 65,536 copies of a and f4 is 65,471 copies of b, so the payload's canonical encoding is 262,144 bytes. t-2: the same with one more b, 262,145 bytes. t-3: f1 is 43,680 copies of U+0001 (43,680 decoded bytes, each encoded as the 6-byte escape \\u0001), the other fields empty: 262,145 canonical bytes. t-4: f1 is 43,679 copies of U+0001, f2 five copies of a, f3 and f4 empty: 262,144 canonical bytes.",
+  "level": "executor",
+  "clauses": [
+    "ENC-22",
+    "ENC-23",
+    "ENC-25",
+    "OP-ADMIT-6"
+  ],
+  "depends_on": [],
+  "programs": {
+    "quad": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {
+        "doc": {
+          "f1": {
+            "kind": "str",
+            "max_bytes": 65536
+          },
+          "f2": {
+            "kind": "str",
+            "max_bytes": 65536
+          },
+          "f3": {
+            "kind": "str",
+            "max_bytes": 65536
+          },
+          "f4": {
+            "kind": "str",
+            "max_bytes": 65536
+          }
+        }
+      },
+      "effects": {},
+      "output": {},
+      "code": [
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    }
+  },
+  "world": {
+    "answers": []
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "A",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "quad",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": []
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-1",
+        "logical_id": "doc-1",
+        "target": "alice",
+        "obligation": "doc",
+        "operation": "submit",
+        "payload": {
+          "f1": {
+            "str": {
+              "$text": [
+                [
+                  "a",
+                  65536
+                ]
+              ]
+            }
+          },
+          "f2": {
+            "str": {
+              "$text": [
+                [
+                  "a",
+                  65536
+                ]
+              ]
+            }
+          },
+          "f3": {
+            "str": {
+              "$text": [
+                [
+                  "a",
+                  65536
+                ]
+              ]
+            }
+          },
+          "f4": {
+            "str": {
+              "$text": [
+                [
+                  "b",
+                  65471
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "accepted"
+        }
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-2",
+        "logical_id": "doc-2",
+        "target": "alice",
+        "obligation": "doc",
+        "operation": "submit",
+        "payload": {
+          "f1": {
+            "str": {
+              "$text": [
+                [
+                  "a",
+                  65536
+                ]
+              ]
+            }
+          },
+          "f2": {
+            "str": {
+              "$text": [
+                [
+                  "a",
+                  65536
+                ]
+              ]
+            }
+          },
+          "f3": {
+            "str": {
+              "$text": [
+                [
+                  "a",
+                  65536
+                ]
+              ]
+            }
+          },
+          "f4": {
+            "str": {
+              "$text": [
+                [
+                  "b",
+                  65472
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-3",
+        "logical_id": "doc-3",
+        "target": "alice",
+        "obligation": "doc",
+        "operation": "submit",
+        "payload": {
+          "f1": {
+            "str": {
+              "$text": [
+                [
+                  "\u0001",
+                  43680
+                ]
+              ]
+            }
+          },
+          "f2": {
+            "str": {
+              "$text": [
+                [
+                  "a",
+                  0
+                ]
+              ]
+            }
+          },
+          "f3": {
+            "str": ""
+          },
+          "f4": {
+            "str": ""
+          }
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-4",
+        "logical_id": "doc-4",
+        "target": "alice",
+        "obligation": "doc",
+        "operation": "submit",
+        "payload": {
+          "f1": {
+            "str": {
+              "$text": [
+                [
+                  "\u0001",
+                  43679
+                ]
+              ]
+            }
+          },
+          "f2": {
+            "str": {
+              "$text": [
+                [
+                  "a",
+                  5
+                ]
+              ]
+            }
+          },
+          "f3": {
+            "str": ""
+          },
+          "f4": {
+            "str": ""
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "accepted"
+        }
+      }
+    },
+    {
+      "op": "inspect",
+      "store": "A",
+      "expect": {
+        "state": {
+          "admissions": [
+            {
+              "transport_id": "t-1",
+              "result": "accepted"
+            },
+            {
+              "transport_id": "t-4",
+              "result": "accepted"
+            }
+          ],
+          "observations": [
+            {
+              "observation": {
+                "input": "doc-1"
+              }
+            },
+            {
+              "observation": {
+                "input": "doc-4"
+              }
+            }
+          ],
+          "observations_exactly": true
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.1",
+      "sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session r3a",
+        "model": "claude-opus-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round3.md"
+      },
+      {
+        "reviewer": "blind agent session r3b",
+        "model": "claude-sonnet-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-round3.md"
+      }
+    ],
+    "notes": "Derived blind against 0.1.0-draft.4 at 2c5069c0fca3; pinned to 26d284b2b193, which differs only by the round-3 clarifications (reviews/2026-12-21-round3.md), which alter no expectation. Approved with specification 0.1.0 (decision 0005); re-pinned to it, since decisions 0004 and 0005 alter no expectation in this vector. Re-pinned to 0.1.1 by reviews/2026-12-22-encoding.md: decision 0006 alters no expectation in this vector."
+  }
+}

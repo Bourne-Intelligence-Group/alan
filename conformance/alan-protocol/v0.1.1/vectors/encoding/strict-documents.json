@@ -1,0 +1,361 @@
+{
+  "vector": "v0.1/encoding/strict-documents",
+  "title": "A document that is not canonical is refused, never repaired",
+  "summary": "One small program is read in its canonical bytes and in variations of them: added whitespace, repeated, unknown, misspelled or missing members, null, defaults written out, and other spellings of a structural integer.",
+  "level": "encoding",
+  "clauses": [
+    "ENC-1",
+    "ENC-2",
+    "ENC-3",
+    "ENC-6",
+    "ENC-18",
+    "ENC-22",
+    "PROG-1"
+  ],
+  "depends_on": [],
+  "cases": [
+    {
+      "name": "canonical",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "result": {
+          "accepted": true,
+          "identity": "program:enc-1:sha256:fd5d67db8558b8034cb8de36eef01e4c27dc61d6f81de6a66d6e0257349a69d3"
+        }
+      }
+    },
+    {
+      "name": "space-after-colon",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\": {},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "trailing-newline",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}\n"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "byte-order-mark",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "\ufeff{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "second-document",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}{}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "truncated",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\""
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "empty-input",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": ""
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "repeated-member-same-value",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "repeated-member-other-value",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"failed\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "repeated-member-in-a-payload",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"int\":\"1\"},\"a\":{\"int\":\"2\"}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "names-that-differ-in-case",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"A\":{\"int\":\"1\"},\"a\":{\"int\":\"2\"}}"
+        }
+      },
+      "expect": {
+        "result": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "name": "member-in-another-case",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"Outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "unknown-member",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"extra\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "missing-member",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "null-member",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":null,\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "structural-integer",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"jump\",\"target\":0}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "result": {
+          "accepted": true,
+          "identity": "program:enc-1:sha256:011c889c3b3cdcd3b96443fe4044d71ba018646f7641755260867d94735bb364"
+        }
+      }
+    },
+    {
+      "name": "structural-minus-zero",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"jump\",\"target\":-0}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "structural-fraction",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"jump\",\"target\":0.0}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "structural-exponent",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"jump\",\"target\":0e0}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "structural-string",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"op\":\"jump\",\"target\":\"0\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "offset-present",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"a\":{\"lit\":{\"int\":\"1\"},\"offset\":\"-1\"},\"dst\":\"x\",\"op\":\"set\"},{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "result": {
+          "accepted": true,
+          "identity": "program:enc-1:sha256:a2acbc64f27eb518d156498fcd601de75d4f349c1f15f44604ebeb5b0526f77d"
+        }
+      }
+    },
+    {
+      "name": "default-offset-absent",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"a\":{\"lit\":{\"int\":\"1\"}},\"dst\":\"x\",\"op\":\"set\"},{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "result": {
+          "accepted": true,
+          "identity": "program:enc-1:sha256:c4c76e1c76cefb384aba3d76e24bcfaeb22f3740e6c8a2511dd49c86d87139cb"
+        }
+      }
+    },
+    {
+      "name": "default-offset-written",
+      "op": "read",
+      "args": {
+        "document": "program",
+        "bytes": {
+          "utf8": "{\"code\":[{\"a\":{\"lit\":{\"int\":\"1\"},\"offset\":\"0\"},\"dst\":\"x\",\"op\":\"set\"},{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    },
+    {
+      "name": "nesting-over-the-limit",
+      "op": "read",
+      "args": {
+        "document": "payload",
+        "bytes": {
+          "utf8": "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{}}}}}}}}}}}}}}}}}}"
+        }
+      },
+      "expect": {
+        "error": "invalid"
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.1",
+      "sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699"
+    },
+    "author": "Claude (claude-opus-5-6), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session, encoding round",
+        "model": "claude-sonnet-5-6",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-22-encoding.md"
+      }
+    ]
+  }
+}
