@@ -34,7 +34,7 @@ const (
 	admissionRecordTag = "alan/admission-record/v1"
 	// admissionRecordTagV2 marks a log that also covers input admissions,
 	// fences and refusals included (ALN-137). Every record's digest binds the
-	// tag, so a store keeps the coverage it was created with. Formats 136-157
+	// tag, so a store keeps the coverage it was created with. Formats 136-161
 	// use it. Development builds before it made stores in 136-145 with the
 	// first tag, which stay readable and keep their coverage.
 	admissionRecordTagV2 = "alan/admission-record/v2"
@@ -684,7 +684,7 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 		if steps[len(steps)-1] != stored {
 			return nil, corrupt("admission format: schema_version %d is not the last logged format %d", stored, steps[len(steps)-1])
 		}
-	} else if admissionLines[stored].promoted == 0 && !boundary.Valid {
+	} else if admissionLines[stored].promoted == 0 && !boundary.Valid && !isProtocolFormat(stored) {
 		return nil, corrupt("admission format: schema_version %d is not explained by a format record", stored)
 	}
 	if !bytes.Equal(seed, admissionSeed(namespace, creation)) {

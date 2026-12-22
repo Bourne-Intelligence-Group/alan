@@ -230,7 +230,7 @@ func (c *effectCut) readReservations() error {
 			return corrupt("adapter lacks program declaration")
 		}
 		decl, ok := program.Author.Effects[x.Name]
-		w := effects.Request{ID: x.OperationID, Key: ExternalKey(c.snap.Namespace, x.OperationID), Capability: x.Capability, Effect: x.Name,
+		w := effects.Request{ID: x.OperationID, Key: c.limits.protocol.externalKey(c.snap.Namespace, x.OperationID), Capability: x.Capability, Effect: x.Name,
 			Input: decl.Input, Output: decl.Output, Payload: a.Intent.Payload, Assets: a.Prepared.Request.Assets}
 		expectedAssets := c.snap.Assets
 		if c.snap.AssetScopes != nil {

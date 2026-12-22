@@ -131,6 +131,9 @@ func (s *Store) fence(ctx context.Context, transportID string) (d AdmissionDescr
 	if transportID == "" || !utf8.ValidString(transportID) {
 		return d, r, errors.New("invalid transport id")
 	}
+	if err = s.limits.protocol.checkInput(fenceDescriptor(transportID)); err != nil {
+		return d, r, invalidArgument(err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {

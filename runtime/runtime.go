@@ -40,7 +40,9 @@ type Store struct{ owner *executor.Store }
 // Create and Open accept one without complaint and the refusal arrives at the
 // first value it cannot admit. Limits belong to the Create, Open, Inspect or
 // Replay call and are never retained, so reopening with different bounds is
-// supported and a store is never permanently narrowed by them.
+// supported and a store is never permanently narrowed by them. They do not
+// apply to a protocol store (Provision.Protocol), which has the fixed limits of
+// its protocol version.
 type Limits struct{ MaxProgramBytes, MaxDataBytes, MaxObservationBytes, MaxOutputBytes int }
 
 // Artifact is a compiled program retained in a store: its ID, the semantics
@@ -111,7 +113,7 @@ type Provision struct {
 	// by alan v0.2 or earlier. Stores of every other line have no log form
 	// and are unaffected. See docs/admission-log.md.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments requires the list-segment form (formats 136-157) of the
+	// ListSegments requires the list-segment form (formats 136-161) of the
 	// admission-log store. Since v0.5, Create makes that form by default
 	// wherever it makes an admission-log store, so set this only to make
 	// Create fail with ErrVersion when the form is unavailable: with
@@ -131,6 +133,14 @@ type Provision struct {
 	// eligible pending observation whose ID sorts first, not the one
 	// admitted first.
 	WithoutListSegments bool `json:",omitempty"`
+	// Protocol creates a protocol store (formats 158 to 161), which follows
+	// that version of alan-protocol; ProtocolVersion is the only one. Its
+	// Programs come from ProtocolProgram, it uses the protocol's identities
+	// and object limits instead of Limits, and an Input needs an Operation. It
+	// combines with UnknownRelease and PeerSettlement. Composition,
+	// Reconciliation, TemplateAdmission, assets, WithoutAdmissionLog and
+	// WithoutListSegments return ErrVersion.
+	Protocol string `json:",omitempty"`
 }
 
 // Subject is a retained agent identity. Generation, Owner and Revision identify
@@ -432,8 +442,26 @@ var ErrFenceRefused = executor.ErrFenceRefused
 // It matches ErrConflict.
 var ErrInputFenced = executor.ErrInputFenced
 
+// ProtocolVersion is the alan-protocol version Provision.Protocol accepts.
+const ProtocolVersion = executor.ProtocolVersion
+
+// ProtocolProgram returns the artifact of an alan-protocol program document,
+// for the Programs of a protocol store. It accepts only the canonical bytes of
+// a well-formed program within the protocol's limits. Any other document
+// matches fs.ErrInvalid.
+func ProtocolProgram(canonical []byte) (Artifact, error) {
+	return executor.ProtocolProgram(canonical)
+}
+
 // DefaultLimits allows one MiB each for encoded program, data, observation, and output.
-func DefaultLimits() Limits { return Limits(executor.DefaultLimits()) }
+func DefaultLimits() Limits {
+	l := executor.DefaultLimits()
+	return Limits{l.MaxProgramBytes, l.MaxDataBytes, l.MaxObservationBytes, l.MaxOutputBytes}
+}
+
+func (l Limits) bounds() executor.Limits {
+	return executor.Limits{MaxProgramBytes: l.MaxProgramBytes, MaxDataBytes: l.MaxDataBytes, MaxObservationBytes: l.MaxObservationBytes, MaxOutputBytes: l.MaxOutputBytes}
+}
 
 // Create provisions a new database at path and returns its exclusive owner.
 // Supply a local filesystem path, a validated deployment, and explicit limits.
@@ -443,7 +471,7 @@ func DefaultLimits() Limits { return Limits(executor.DefaultLimits()) }
 // can leave a database at path. Preserve its files and use Open to recover a
 // committed ledger. Always close a successful Store.
 func Create(ctx context.Context, path string, p Provision, l Limits) (*Store, error) {
-	owner, err := executor.Create(ctx, path, executor.Provision(p), executor.Limits(l))
+	owner, err := executor.Create(ctx, path, executor.Provision(p), l.bounds())
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +481,7 @@ func Create(ctx context.Context, path string, p Provision, l Limits) (*Store, er
 // Open acquires exclusive ownership of an existing store, validates its ledger,
 // and renews open run epochs. Registered adapters belong to each Run call.
 func Open(ctx context.Context, path string, l Limits) (*Store, error) {
-	owner, err := executor.Open(ctx, path, executor.Limits(l))
+	owner, err := executor.Open(ctx, path, l.bounds())
 	if err != nil {
 		return nil, err
 	}
@@ -468,13 +496,13 @@ func Open(ctx context.Context, path string, l Limits) (*Store, error) {
 // contract and can change in any release. Do not build application logic on
 // them.
 func Inspect(ctx context.Context, path string, l Limits) (Inspection, error) {
-	return executor.Inspect(ctx, path, executor.Limits(l))
+	return executor.Inspect(ctx, path, l.bounds())
 }
 
 // Replay verifies retained decisions and reconstructs execution in a read-only
 // transaction. It uses the recorded evidence and makes no adapter calls.
 func Replay(ctx context.Context, path string, l Limits) (ReplayReport, error) {
-	return executor.Replay(ctx, path, executor.Limits(l))
+	return executor.Replay(ctx, path, l.bounds())
 }
 
 // MigrateAdmissionLog adds an admission log to an existing store, in one
@@ -489,7 +517,7 @@ func Replay(ctx context.Context, path string, l Limits) (ReplayReport, error) {
 // log protects them only from later edits; Replay reports that prefix as
 // AdmissionLogReport.MigrationBoundary.
 func MigrateAdmissionLog(ctx context.Context, path string, l Limits) error {
-	return executor.MigrateAdmissionLog(ctx, path, executor.Limits(l))
+	return executor.MigrateAdmissionLog(ctx, path, l.bounds())
 }
 
 // ErrAlreadyMigrated means MigrateAdmissionLog found a store that already has
@@ -503,7 +531,7 @@ var ErrAlreadyMigrated = executor.ErrAlreadyMigrated
 // programs only: a run whose loop could still serve it is not reported.
 // Composition stores return ErrVersion.
 func BlockedRuns(ctx context.Context, path string, l Limits) (BlockedReport, error) {
-	return executor.BlockedRuns(ctx, path, executor.Limits(l))
+	return executor.BlockedRuns(ctx, path, l.bounds())
 }
 
 // BlockedReport lists the blocked runs at one consistent snapshot.

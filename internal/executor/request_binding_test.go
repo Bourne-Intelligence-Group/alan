@@ -434,7 +434,7 @@ func TestRequestBindingHistoricalByteBounds(t *testing.T) {
 			}
 		}
 	}
-	limits := Limits{2 << 20, 2 << 20, 2 << 20, 2 << 20}
+	limits := Limits{MaxProgramBytes: 2 << 20, MaxDataBytes: 2 << 20, MaxObservationBytes: 2 << 20, MaxOutputBytes: 2 << 20}
 	path := filepath.Join(t.TempDir(), "large.sqlite")
 	s, err := Create(t.Context(), path, p, limits)
 	if err != nil {

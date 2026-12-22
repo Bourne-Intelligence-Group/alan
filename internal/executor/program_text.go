@@ -43,7 +43,8 @@ func strictProgramText(raw []byte, p Program) error {
 // each program before retaining it, so this can only be corruption.
 func checkProgramText(ctx context.Context, q queryer) error {
 	physical, err := physicalSchemaNumber(ctx, q)
-	if err != nil || !refusesAmbiguousPrograms(physical) {
+	// A protocol store's programs are canonical, which loading them checks.
+	if err != nil || !refusesAmbiguousPrograms(physical) || isProtocolFormat(physical) {
 		return err
 	}
 	rows, err := q.QueryContext(ctx, "SELECT id,bytes FROM programs ORDER BY id")
