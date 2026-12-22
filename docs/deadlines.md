@@ -59,7 +59,7 @@ Time is the host's clock, as it stands when it is read.
 
 `Create` makes a timed store (format 162, or 164 with assets or `AssetScopes`) exactly when a provisioned program uses one of these steps. There is nothing to configure, and other stores do not change.
 
-- Only the ordinary line has a timed form. A program with a timed step, together with `Composition` (which sub-agents need), `Reconciliation`, `TemplateAdmission`, `UnknownRelease`, `PeerSettlement`, `WithoutAdmissionLog` or `WithoutListSegments`, is refused with `ErrVersion`.
+- Only the ordinary line has a timed form. A program with a timed step, together with `Composition` (which sub-agents need), `Reconciliation`, `TemplateAdmission`, `UnknownRelease`, `PeerSettlement`, `Protocol`, `WithoutAdmissionLog` or `WithoutListSegments`, is refused with `ErrVersion`.
 - alan v0.4 and earlier reject these formats with `ErrVersion`. No store is migrated into or out of them.
 
 ## Limits

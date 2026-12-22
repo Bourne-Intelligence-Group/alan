@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/protocol"
 )
 
 const pChildEnv = "ALAN_PROTOCOL_CHILD"
@@ -43,6 +44,8 @@ type pState struct {
 	Satisfied string
 	Notes     []string
 	Crashed   bool
+	// Extra are profile features added to every store the vector creates.
+	Extra []string
 }
 
 type pStoreState struct {
@@ -105,7 +108,11 @@ func pCallRef(x any) (store, subject string, seq, ord int64, err error) {
 }
 
 func pGoIntentID(subject string, seq, ord int64) string {
-	return identity(subject, int64(1), seq, ord)
+	id, err := protocol.IntentIdentity(subject, 1, seq, ord)
+	if err != nil {
+		panic(err)
+	}
+	return id
 }
 
 func (h *pHarness) note(format string, args ...any) {
@@ -135,9 +142,9 @@ func (h *pHarness) save() {
 }
 
 // runProtocolVector runs one vector and returns its verdict.
-func runProtocolVector(t *testing.T, v pVector) pVerdict {
+func runProtocolVector(t *testing.T, v pVector, extra ...string) pVerdict {
 	dir := t.TempDir()
-	st := &pState{VectorPath: v.Path, Dir: dir, Stores: map[string]*pStoreState{}, Statements: map[int]any{}, Calls: map[string]map[string]any{}}
+	st := &pState{Extra: extra, VectorPath: v.Path, Dir: dir, Stores: map[string]*pStoreState{}, Statements: map[int]any{}, Calls: map[string]map[string]any{}}
 	verdict := pVerdict{Vector: v.ID}
 	from := 0
 	for from < len(v.Steps) {
@@ -303,8 +310,7 @@ func pClassify(err error) string {
 	case errors.Is(err, ErrReleaseRefused), errors.Is(err, ErrAdoptionRefused), errors.Is(err, ErrFenceRefused), errors.Is(err, ErrStale), errors.Is(err, ErrClosed):
 		return "precondition"
 	case errors.Is(err, ErrLimit):
-		// Go's ErrLimit covers both object limits and its own quotas.
-		return "invalid"
+		return "resource_exhausted"
 	case errors.Is(err, os.ErrInvalid):
 		return "invalid"
 	}
@@ -393,12 +399,8 @@ func (h *pHarness) perform(op, store string, args map[string]any) pOutcome {
 func (h *pHarness) create(store string, args map[string]any) pOutcome {
 	path := filepath.Join(h.st.Dir, store+".sqlite")
 	ss := &pStoreState{Path: path, Programs: map[string]string{}}
-	var p Provision
 	profile, _ := args["profile"].(map[string]any)
-	if v, _ := profile["version"].(string); v != "0.1" {
-		h.unusable("profile version %q: this runtime has no protocol version to select at creation", v)
-		return pOutcome{}
-	}
+	p := Provision{Protocol: fmt.Sprint(profile["version"])}
 	features, _ := profile["features"].([]any)
 	for _, f := range features {
 		name := fmt.Sprint(f)
@@ -413,6 +415,10 @@ func (h *pHarness) create(store string, args map[string]any) pOutcome {
 			return pOutcome{}
 		}
 	}
+	for _, name := range h.st.Extra {
+		p.UnknownRelease = p.UnknownRelease || name == "release"
+		p.PeerSettlement = p.PeerSettlement || name == "peer_settlement"
+	}
 	if routes, ok := args["routes"].(map[string]any); ok {
 		p.PeerRoutes = map[string]PeerRoute{}
 		for capability, r := range routes {
@@ -423,23 +429,6 @@ func (h *pHarness) create(store string, args map[string]any) pOutcome {
 	grants, _ := args["grants"].(map[string]any)
 	programs := map[string]Artifact{}
 	runs, _ := args["runs"].([]any)
-	initial := map[string]map[string]Value{}
-	for _, r := range runs {
-		rm := r.(map[string]any)
-		name := fmt.Sprint(rm["program"])
-		data, err := pPayload(rm["data"])
-		if err != nil {
-			return pOutcome{class: "invalid", errText: err.Error()}
-		}
-		if initial[name] == nil {
-			initial[name] = map[string]Value{}
-		}
-		for k, v := range data {
-			if old, ok := initial[name][k]; !ok || v.Kind == "string" && len(v.Text) > len(old.Text) {
-				initial[name][k] = v
-			}
-		}
-	}
 	for _, r := range runs {
 		rm := r.(map[string]any)
 		subject := fmt.Sprint(rm["subject"])
@@ -448,17 +437,9 @@ func (h *pHarness) create(store string, args map[string]any) pOutcome {
 		art, ok := programs[name]
 		if !ok {
 			var err error
-			art, err = pProgram(doc, initial[name])
-			if err != nil {
-				// The runtime's program and schema validation errors carry
-				// no class; a program it rejects is not acceptable, which
-				// the protocol classes as invalid.
-				class := pClassify(err)
-				if class == "unclassified" {
-					class = "invalid"
-					h.note("This runtime's program and schema validation errors carry no error class; the harness classes a program the runtime rejects as invalid.")
-				}
-				return pOutcome{class: class, errText: "program rejected: " + err.Error()}
+			if art, err = pProgram(doc); err != nil {
+				h.unusable("program %s has no canonical form: %v", name, err)
+				return pOutcome{}
 			}
 			programs[name] = art
 			p.Programs = append(p.Programs, art)
@@ -531,7 +512,8 @@ func (h *pHarness) resolveKey(x any) (string, bool) {
 			if err != nil || ss == nil {
 				return "", false
 			}
-			return ExternalKey(ss.Namespace, pGoIntentID(subject, seq, ord)), true
+			key, err := protocol.ExternalKey(ss.Namespace, pGoIntentID(subject, seq, ord))
+			return key, err == nil
 		}
 	}
 	return "", false
@@ -551,8 +533,7 @@ func (h *pHarness) admit(store string, args map[string]any) pOutcome {
 	if err != nil {
 		return pOutcome{class: "invalid", errText: err.Error()}
 	}
-	h.note("This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.")
-	in := Input{TransportID: tid, LogicalID: fmt.Sprint(args["logical_id"]), Target: fmt.Sprint(args["target"]), Generation: 1, Obligation: fmt.Sprint(args["obligation"]), Payload: payload, Attempt: pInt(args["attempt"])}
+	in := Input{TransportID: tid, LogicalID: fmt.Sprint(args["logical_id"]), Target: fmt.Sprint(args["target"]), Generation: 1, Obligation: fmt.Sprint(args["obligation"]), Operation: fmt.Sprint(args["operation"]), Payload: payload, Attempt: pInt(args["attempt"])}
 	h.armCrash("admit", store, nil)
 	r, err := s.AdmitInput(h.ctx, in)
 	h.crashIfReached("admit", store)
@@ -573,7 +554,7 @@ type pWorld struct {
 }
 
 func (w pWorld) Prepare(r effects.Request) (effects.Prepared, error) {
-	return effects.Prepared{Request: effects.Copy(r), Protocol: "alan-protocol-world", MaxResponseBytes: DefaultLimits().MaxObservationBytes / 8}, nil
+	return effects.Prepared{Request: effects.Copy(r), Protocol: "alan-protocol-world", MaxResponseBytes: effects.MaxWireBytes}, nil
 }
 
 func (w pWorld) Execute(ctx context.Context, p effects.Prepared) effects.Candidate {

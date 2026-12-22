@@ -401,7 +401,7 @@ func (c *causalCut) readAdmissions() error {
 			return corrupt("invalid accepted admission")
 		}
 		o := c.observations[r.ObservationID]
-		if o == nil || !reflect.DeepEqual(o.Observation, observationFor(d, *r.Bound)) {
+		if o == nil || !reflect.DeepEqual(o.Observation, c.limits.protocol.observationFor(d, *r.Bound)) {
 			return corrupt("missing or mismatched admitted observation")
 		}
 		o.Admissions = append(o.Admissions, id)

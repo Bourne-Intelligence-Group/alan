@@ -355,6 +355,10 @@ func validateLifecycleSettlements(ctx context.Context, q queryer) error {
 	if err = rows.Close(); err != nil {
 		return err
 	}
+	profile, err := storeProfile(ctx, q)
+	if err != nil {
+		return err
+	}
 	for _, r := range all {
 		intent, e := loadIntent(ctx, q, r.intent)
 		if e != nil {
@@ -365,7 +369,7 @@ func validateLifecycleSettlements(ctx context.Context, q queryer) error {
 			if e != nil {
 				return e
 			}
-			if r.id != identity("adapter-outcome", r.intent) || !sameJSON(r.raw, expected) || r.observation != identity("observation", "adapter", r.intent) {
+			if r.id != identity("adapter-outcome", r.intent) || !sameJSON(r.raw, expected) || r.observation != profile.observationID("adapter", r.intent) {
 				return corrupt("adapter settlement binding")
 			}
 			var n int

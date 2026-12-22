@@ -104,7 +104,10 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 155 | 154 with conflicting receipt evidence retained | `statementReleaseOrderedConflictSchema` | unscoped | Not used |
 | 156 | Asset-scoped 154 | `scopedStatementReleaseOrderedSchema` | scoped | Not used |
 | 157 | Asset-scoped 155 | `scopedStatementReleaseOrderedConflictSchema` | scoped | Not used |
-| 158–161 | **Reserved** for protocol stores (ALN-139) | — | — | Not used |
+| 158 | Protocol store for alan-protocol 0.1 (`Provision.Protocol`): the ordinary line with the admission log, list segments, admission order and the conflicting-receipt table | `protocolSchema` (`protocol_store.go`) | unscoped | Not used |
+| 159 | 158 with operator release | `protocolReleaseSchema` | unscoped | Not used |
+| 160 | 158 with peer settlement and no release | `protocolStatementSchema` | unscoped | Not used |
+| 161 | 158 with both | `protocolStatementReleaseSchema` | unscoped | Not used |
 | 162 | 136 with timed waits (a program with `alan/1m/v1`) | `ordinaryTimedSchema` (`timed_formats.go`) | unscoped | Not used |
 | 163 | 162 with conflicting receipt evidence retained | `ordinaryTimedConflictSchema` | unscoped | Not used |
 | 164 | Asset-scoped 162 | `scopedOrdinaryTimedSchema` | scoped | Not used |
@@ -112,7 +115,7 @@ Constants are in `internal/executor` at the commit that adds this file.
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**61 is the first unreserved number.** Numbers 61–99 and from 166 up are free. 162–165 were assigned on 2026-12-22 for timed waits (ALN-146); see "Timed waits" below. 158–161 were reserved the same day for protocol stores (ALN-139), whose approved design takes four numbers. 146–157 were assigned on 2026-12-22 for settlement (ALN-137); see "Settlement" below. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**61 is the first unreserved number.** Numbers 61–99 and from 166 up are free. 162–165 were assigned on 2026-12-22 for timed waits (ALN-146); see "Timed waits" below. 158–161 were assigned on 2026-12-22 for protocol stores (ALN-139); see "Protocol stores" below. 146–157 were assigned on 2026-12-22 for settlement (ALN-137); see "Settlement" below. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Admission log (110–119), assigned 2026-12-13 (ALN-81)
 
@@ -170,6 +173,18 @@ From [alan #113](https://github.com/Bourne-Intelligence-Group/alan/issues/113), 
 - **What an adoption retains.** 150–157 retain the peer's whole statement (`Statement`) where 51–54 retain an unchecked answer (`Evidence`). `Replay` checks every retained statement against the call, its route and its dispatch gate.
 - **Promotion.** 146→147, 148→149, 150→151, 152→153, 154→155, 156→157.
 - **Creation.** `Provision.UnknownRelease` makes 146 or 148, `Provision.PeerSettlement` 150 or 152, and both 154 or 156. `WithoutAdmissionLog` or `WithoutListSegments` keeps 47–54. There is no migration into or out of these numbers.
+
+## Protocol stores (158–161), assigned 2026-12-22 (ALN-139)
+
+From [alan #115](https://github.com/Bourne-Intelligence-Group/alan/issues/115); design approved by the maintainer on 2026-12-22. Recorded in alan-research's registry in the same block. Each number is a row of `settlementLines`, with lineage marker `alan/<line>/log-v1/segments-v1/admission-order-v1`. [Protocol stores](../protocol-conformance.md#protocol-stores)
+
+- **Body.** 158 → 6, 159 → 48, 160 and 161 → 52. 160 and 161 also have `peer_routes`. The log coverage and rules are those of 139 (158), 147 (159), 151 (160) and 155 (161).
+- **Programs.** `programs.artifact` holds the canonical `enc-1` bytes of a protocol program document, `programs.semantics` is `alan-protocol/program/0.1`, and the ID is `program:enc-1:sha256:<hex>`.
+- **Identities.** `metadata.semantics` is `alan-protocol/0.1` and `metadata.key_version` is 3: intent, observation and external-key identities are those of alan-protocol chapter 7. A store that names another protocol version is refused with `ErrVersion`.
+- **Limits.** The object limits of alan-protocol 0.1 (ENC-22) apply where an object enters, and `Replay` checks them again. The caller's `Limits` do not apply.
+- **What stays.** Rows other than programs keep this runtime's JSON. The table layout is not part of the protocol.
+- **Promotion.** None. The conflicting-receipt table exists from creation.
+- **Creation.** `Provision.Protocol`, with `UnknownRelease`, `PeerSettlement` or both. There are no asset-scoped forms, and no migration into or out of these numbers.
 
 ## Phase 4F template admission (122–123 research), 2026-12-12 (ALN-62)
 

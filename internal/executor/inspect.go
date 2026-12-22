@@ -75,6 +75,7 @@ func Inspect(ctx context.Context, path string, limits Limits) (snapshot Inspecti
 	if err != nil {
 		return snapshot, err
 	}
+	limits = storeLimits(ctx, tx, limits)
 	schemaVersion := protocolSchemaNumber(stored)
 	tables := protocolTables(stored)
 	if physical, err := physicalSchemaNumber(ctx, tx); err != nil {
@@ -119,6 +120,9 @@ func Inspect(ctx context.Context, path string, limits Limits) (snapshot Inspecti
 		return snapshot, err
 	}
 	snapshot.KeyVersion = ExternalKeyVersion
+	if limits.protocol != nil {
+		snapshot.KeyVersion = protocolKeyVersion
+	}
 	ids, err := stringList(ctx, tx, "SELECT id FROM programs ORDER BY id")
 	if err != nil {
 		return snapshot, err

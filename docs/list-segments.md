@@ -41,9 +41,9 @@ Each format is the twin of an admission-log format, with the same body, rules an
 | 134 | 118 | asset-scoped composition v2 |
 | 135 | 119 | 134 after a conflicting receipt |
 
-Formats 136–145 are the admission-order twins of 126–135, in the same order (136 for 126, through 145 for 135), with the same three tables. Everything on this page applies to both ranges, and to the release and peer settlement stores that `Create` makes in 146–157 since v0.5, and to the stores with [timed waits](deadlines.md) in 162–165.
+Formats 136–145 are the admission-order twins of 126–135, in the same order (136 for 126, through 145 for 135), with the same three tables. Everything on this page applies to both ranges, and to the release and peer settlement stores that `Create` makes in 146–157 since v0.5, to protocol stores (158–161), and to the stores with [timed waits](deadlines.md) in 162–165.
 
-The segment form needs the admission log. With `WithoutAdmissionLog`, or on a line without a log form, `Create` makes the store without segments, as before; with `ListSegments` set it fails with `ErrVersion` instead, and so does setting both `ListSegments` and `WithoutListSegments`. Opening or replaying a store keeps its format, and there is no migration from 110–119: an existing store keeps growing as before. alan v0.2 and earlier cannot open 126–135, and v0.4 and earlier cannot open 136–157.
+The segment form needs the admission log. With `WithoutAdmissionLog`, or on a line without a log form, `Create` makes the store without segments, as before; with `ListSegments` set it fails with `ErrVersion` instead, and so does setting both `ListSegments` and `WithoutListSegments`. Opening or replaying a store keeps its format, and there is no migration from 110–119: an existing store keeps growing as before. alan v0.2 and earlier cannot open 126–135, and v0.4 and earlier cannot open 136–165.
 
 ## How it is stored
 

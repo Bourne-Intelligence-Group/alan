@@ -43,7 +43,7 @@ func Replay(ctx context.Context, path string, limits Limits) (report ReplayRepor
 		return report, err
 	}
 	defer tx.Rollback()
-	report, err = validateLedger(ctx, tx, limits)
+	report, err = validateLedger(ctx, tx, storeLimits(ctx, tx, limits))
 	if err != nil {
 		return report, err
 	}
@@ -88,6 +88,10 @@ func validateLedger(ctx context.Context, q queryer, limits Limits) (ReplayReport
 	if errors.Is(err, sql.ErrNoRows) && !errors.Is(err, ErrCorrupt) {
 		err = fmt.Errorf("%w: a retained row refers to a missing row: %w", ErrCorrupt, err)
 	}
+	// An object over a protocol limit could not have been committed (REPLAY-13).
+	if errors.Is(err, errObjectLimit) && !errors.Is(err, ErrCorrupt) {
+		err = fmt.Errorf("%w: %w", ErrCorrupt, err)
+	}
 	return report, err
 }
 
@@ -131,6 +135,9 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 	}
 	report.Namespace = namespace
 	if report.AdmissionLog, err = validateAdmissionLog(ctx, q, namespace); err != nil {
+		return report, err
+	}
+	if err := limits.protocol.checkRetainedNames(ctx, q); err != nil {
 		return report, err
 	}
 	if err := validateAdapters(ctx, q, limits); err != nil {

@@ -743,6 +743,7 @@ func TestTimedFormats(t *testing.T) {
 		"peer settlement":  func(p *Provision) { p.PeerSettlement = true },
 		"no admission log": func(p *Provision) { p.WithoutAdmissionLog = true },
 		"no list segments": func(p *Provision) { p.WithoutListSegments = true },
+		"protocol store":   func(p *Provision) { p.Protocol = ProtocolVersion },
 	} {
 		var p Provision
 		timed(&p)

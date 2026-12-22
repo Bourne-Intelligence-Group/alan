@@ -9,9 +9,9 @@ import (
 )
 
 // readWait describes the receive in, which the commit at seq reached.
-func readWait(in Instruction, p Projection, id RunID, seq int64) *ReceiveWait {
+func readWait(program Program, in Instruction, p Projection, id RunID, seq int64) *ReceiveWait {
 	m := in.Match
-	w := &ReceiveWait{Kind: m.Kind, Provenance: m.Provenance}
+	w := &ReceiveWait{Kind: m.Kind, Provenance: m.Provenance, anyOperation: program.protocol && m.Kind == "input"}
 	if in.Within != nil {
 		firing := firingFor(id, seq)
 		w.firing = &firing
@@ -56,7 +56,7 @@ func (w *ReceiveWait) matches(o Observation) bool {
 			return false
 		}
 	}
-	return w.Resolved && w.Kind == o.Kind && w.Provenance == o.Provenance && w.Source == o.Source && w.SourceGeneration == o.SourceGeneration && w.Obligation == o.Obligation && w.OperationID == o.Operation
+	return w.Resolved && w.Kind == o.Kind && w.Provenance == o.Provenance && w.Source == o.Source && w.SourceGeneration == o.SourceGeneration && w.Obligation == o.Obligation && (w.anyOperation || w.OperationID == o.Operation)
 }
 
 func (b *inspectionBuilder) buildHistory() error {
@@ -65,7 +65,11 @@ func (b *inspectionBuilder) buildHistory() error {
 		if err != nil {
 			return err
 		}
-		if v.ID != row["id"] || v.Run != inspectionRun(row) || v.Sequence != row["sequence"] || int64(v.Ordinal) != row["ordinal"] || b.runs[v.Run] == nil || v.ID != identity(v.Run.Subject, v.Run.Generation, v.Sequence, v.Ordinal) {
+		id, err := b.limits.protocol.intentID(v.Run, v.Sequence, v.Ordinal)
+		if err != nil {
+			return corrupt("original operation identity: %v", err)
+		}
+		if v.ID != row["id"] || v.Run != inspectionRun(row) || v.Sequence != row["sequence"] || int64(v.Ordinal) != row["ordinal"] || b.runs[v.Run] == nil || v.ID != id {
 			return corrupt("original operation identity")
 		}
 		b.intents[v.ID] = retainedIntent{Intent: v, revision: inspectInt(row, "source_revision"), raw: []byte(inspectText(row, "descriptor"))}
@@ -212,7 +216,7 @@ func (b *inspectionBuilder) buildHistory() error {
 		if p.Status == "open" {
 			run.Instruction = inst.Op
 			if inst.Match != nil && inst.Op == "receive" {
-				run.Wait = readWait(inst, p, run.ID, run.Sequence)
+				run.Wait = readWait(b.resolved[run.ID], inst, p, run.ID, run.Sequence)
 				if inst.Within != nil {
 					ms, ok := b.deadlines[ReductionRef{run.ID, run.Sequence}]
 					if !ok {
@@ -235,7 +239,7 @@ func (b *inspectionBuilder) checkSelections() error {
 		pre := b.before[step.ReductionRef]
 		next := b.after[step.ReductionRef]
 		in := b.resolved[step.Run].Code[pre.PC]
-		if o == nil || o.Run != step.Run || o.SelectedAt == nil || *o.SelectedAt != step.ReductionRef || !readWait(in, pre, step.Run, step.Sequence-1).matches(o.Observation) {
+		if o == nil || o.Run != step.Run || o.SelectedAt == nil || *o.SelectedAt != step.ReductionRef || !readWait(b.resolved[step.Run], in, pre, step.Run, step.Sequence-1).matches(o.Observation) {
 			return corrupt("wrong original selected at %+v", step.ReductionRef)
 		}
 		if o.Kind == timerKind {

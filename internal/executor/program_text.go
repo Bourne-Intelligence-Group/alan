@@ -16,7 +16,7 @@ import (
 )
 
 // refusesAmbiguousPrograms reports whether a format requires strict program
-// text: 136-157 and 162-165.
+// text: 136-165.
 func refusesAmbiguousPrograms(physical int) bool { return consumesInAdmissionOrder(physical) }
 
 // strictProgramText checks raw against the program it decoded into, by the
@@ -43,7 +43,8 @@ func strictProgramText(raw []byte, p Program) error {
 // each program before retaining it, so this can only be corruption.
 func checkProgramText(ctx context.Context, q queryer) error {
 	physical, err := physicalSchemaNumber(ctx, q)
-	if err != nil || !refusesAmbiguousPrograms(physical) {
+	// A protocol store's programs are canonical, which loading them checks.
+	if err != nil || !refusesAmbiguousPrograms(physical) || isProtocolFormat(physical) {
 		return err
 	}
 	rows, err := q.QueryContext(ctx, "SELECT id,bytes FROM programs ORDER BY id")

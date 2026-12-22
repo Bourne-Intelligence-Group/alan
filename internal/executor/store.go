@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/protocol"
 	"math"
 	"net/url"
 	"os"
@@ -97,7 +98,7 @@ type Provision struct {
 	// (146-157), and is created in formats 47-54 without it. Other lines have
 	// no log form and ignore this.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments creates the list-segment form (formats 136-157, 162-165) of the
+	// ListSegments creates the list-segment form (formats 136-165) of the
 	// admission-log format Create would otherwise make: every list value in
 	// history rows and intent and attempt descriptors is stored once, in
 	// append-only chained segments, so a run whose lists grow each step (a
@@ -112,6 +113,9 @@ type Provision struct {
 	// also keeps observation-ID order (admission_order.go). With
 	// ListSegments it fails with ErrVersion.
 	WithoutListSegments bool `json:",omitempty"`
+	// Protocol creates a protocol store of that alan-protocol version
+	// (protocol_store.go). The only version is ProtocolVersion.
+	Protocol string `json:",omitempty"`
 }
 
 // testWithoutAdmissionLog is false in every production binary. The executor's
@@ -208,7 +212,7 @@ type Store struct {
 
 	execution          *staticExecution
 	intentKinds        *intentKindCache // protected by mu; see intent_kinds.go
-	admissionOrder     bool             // receives consume in admission order (formats 136-157, 162-165)
+	admissionOrder     bool             // receives consume in admission order (formats 136-165)
 	timers             bool             // retains timed waits (formats 162-165)
 	segments           segmentCache     // list-segment writer cache, protected by mu; nil unless 126-145
 	executionFallbacks uint64
@@ -406,6 +410,12 @@ func verifyConnection(ctx context.Context, q queryer, readonly bool) (string, st
 // Create provisions a new store in one transaction; it never re-provisions an
 // existing file. Open is the only recovery path.
 func Create(ctx context.Context, path string, p Provision, limits Limits) (*Store, error) {
+	if p.Protocol != "" {
+		if err := checkProtocolProvision(p); err != nil {
+			return nil, err
+		}
+		return createStore(ctx, path, p, protocolLimits(), nil)
+	}
 	if p.Reconciliation != nil && (p.Composition == nil || p.Composition.RecordDispatchAdmissions) {
 		return nil, ErrVersion
 	}
@@ -711,10 +721,23 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 	} else if p.ListSegments && !hasListSegments(version) {
 		return ErrVersion
 	}
+	semantics, keyVersion := SemanticVersion, ExternalKeyVersion
+	if p.Protocol != "" {
+		version = protocolCreationFormat(p.UnknownRelease, p.PeerSettlement)
+		semantics, keyVersion = protocolProfileName, protocolKeyVersion
+		body = formatBody(version)
+		s.permitsRelease = p.UnknownRelease
+		if _, err = tx.ExecContext(ctx, receiptConflictDDL); err != nil {
+			return err
+		}
+		if err = limits.protocol.checkDeployment(p); err != nil {
+			return err
+		}
+	}
 	if err = checkSettlementProvision(p, version); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO metadata VALUES(1,?,?,?,?)", version, SemanticVersion, ExternalKeyVersion, s.namespace); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO metadata VALUES(1,?,?,?,?)", version, semantics, keyVersion, s.namespace); err != nil {
 		return err
 	}
 	if hasAdmissionLog(version) {
@@ -741,7 +764,7 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		s.timers = true
 	}
 	if adoptsStatements(version) {
-		if err = createPeerRoutes(ctx, tx, p.PeerRoutes, s.namespace); err != nil {
+		if err = createPeerRoutes(ctx, tx, p.PeerRoutes, s.namespace, isProtocolFormat(version)); err != nil {
 			return err
 		}
 		s.statements = true
@@ -767,6 +790,15 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		}
 	}
 	for _, a := range p.Programs {
+		if p.Protocol != "" {
+			if err = insertProtocolArtifact(ctx, tx, a, limits); err != nil {
+				return err
+			}
+			continue
+		}
+		if a.Semantics == protocol.ProgramSemantics {
+			return fmt.Errorf("a protocol program needs Provision.Protocol: %w", ErrVersion)
+		}
 		var program Program
 		if err = decode(a.Bytes, &program); err != nil {
 			return err
@@ -952,6 +984,9 @@ func loadProgram(ctx context.Context, q queryer, id string, l Limits) (Program, 
 	if err := q.QueryRowContext(ctx, "SELECT semantics,bytes FROM programs WHERE id=?", id).Scan(&a.Semantics, &a.Bytes); err != nil {
 		return Program{}, err
 	}
+	if l.protocol != nil {
+		return l.protocol.protocolArtifact(a)
+	}
 	if !supportedSemantics(a.Semantics) {
 		return Program{}, ErrVersion
 	}
@@ -1015,7 +1050,6 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 			err = errors.Join(err, s.Close())
 		}
 	}()
-	s.limits = limits
 	// SQLite only applies its spill policy outside a transaction. Use a
 	// separate writer for validation and activation so a failed large renewal
 	// cannot leave uncommitted WAL frames, and normal execution keeps its
@@ -1033,6 +1067,8 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 		return nil, err
 	}
 	defer tx.Rollback()
+	limits = storeLimits(ctx, tx, limits)
+	s.limits = limits
 	var report ReplayReport
 	if composition {
 		report, err = validateCompositionStore(ctx, tx, limits)
@@ -1515,8 +1551,12 @@ func readNamespace(ctx context.Context, q queryer) (string, error) {
 	if err := q.QueryRowContext(ctx, "PRAGMA user_version").Scan(&userVersion); err != nil {
 		return "", err
 	}
-	protocol := protocolSchemaNumber(formatBody(schemaVersion))
-	if (protocol != SchemaVersion && !isCompositionSchema(protocol)) || userVersion != schemaVersion || semantics != SemanticVersion {
+	base := protocolSchemaNumber(formatBody(schemaVersion))
+	wantSemantics, wantKey := SemanticVersion, ExternalKeyVersion
+	if isProtocolFormat(schemaVersion) {
+		wantSemantics, wantKey = protocolProfileName, protocolKeyVersion
+	}
+	if (base != SchemaVersion && !isCompositionSchema(base)) || userVersion != schemaVersion || semantics != wantSemantics {
 		return "", ErrVersion
 	}
 	var namespace string
@@ -1524,7 +1564,7 @@ func readNamespace(ctx context.Context, q queryer) (string, error) {
 	if err := q.QueryRowContext(ctx, "SELECT key_version,namespace FROM metadata WHERE singleton=1").Scan(&keyVersion, &namespace); err != nil {
 		return "", err
 	}
-	if keyVersion != ExternalKeyVersion {
+	if keyVersion != wantKey {
 		return "", ErrVersion
 	}
 	if !validNamespace(namespace) {

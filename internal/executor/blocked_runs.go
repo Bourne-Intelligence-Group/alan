@@ -117,7 +117,7 @@ func BlockedRuns(ctx context.Context, path string, limits Limits) (BlockedReport
 	if isCompositionSchema(n) {
 		return report, ErrVersion
 	}
-	q, err := loadQuiescence(ctx, tx, limits)
+	q, err := loadQuiescence(ctx, tx, storeLimits(ctx, tx, limits))
 	if err != nil {
 		return report, err
 	}

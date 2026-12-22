@@ -276,6 +276,9 @@ func validateAuthorInitial(p Program, projection Projection) error {
 	if p.Author == nil {
 		return nil
 	}
+	if p.protocol {
+		return nil // a protocol program declares no initial data; validateProjection bounds it
+	}
 	if projection.PC != 0 {
 		return fmt.Errorf("author initial position must be zero")
 	}
@@ -371,7 +374,7 @@ func authorAdmissionValid(p Program, d AdmissionDescriptor) bool {
 	// generation of its declared peer. Only an open run can send, so this is
 	// the peer's current generation at admission.
 	follow := generationSemantics(p.Semantics) && d.Kind == "message"
-	if d.Operation != "" || d.Source.Generation != 1 && !(follow && d.Source.Generation > 1) {
+	if d.Operation != "" && !p.protocol || d.Source.Generation != 1 && !(follow && d.Source.Generation > 1) {
 		return false
 	}
 	for _, port := range p.Author.Ports {
