@@ -905,6 +905,15 @@ func insertArtifact(ctx context.Context, tx *sql.Tx, a Artifact, l Limits) error
 	if e = validateRequestAuthorityProgram(p, version); e != nil {
 		return e
 	}
+	physical, e := physicalSchemaNumber(ctx, tx)
+	if e != nil {
+		return e
+	}
+	if refusesAmbiguousPrograms(physical) {
+		if e = strictProgramText(a.Bytes, p); e != nil {
+			return e
+		}
+	}
 	var sem string
 	var existing []byte
 	err := tx.QueryRowContext(ctx, "SELECT semantics,bytes FROM programs WHERE id=?", a.ID).Scan(&sem, &existing)
