@@ -161,12 +161,12 @@ func (o *object) name(name string) string {
 // digits alone are its only spelling.
 func (o *object) index(name string) int {
 	number, _ := o.get(name).(json.Number)
-	n, err := strconv.ParseUint(number.String(), 10, 64)
-	if err != nil || n > maxStructural {
+	n, err := strconv.Atoi(number.String())
+	if err != nil || n < 0 || int64(n) > maxStructural {
 		o.fail(invalid("ENC-18", "member %q is not a structural integer", name))
 		return 0
 	}
-	return int(n)
+	return n
 }
 
 // done reports the first fault, or a member nothing read (ENC-2).
