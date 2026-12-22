@@ -99,15 +99,9 @@ func releaseObservation(a AdapterAttempt) Observation {
 }
 
 // recordDispatchGate retains the epoch of the owner that admits an allowed
-// adapter gate, in the gate's own transaction. The authorization's epoch is
-// not this epoch: an authorization can survive a crash and be reused by the
-// next owner, which then gates and sends.
-func recordDispatchGate(ctx context.Context, tx *sql.Tx, a AdapterAttempt) error {
-	run, err := loadRun(ctx, tx, a.Intent.Run)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO dispatch_gates VALUES(?,?)", a.Intent.ID, run.Epoch)
+// adapter gate, in the gate's own transaction.
+func recordDispatchGate(ctx context.Context, tx *sql.Tx, id string, epoch int64) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO dispatch_gates VALUES(?,?)", id, epoch)
 	return err
 }
 

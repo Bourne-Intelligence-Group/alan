@@ -541,11 +541,8 @@ func (h *pHarness) admit(store string, args map[string]any) pOutcome {
 	if err != nil {
 		return pOutcome{class: "invalid", errText: err.Error()}
 	}
-	if _, ok := args["attempt"]; ok {
-		h.note("An admission's attempt epoch (EFF-4) has no counterpart in this runtime's Input; it is not passed.")
-	}
 	h.note("This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.")
-	in := Input{TransportID: tid, LogicalID: fmt.Sprint(args["logical_id"]), Target: fmt.Sprint(args["target"]), Generation: 1, Obligation: fmt.Sprint(args["obligation"]), Payload: payload}
+	in := Input{TransportID: tid, LogicalID: fmt.Sprint(args["logical_id"]), Target: fmt.Sprint(args["target"]), Generation: 1, Obligation: fmt.Sprint(args["obligation"]), Payload: payload, Attempt: pInt(args["attempt"])}
 	h.armCrash("admit", store, nil)
 	r, err := s.AdmitInput(h.ctx, in)
 	h.crashIfReached("admit", store)
@@ -684,18 +681,25 @@ func (h *pHarness) fence(store string, args map[string]any) pOutcome {
 		h.unusable("key %v", args["key"])
 		return pOutcome{}
 	}
-	f, err := s.FenceInput(h.ctx, key)
+	f, err := s.FenceStatement(h.ctx, key)
 	if err != nil {
 		return pOutcome{class: pClassify(err), errText: err.Error()}
 	}
-	stmt := map[string]any{"issuer": store, "key": key, "answer": f.State}
-	// The runtime's fence result carries no payload, subject or obligation;
-	// for an admitted key they are read from the store's admission record.
-	if f.State == PeerAdmitted {
-		if adm := h.admissionRecord(store, key); adm != nil {
-			stmt["subject"], stmt["obligation"], stmt["payload"] = adm.Target, adm.Obligation, pFromPayload(adm.Payload)
-			h.note("This runtime's fence result (InputFence) carries no payload, subject or obligation; for an admitted key the harness reads them from the peer's admission record.")
-		}
+	if f.Issuer != h.st.Stores[store].Namespace {
+		h.fail("statement issuer %s is not the store's namespace", f.Issuer)
+	}
+	stmt := map[string]any{"issuer": store, "key": f.Key, "answer": f.Answer}
+	if f.Subject != "" {
+		stmt["subject"] = f.Subject
+	}
+	if f.Obligation != "" {
+		stmt["obligation"] = f.Obligation
+	}
+	if f.Payload != nil {
+		stmt["payload"] = pFromPayload(f.Payload)
+	}
+	if f.Attempt != 0 {
+		stmt["attempt"] = f.Attempt
 	}
 	h.st.Statements[h.step] = stmt
 	return pOutcome{result: map[string]any{"statement": stmt}}

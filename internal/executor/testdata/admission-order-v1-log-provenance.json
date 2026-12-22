@@ -1,0 +1,7 @@
+{
+  "file": "admission-order-v1-log.sqlite.gz",
+  "what": "A format-136 store as a development build of alan v0.5 made it before its admission log covered input admissions (record tag alan/admission-record/v1).",
+  "built_by": "alan fbad124 (the merge of pull request 118), with that commit's own runtime",
+  "used_by": "internal/executor/attempt_statement_test.go",
+  "note": "No release made such a store. It is kept to show that one still opens, runs and replays with its original coverage. Do not rebuild it with a later commit, which would write tag v2."
+}

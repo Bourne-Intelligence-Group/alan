@@ -105,6 +105,25 @@ type Prepared struct {
 	Wire                              string
 }
 
+type attemptKey struct{}
+
+// WithAttempt returns a context that carries attempt for Attempt to read. The
+// runtime sets it on the context of each Execute call. A test of an adapter
+// can set it too.
+func WithAttempt(ctx context.Context, attempt int64) context.Context {
+	return context.WithValue(ctx, attemptKey{}, attempt)
+}
+
+// Attempt returns the attempt number of the call that ctx belongs to: the
+// owner epoch of the call's one dispatch, or 0 when ctx carries none, as in
+// Prepare. An adapter that delivers to another ALAN store passes it as
+// runtime.Input.Attempt, so that the receiver's answer names the attempt it is
+// about. It is not part of the request, its digest or its retained form.
+func Attempt(ctx context.Context) int64 {
+	attempt, _ := ctx.Value(attemptKey{}).(int64)
+	return attempt
+}
+
 // Usage contains optional provider-reported, nonnegative token counts. A nil
 // counter means unreported. Details may be nil or a complete JSON value.
 type Usage struct {

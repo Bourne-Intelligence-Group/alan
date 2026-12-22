@@ -42,16 +42,16 @@ The harness is test code only. It changes no runtime code, format or API.
 - **Corruption** edits Go's tables directly on a store with no owner. A corruption the tables cannot hold, such as a second dispatch record for one call, satisfies the vector (CORRUPT-3).
 - **Invariants.** INV-3 to INV-9, INV-12 and INV-13 are evaluated over the observable state and the trace. INV-2, INV-10, INV-11, INV-14 and INV-15 cannot be checked from what Go exposes. They are noted, not failed, and the step's other expectations still apply.
 
-Where Go has no counterpart for an argument (an admission's attempt epoch, routes, a statement's issuer, subject or obligation), the harness leaves it out and the vector's notes say so. The vector is then judged by its outcome.
+Where Go has no counterpart for an argument (routes, and at adoption a statement's issuer, subject, obligation or attempt), the harness leaves it out and the vector's notes say so. The vector is then judged by its outcome.
 
 ### Results at protocol 0.1.0
 
-34 pass, 18 fail, 0 unsupported. Each failure is filed as an issue (classified under C3, none blocking):
+37 pass, 15 fail, 0 unsupported. Each failure is filed as an issue (classified under C3, none blocking):
 
 | Issue | Gap | Failing vectors |
 | --- | --- | --- |
-| [#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113) | Peer settlement has no attempt epoch, authority scope, consistency check or contested state, and implies release | `peer/*` except `adopt-fenced` and `fence-unseen-key`; `limits/external-key-identifier` |
-| [#115](https://github.com/Bourne-Intelligence-Group/alan/issues/115) | Size limits are measured in Go's encoding, with Go's bounds | the other nine failing `limits/*` |
+| [#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113) | The sending side of peer settlement checks no issuer, authority scope, attempt or consistency, has no contested state, and implies release | `peer/adopt-admitted`, `peer/false-fence-counterexample`, `peer/reject-inconsistent-statement`, `peer/reject-stale-attempt`, `peer/reject-wrong-issuer`, `peer/reject-wrong-scope` |
+| [#115](https://github.com/Bourne-Intelligence-Group/alan/issues/115) | Size limits are measured in Go's encoding, with Go's bounds | the nine failing `limits/*` |
 
 Three gaps are fixed on `main` since the first run:
 
@@ -60,6 +60,8 @@ Three gaps are fixed on `main` since the first run:
 - [#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110) (ALN-140): `Replay` and `Open` report a missing row that the store refers to, such as a deleted intent, as `ErrCorrupt`, and `replay/corrupt-deleted-intent` passes.
 
 [#112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), pending inputs consumed in observation-ID order, is fixed in the default production formats (136–145, ALN-136), and `admit/admission-order` passes. Stores on the release and peer settlement lines have no admission log and still consume in ID order. No 0.1.0 vector exercises input order on those lines.
+
+The receiving side of [#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113) is also in place in formats 136–145 (ALN-137): an admission records the sender's attempt, and `Store.FenceStatement` returns the store's complete answer for a key, with its issuer, subject, obligation, payload and attempt. `limits/external-key-identifier`, `peer/reject-mismatched-key` and `peer/reject-other-store-call` pass. The sending side follows.
 
 ## The Go characterization
 
