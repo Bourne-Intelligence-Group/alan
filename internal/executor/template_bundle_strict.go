@@ -34,15 +34,26 @@ func knownTemplateValidator(v string) bool {
 	return v == templateValidatorV1 || v == templateValidatorV2
 }
 
-// strictBundleText checks raw against the bundle it decoded into.
+// strictBundleText checks raw against the bundle it decoded into. It also
+// refuses two keys of one object that differ only in case, map keys included.
 func strictBundleText(raw []byte, decoded TemplateBundle) error {
+	if err := strictText(raw, decoded, strings.ToLower); err != nil {
+		return fmt.Errorf("bundle %w", err)
+	}
+	return nil
+}
+
+// strictText checks that raw reads literally as decoded, the value it decoded
+// into. Two keys of one object are the same key when fold makes them equal.
+// Its errors read after the name of what raw is.
+func strictText(raw []byte, decoded any, fold func(string) string) error {
 	if !utf8.Valid(raw) {
-		return errors.New("bundle is not valid UTF-8")
+		return errors.New("is not valid UTF-8")
 	}
 	if hasLoneSurrogate(raw) {
-		return errors.New("bundle has a lone surrogate escape")
+		return errors.New("has a lone surrogate escape")
 	}
-	if err := noRepeatedKeys(raw); err != nil {
+	if err := noRepeatedKeys(raw, fold); err != nil {
 		return err
 	}
 	canonical, err := json.Marshal(decoded)
@@ -59,15 +70,14 @@ func strictBundleText(raw []byte, decoded TemplateBundle) error {
 	return exactKeys(got, want, "")
 }
 
-// noRepeatedKeys refuses an object that names one key twice, exactly or in
-// another case.
-func noRepeatedKeys(raw []byte) error {
+// noRepeatedKeys refuses an object that names one key twice, after folding.
+func noRepeatedKeys(raw []byte, fold func(string) string) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
 	var walk func(depth int) error
 	walk = func(depth int) error {
 		if depth > 64 {
-			return errors.New("bundle nests too deeply")
+			return errors.New("nests too deeply")
 		}
 		tok, err := d.Token()
 		if err != nil {
@@ -82,9 +92,9 @@ func noRepeatedKeys(raw []byte) error {
 					return err
 				}
 				key, _ := k.(string)
-				folded := strings.ToLower(key)
+				folded := fold(key)
 				if seen[folded] {
-					return fmt.Errorf("bundle repeats key %q", key)
+					return fmt.Errorf("repeats key %q", key)
 				}
 				seen[folded] = true
 				if err = walk(depth + 1); err != nil {
@@ -118,7 +128,7 @@ func exactKeys(got, want any, path string) error {
 		for k, v := range g {
 			wv, ok := w[k]
 			if !ok {
-				return fmt.Errorf("bundle key %s.%s is not spelled as its field", path, k)
+				return fmt.Errorf("key %s.%s is not spelled as its field", path, k)
 			}
 			if err := exactKeys(v, wv, path+"."+k); err != nil {
 				return err
@@ -127,7 +137,7 @@ func exactKeys(got, want any, path string) error {
 	case []any:
 		w, _ := want.([]any)
 		if len(w) != len(g) {
-			return fmt.Errorf("bundle list %s changed length", path)
+			return fmt.Errorf("list %s changed length", path)
 		}
 		for i := range g {
 			if err := exactKeys(g[i], w[i], path+"["+strconv.Itoa(i)+"]"); err != nil {

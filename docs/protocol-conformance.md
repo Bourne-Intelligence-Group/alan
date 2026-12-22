@@ -86,7 +86,7 @@ Each of these is Go's current behavior, pinned by a characterization file. The s
 - A lone surrogate escape decodes to U+FFFD (`value/string/lone-surrogate`).
 - An integer field rejects `1.0` and `1e2` (`value/int/fraction`, `value/int/exponent`).
 - The encoding escapes `<`, `>`, `&`, U+2028 and U+2029, writes other non-ASCII characters as raw UTF-8, keeps struct fields in declaration order and sorts map keys. Size limits are counted in those bytes (`value/string/html`).
-- Values reject an exactly repeated key, while programs accept one and take the later value (`program/reject/duplicate-instruction-key`). The program ID is the SHA-256 of the bytes, so two parsers that resolved the repeat differently would give one ID two meanings. This is the case decision 2's invariant rules out.
+- Values reject an exactly repeated key, while programs accept one and take the later value (`program/reject/duplicate-instruction-key`). The program ID is the SHA-256 of the bytes, so two parsers that resolved the repeat differently would give one ID two meanings. This is the case decision 2's invariant rules out. Stores in formats 136–157 refuse such a program, and one with a field name in the wrong case or invalid Unicode (ALN-139). Other formats still accept it.
 
 ## Findings
 

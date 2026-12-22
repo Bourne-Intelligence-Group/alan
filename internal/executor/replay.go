@@ -173,6 +173,9 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 		}
 		programs[id] = p
 	}
+	if err := checkProgramText(ctx, q); err != nil {
+		return report, err
+	}
 	observations, err := readObservations(ctx, q, limits)
 	if err != nil {
 		return report, err

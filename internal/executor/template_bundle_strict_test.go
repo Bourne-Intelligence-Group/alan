@@ -1,6 +1,9 @@
 package executor
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestHasLoneSurrogate(t *testing.T) {
 	for raw, want := range map[string]bool{
@@ -28,7 +31,7 @@ func TestNoRepeatedKeys(t *testing.T) {
 		`[{"a":1},{"a":1}]`:     true,
 		`{"x":[{"k":1,"K":2}]}`: false,
 	} {
-		if err := noRepeatedKeys([]byte(raw)); (err == nil) != ok {
+		if err := noRepeatedKeys([]byte(raw), strings.ToLower); (err == nil) != ok {
 			t.Errorf("%s: err=%v", raw, err)
 		}
 	}
