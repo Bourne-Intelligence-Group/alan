@@ -78,6 +78,11 @@ func Inspect(ctx context.Context, path string, limits Limits) (snapshot Inspecti
 	limits = storeLimits(ctx, tx, limits)
 	schemaVersion := protocolSchemaNumber(stored)
 	tables := protocolTables(stored)
+	if physical, err := physicalSchemaNumber(ctx, tx); err != nil {
+		return snapshot, err
+	} else if hasTimers(physical) {
+		tables = append(tables, timedTables...)
+	}
 	var evidence []ReceiptEvidence
 	if isCompositionSchema(schemaVersion) {
 		report, e := validateLedger(ctx, tx, limits)

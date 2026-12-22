@@ -18,6 +18,7 @@ Package [`observe`](../observe/observe.go) has no dependencies outside the stand
 | :--- | :--- | :--- |
 | `run.started` | `Store.Run` or `Store.RunProgress` begins | none |
 | `step.committed` | after one reduction is committed | `Subject`, `Generation`, `Sequence`, `Status` (the run's status after the step) |
+| `timer.fired` | after a run's [deadline](deadlines.md) passed and its timeout is retained | `Subject`, `Generation` |
 | `delivery.completed` | after a local delivery is processed | `Delivery`: `message`, `invocation`, `lifecycle`, `adapter` or `external` (a retained call result handed to its run), each with `Operation`; or `terminal` (a run's outcome sent to whoever waits for it), with the ended run's `Subject` and `Generation` |
 | `call.started` | after an adapter or external call is reserved and admitted to dispatch, before it is sent | `Subject`, `Generation`, `Operation`, `Transport` (`adapter` or `external`), `Capability` |
 | `call.finished` | after the call's result is accounted | as `call.started`, plus `Duration`, `Disposition` and, for an adapter that reported it, `Usage` (input, output and total tokens) |

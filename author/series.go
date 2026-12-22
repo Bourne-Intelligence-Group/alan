@@ -264,7 +264,7 @@ func cloneSeriesDefinition(d Definition) (Definition, error) {
 		return Definition{}, err
 	}
 	var cloneSteps func([]Step) []Step
-	cloneExpr := func(e Expr) Expr { v, _ := seriesClone(e.operand); return Expr{v} }
+	cloneExpr := func(e Expr) Expr { v, _ := seriesClone(e.operand); return Expr{operand: v, invalid: e.invalid} }
 	cloneSteps = func(steps []Step) []Step {
 		if steps == nil {
 			return nil
@@ -276,11 +276,15 @@ func cloneSeriesDefinition(d Definition) (Definition, error) {
 			s.bindings = maps.Clone(s.bindings)
 			s.values = maps.Clone(s.values)
 			s.updates = maps.Clone(s.updates)
+			s.matching = maps.Clone(s.matching)
 			for k, v := range s.values {
 				s.values[k] = cloneExpr(v)
 			}
 			for k, v := range s.updates {
 				s.updates[k] = cloneExpr(v)
+			}
+			for k, v := range s.matching {
+				s.matching[k] = cloneExpr(v)
 			}
 			s.yes = cloneSteps(s.yes)
 			s.no = cloneSteps(s.no)

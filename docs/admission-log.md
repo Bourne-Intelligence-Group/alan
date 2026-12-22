@@ -8,7 +8,8 @@ From v0.3, a new store keeps an **admission log**: a SHA-256 hash chain, written
 - every run's program binding, initial projection, origin and composition membership;
 - every committed history row;
 - every composition binding;
-- in formats 136–161, every input admission: accepted, refused, and [fences](tool-loop.md);
+- in formats 136–165, every input admission: accepted, refused, and [fences](tool-loop.md);
+- in formats 162–165, every [deadline](deadlines.md) and the clock readings retained with observations;
 - the store's own profile: namespace, format, composition and reconciliation profiles, and for an asset-scoped store the digest of its asset scopes;
 - every receipt-conflict promotion of the format.
 
@@ -46,7 +47,7 @@ if report.AdmissionLog != nil {
 }
 ```
 
-`ExecutionSnapshot.Features.AdmissionLog` reports the same in `InspectExecution`, and `StorageVersion` is the number on disk (110–119, 126–135 for their list-segment twins, 136–145 for the admission-order form that `Create` makes by default since v0.5, 146–157 for release and peer settlement, or 158–161 for protocol stores).
+`ExecutionSnapshot.Features.AdmissionLog` reports the same in `InspectExecution`, and `StorageVersion` is the number on disk (110–119, 126–135 for their list-segment twins, 136–145 for the admission-order form that `Create` makes by default since v0.5, 146–157 for release and peer settlement, 158–161 for protocol stores, or 162–165 for stores with [timed waits](deadlines.md)).
 
 To create a store without the log, set `Provision.WithoutAdmissionLog`. Do that only if the store must stay readable by alan v0.2 or earlier, which reject formats 110–119 with `ErrVersion`.
 
@@ -78,7 +79,7 @@ Each of these has a test that shows `Replay` accepting it (`TestAdmissionLogBoun
 
 ## Admission order
 
-When several pending observations could satisfy one receive, the store has to pick one. In a store created since v0.5 (formats 136–161) it picks **the one admitted first**. A selective receive takes the earliest one it can accept and leaves earlier, ineligible ones pending.
+When several pending observations could satisfy one receive, the store has to pick one. In a store created since v0.5 (formats 136–165) it picks **the one admitted first**. A selective receive takes the earliest one it can accept and leaves earlier, ineligible ones pending.
 
 - **The order is the log's.** An observation's place is the position of its log record, written in the transaction that admits it. Timestamps, network arrival and row order play no part. Concurrent `AdmitInput` calls are ordered by which commits first, and either order is possible; once committed it never changes, across restarts included.
 - **It covers every observation a run can receive**: inputs, messages, and adapter and invocation results.
@@ -87,11 +88,22 @@ When several pending observations could satisfy one receive, the store has to pi
 
 Every other format consumes the eligible observation whose ID sorts first, which follows the spelling of the sender's `LogicalID` rather than arrival. That includes stores created before v0.5, stores created with `WithoutListSegments` or `WithoutAdmissionLog`, the release and peer settlement stores in 47–54, and the lines without a log form. Such a store keeps ID order for its whole life, because the rule decides which history it computes. If order matters to an application on one of those lines, admit one input at a time and run the store in between.
 
-Formats 136–161 also differ in one refusal reason. An input under an obligation that the target's program does not declare is refused as `schema_invalid`; every other format says `route_denied`, because no input permission names it. An obligation the program declares but the provision did not grant is `route_denied` in every format.
+Formats 136–165 also differ in one refusal reason. An input under an obligation that the target's program does not declare is refused as `schema_invalid`; every other format says `route_denied`, because no input permission names it. An obligation the program declares but the provision did not grant is `route_denied` in every format.
 
 These formats also log every **input admission**, not only the observation an accepted one creates. A refusal or a fence creates no observation, so in any other format a deleted fence goes unnoticed, and the store would then admit an input under a key it had promised never to admit. Here `Replay` and `Open` fail with `ErrCorrupt`. The record binds the whole admission, including the `Input.Attempt` another store's call carried, and only these formats accept a nonzero attempt. A store that a development build made in 136–145 before this coverage (record tag `alan/admission-record/v1` in `admission_profile`) still opens and replays with the coverage it was created with, and refuses an attempt with `ErrVersion`. No release made such a store.
 
-The order rule is alan-protocol 0.1.0's (OP-RUN-3, REPLAY-10, INV-14). [Protocol conformance](protocol-conformance.md)
+## Timed waits
+
+A store with a [sleep or timed receive](deadlines.md) (formats 162–165) decides between an answer and a timeout by the same rule. A timeout is an observation with its own record, so whichever was admitted first ends the wait. The clock only decides whether a timeout may be added:
+
+- the commit that reaches a timed wait is followed by a `wait` record with the clock reading and the deadline;
+- a timeout is added only when a reading is at or past the deadline and nothing pending can end the wait. It retains that reading;
+- an observation that is admitted when the deadline has passed is preceded, in the same transaction, by the timeout;
+- an observation admitted while the wait is open retains its reading, which shows that it was in time.
+
+`Replay` checks each of these and reads no clock. It cannot show that a reading was right: shifting every reading and deadline alike, with the log rewritten, is consistent.
+
+alan-protocol 0.1 has no notion of time, so these stores are outside its scope. The order rule is alan-protocol 0.1.0's (OP-RUN-3, REPLAY-10, INV-14). [Protocol conformance](protocol-conformance.md)
 
 ## List-segment stores
 

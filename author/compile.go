@@ -147,6 +147,18 @@ func Compile(d Definition) (Artifact, error) {
 			m.Invocations[name] = executor.InvocationDeclaration{Dynamic: true, Input: input, Output: output}
 		}
 	}
+	usesTimers, err := definitionHasTimers(d)
+	if err != nil {
+		return Artifact{}, err
+	}
+	if usesTimers {
+		if len(d.Invocations) > 0 || len(d.DynamicInvocations) > 0 || len(d.Admissions) > 0 {
+			return Artifact{}, fmt.Errorf("Sleep, ReceiveWithin, Matching and Token cannot be used in a definition with invocations or admissions: stores with sub-agents do not support timers yet")
+		}
+		// TimedSemanticVersion extends GenerationSemanticVersion.
+		c.program.Semantics = executor.TimedSemanticVersion
+		m.Compiler = executor.TimedCompilerVersion
+	}
 	if len(d.Collections) > 0 {
 		m.Collections = map[string]schema.Field{}
 	}
@@ -196,6 +208,9 @@ func Compile(d Definition) (Artifact, error) {
 		c.program.Code[pc].Target = target
 	}
 	if err = c.validate(); err != nil {
+		return Artifact{}, err
+	}
+	if err = c.checkMatching(); err != nil {
 		return Artifact{}, err
 	}
 	if err = c.checkInvocationHandles(); err != nil {
@@ -248,7 +263,14 @@ func (c *compiler) expand(steps []Step, path string, scopes []map[string]string,
 		if err := checkStepIdentifiers(s); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+		if s.matching != nil && s.kind != "receive" && s.kind != "receive-within" {
+			return fmt.Errorf("%s: only Receive and ReceiveWithin can use Matching", name)
+		}
 		switch s.kind {
+		case "receive-within":
+			if err := c.receiveWithin(s, name, scopes, depth); err != nil {
+				return err
+			}
 		case "label":
 			c.labels[local[s.name]] = len(c.program.Code)
 		case "goto":
@@ -345,6 +367,9 @@ func (c *compiler) step(s Step, name string) error {
 		c.records[pc] = f.Element
 	case "end":
 		in.Outcome = s.name
+	case "token":
+	case "sleep":
+		c.sleep(&in, s.a.operand)
 	case "send", "receive":
 		p, ok := c.program.Author.Ports[s.declaration]
 		if !ok {
@@ -384,6 +409,9 @@ func (c *compiler) step(s Step, name string) error {
 			}
 			in.Match = &executor.Match{Kind: kind, Provenance: provenance, Source: executor.Lit(executor.Text(p.Peer)), Generation: generation, Obligation: executor.Lit(executor.Text(p.Obligation)), Operation: executor.Lit(executor.Text(""))}
 			in.Bind = maps.Clone(s.bindings)
+			if s.matching != nil {
+				in.Where = operands(s.matching)
+			}
 			c.records[pc] = p.Receive.Record
 			c.program.Author.Receives[pc] = p.Receive
 		}
@@ -949,6 +977,38 @@ func (c *compiler) validate() error {
 				}
 			}
 		case "receive":
+			if in.Within != nil {
+				kind, err := read(*in.Within)
+				if err != nil {
+					return err
+				}
+				if kind != "int" {
+					return c.err(pc, "a duration must be an integer number of milliseconds, not %s", kind)
+				}
+				if v, ok := evalConst(cstate, *in.Within); ok && (v.Number < 0 || v.Number > executor.MaxWait.Milliseconds()) {
+					return c.err(pc, "duration of %d ms is outside 0 to 3650 days", v.Number)
+				}
+			}
+			for _, field := range keys(in.Where) {
+				o := in.Where[field]
+				f, ok := c.records[pc][field]
+				if !ok {
+					return c.err(pc, "unknown field %q in Matching", field)
+				}
+				kind, err := readAs(o, f)
+				if err != nil {
+					return err
+				}
+				if kind != c.kind(f) {
+					return c.err(pc, "Matching %q expects %s", field, f.Kind)
+				}
+				if err = checkOperand(cstate, fstate, o, f); err != nil {
+					return c.err(pc, "Matching %q: %v", field, err)
+				}
+			}
+			if in.Match.Kind == "timer" {
+				break // a sleep has no source, generation or bindings
+			}
 			if c.follow && in.Match.Kind == "message" && in.Match.Generation == (executor.Operand{}) {
 				// Any generation: nothing to read.
 			} else if err := checkGeneration(in.Match.Generation); err != nil {
@@ -998,6 +1058,12 @@ func (c *compiler) validate() error {
 					return err
 				}
 			}
+		case "token":
+			delete(nextConst, in.Dst)
+			nextField[in.Dst] = stringBounds{{guard: currentGuard}: {Kind: "string", MaxBytes: TokenBytes}}
+			if err := write(in.Dst, "string"); err != nil {
+				return err
+			}
 		case "end":
 			if in.Outcome == "succeeded" {
 				for _, name := range keys(c.program.Author.Outputs.Record) {
@@ -1030,6 +1096,12 @@ func (c *compiler) validate() error {
 		if in.Op == "branch" {
 			successors = []int{in.Target, in.Otherwise}
 		}
+		if in.Within != nil {
+			successors = []int{pc + 1, in.Otherwise}
+			if in.Match.Kind == "timer" {
+				successors = []int{in.Otherwise}
+			}
+		}
 		for edge, target := range successors {
 			if target <= pc || target >= len(incoming) {
 				return c.err(pc, "control requires later terminal step")
@@ -1041,6 +1113,11 @@ func (c *compiler) validate() error {
 			}
 			edgeFields := maps.Clone(nextField)
 			edgeConst := nextConst
+			edgeState := next
+			if in.Within != nil && target == in.Otherwise {
+				// A timeout binds nothing.
+				edgeFields, edgeConst, edgeState = maps.Clone(fstate), cstate, state
+			}
 			if in.Op == "foreach" && target == in.Otherwise {
 				// A zero-iteration path retains the incoming values.
 				edgeFields = maps.Clone(fstate)
@@ -1092,13 +1169,13 @@ func (c *compiler) validate() error {
 			}
 			if incoming[target] == nil || edgeExecutable && !executable[target] {
 				executable[target] = edgeExecutable
-				incoming[target] = maps.Clone(next)
+				incoming[target] = maps.Clone(edgeState)
 				consts[target] = maps.Clone(edgeConst)
 				declFields[target] = edgeFields
 				guards[target] = edgeGuards
 			} else {
 				for name, kind := range incoming[target] {
-					if next[name] != kind {
+					if edgeState[name] != kind {
 						delete(incoming[target], name)
 					}
 				}
@@ -1162,6 +1239,9 @@ func (c *compiler) reachesBoundary(start, end int) bool {
 			pending = append(pending, in.Target, in.Otherwise)
 		default:
 			pending = append(pending, pc+1)
+			if in.Within != nil {
+				pending = append(pending, in.Otherwise)
+			}
 		}
 	}
 	return false
