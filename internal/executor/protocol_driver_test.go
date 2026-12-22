@@ -186,7 +186,7 @@ func runProtocolVector(t *testing.T, v pVector) pVerdict {
 }
 
 func newPHarness(t testing.TB, v pVector, st *pState) *pHarness {
-	h := &pHarness{t: t, ctx: withListSegmentsForTest(context.Background()), v: v, st: st, open: map[string]*Store{}, answer: map[string]map[string]any{}}
+	h := &pHarness{t: t, ctx: withAdmissionOrderForTest(context.Background()), v: v, st: st, open: map[string]*Store{}, answer: map[string]map[string]any{}}
 	for _, a := range v.Answers {
 		s, subj, seq, ord, _ := pCallRef(a["call"])
 		h.answer[pCallKey(s, subj, seq, ord)] = a

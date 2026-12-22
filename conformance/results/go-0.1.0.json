@@ -4,8 +4,8 @@
   "protocol_commit": "8287c8867f449b53d744ef5deaf180dfdf6bdb76",
   "spec_sha256": "873936e13ea11f8546f3b99ce99ae1c249aece883425745939f6359f3fb4674c",
   "summary": {
-    "fail": 22,
-    "pass": 30,
+    "fail": 21,
+    "pass": 31,
     "unsupported": 0
   },
   "vectors": [
@@ -18,11 +18,10 @@
     },
     {
       "vector": "v0.1/admit/admission-order",
-      "verdict": "fail",
-      "step": 3,
-      "detail": "state runs alice data: expected {\"first\":{\"str\":\"zed@example.org\"},\"second\":{\"str\":\"amy@example.org\"}}, got {\"first\":{\"str\":\"amy@example.org\"},\"second\":{\"str\":\"zed@example.org\"}}",
+      "verdict": "pass",
       "notes": [
-        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
+        "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared.",
+        "INV-14 is not evaluated: the harness has no way to check it from what this runtime exposes; the step's other expectations still apply."
       ]
     },
     {

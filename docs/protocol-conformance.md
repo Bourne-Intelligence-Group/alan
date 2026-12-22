@@ -35,7 +35,7 @@ A fail is a known gap, never a reason to edit a vector. Vectors change only in a
 The harness is test code only. It changes no runtime code, format or API.
 
 - **Programs.** Each protocol program is translated instruction for instruction, so program counters and history sequence numbers coincide: `request` becomes an adapter `emit` (target = capability, obligation = effect name), `receive` a local-input receive, and `await` the receive of that request's adapter result. Declarations become author metadata. The initial data a vector gives is declared as the program's `Inputs` record, because Go requires one.
-- **Stores** are created in the default production format (list-segment admission-log stores), or on the release or peer settlement line when the profile asks for those features. Grants become adapter permissions; each declared input obligation gets an input permission.
+- **Stores** are created in the default production format (list-segment admission-log stores that consume in admission order), or on the release or peer settlement line when the profile asks for those features. Grants become adapter permissions; each declared input obligation gets an input permission.
 - **The world** is one scripted adapter per capability. It records every dispatch it receives, the external effect trace, and answers as the vector scripts. Calls are matched by Go's intent identity `["subject",1,sequence,ordinal]`.
 - **Observable state** is read with `Inspect`: runs, calls, observations, admissions and fences. A call with a dispatch record and no result is `unknown`, because Go waits for its adapters inside `Run`, so the harness never sees one in flight.
 - **Crashes** run in a child process that kills itself with SIGKILL at the crash point. Points before or after a commit use temporary SQLite triggers on the child's connection. Send points are in the world adapter. All stores share the child process, so a crash also ends the owner of every other open store. The harness reopens such a store before its next operation, which raises its epoch by one, and says so in the vector's notes.
@@ -46,16 +46,17 @@ Where Go has no counterpart for an argument (an admission's attempt epoch, route
 
 ### Results at protocol 0.1.0
 
-30 pass, 22 fail, 0 unsupported. Each failure is filed as an issue (classified under C3, none blocking):
+31 pass, 21 fail, 0 unsupported. Each failure is filed as an issue (classified under C3, none blocking):
 
 | Issue | Gap | Failing vectors |
 | --- | --- | --- |
-| [#112](https://github.com/Bourne-Intelligence-Group/alan/issues/112) | Pending inputs are consumed in observation-ID order, not admission order | `admit/admission-order` |
 | [#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113) | Peer settlement has no attempt epoch, authority scope, consistency check or contested state, and implies release | `peer/*` except `adopt-fenced` and `fence-unseen-key`; `limits/external-key-identifier` |
 | [#114](https://github.com/Bourne-Intelligence-Group/alan/issues/114) | An adapter can return a reserved disposition | `effects/reserved-disposition` |
 | [#115](https://github.com/Bourne-Intelligence-Group/alan/issues/115) | Size limits are measured in Go's encoding, with Go's bounds | the other eight `limits/*` |
 | [#116](https://github.com/Bourne-Intelligence-Group/alan/issues/116) | Refusal reasons and error classes | `admit/refusal-reasons` |
 | [#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110) | A deleted intent row is not classified as corruption | `replay/corrupt-deleted-intent` |
+
+[#112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), pending inputs consumed in observation-ID order, is fixed in the default production formats (136–145, ALN-136), and `admit/admission-order` passes. Stores on the release and peer settlement lines have no admission log and still consume in ID order. No 0.1.0 vector exercises input order on those lines.
 
 ## The Go characterization
 

@@ -17,7 +17,7 @@ From v0.3, a new store keeps an **admission log**: a SHA-256 hash chain, written
 
 Nothing to configure. `runtime.Create` gives these lines their log form:
 
-| Store you create | Without a log | With a log (default) |
+| Store you create | Without a log | With a log |
 | --- | --- | --- |
 | Ordinary | 3 | 110 |
 | Ordinary with assets or `AssetScopes` | 17 | 116 |
@@ -26,6 +26,8 @@ Nothing to configure. `runtime.Create` gives these lines their log form:
 | Composition with reconciliation | 32 | 112 |
 
 A receipt-conflict promotion keeps the log: 110→113, 111→114, 112→115, 116→117, 118→119.
+
+Since v0.5 the default is the [list-segment](#list-segment-stores) form of the log format that also consumes in [admission order](#admission-order): 136, 142, 137, 144 and 138, in the order of the table.
 
 Every other line has no log form yet and is created as before: `alan/composition/v1` (4, 5), dispatch admissions and continuations (9–12, 39–46), request authority (13–16), asset-scoped reconciliation drain (36), `UnknownRelease` (47–50) and `TemplateAdmission` (57–60).
 
@@ -41,7 +43,7 @@ if report.AdmissionLog != nil {
 }
 ```
 
-`ExecutionSnapshot.Features.AdmissionLog` reports the same in `InspectExecution`, and `StorageVersion` is the number on disk (110–119, or 126–135 for the list-segment twins that `Create` makes by default since v0.5).
+`ExecutionSnapshot.Features.AdmissionLog` reports the same in `InspectExecution`, and `StorageVersion` is the number on disk (110–119, 126–135 for their list-segment twins, or 136–145 for the admission-order form that `Create` makes by default since v0.5).
 
 To create a store without the log, set `Provision.WithoutAdmissionLog`. Do that only if the store must stay readable by alan v0.2 or earlier, which reject formats 110–119 with `ErrVersion`.
 
@@ -71,9 +73,22 @@ Each of these has a test that shows `Replay` accepting it (`TestAdmissionLogBoun
 
 `AdmissionLogReport.UnconsumedClosed` counts observations addressed to a closed run that no step consumed. They are logged and verified, but no decision ever read them.
 
+## Admission order
+
+When several pending observations could satisfy one receive, the store has to pick one. In a store created since v0.5 (formats 136–145) it picks **the one admitted first**. A selective receive takes the earliest one it can accept and leaves earlier, ineligible ones pending.
+
+- **The order is the log's.** An observation's place is the position of its log record, written in the transaction that admits it. Timestamps, network arrival and row order play no part. Concurrent `AdmitInput` calls are ordered by which commits first, and either order is possible; once committed it never changes, across restarts included.
+- **It covers every observation a run can receive**: inputs, messages, and adapter and invocation results.
+- **`Commit` enforces it.** A caller that selects a later observation while an earlier eligible one is pending gets `ErrIneligible`, and nothing is recorded.
+- **`Replay` checks it.** Each recorded selection must have been admitted before the commit that consumed it, and every observation it passed over must have been ineligible. A violation is `ErrCorrupt`, also when the log's chain was recomputed to hide an exchange of two admissions.
+
+Every other format consumes the eligible observation whose ID sorts first, which follows the spelling of the sender's `LogicalID` rather than arrival. That includes stores created before v0.5, stores created with `WithoutListSegments` or `WithoutAdmissionLog`, and the lines without a log form (release and peer settlement among them). Such a store keeps ID order for its whole life, because the rule decides which history it computes. If order matters to an application on one of those lines, admit one input at a time and run the store in between.
+
+The rule is alan-protocol 0.1.0's (OP-RUN-3, REPLAY-10, INV-14). [Protocol conformance](protocol-conformance.md)
+
 ## List-segment stores
 
-Since v0.5, `Create` makes the list-segment twin of a log format (126–135) by default (`Provision.WithoutListSegments` keeps 110–119), which stores each list value once instead of in every history row. Its log is the twin's: each `commit` record hashes the reconstructed row, so record digests match the twin's for the same computation, and only the `store` record, which names the format, differs. [List segments](list-segments.md)
+Since v0.5, `Create` makes a list-segment form of a log format by default (`Provision.WithoutListSegments` keeps 110–119), which stores each list value once instead of in every history row. Its log is the twin's: each `commit` record hashes the reconstructed row, so record digests match the twin's for the same computation, and only the `store` record, which names the format, differs. [List segments](list-segments.md)
 
 ## Cost
 

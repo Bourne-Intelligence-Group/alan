@@ -160,6 +160,10 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 	if err != nil {
 		return report, err
 	}
+	order, err := readSelectionOrder(ctx, q, observations)
+	if err != nil {
+		return report, err
+	}
 	intents, err := readIntentDigests(ctx, q)
 	if err != nil {
 		return report, err
@@ -221,6 +225,11 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 			result, e := Reduce(p, projection, selected, id, h.seq, limits)
 			if e != nil {
 				return corrupt("reduction for %+v sequence %d: %v", id, h.seq, e)
+			}
+			if order != nil && selected != nil {
+				if e = order.consume(p, projection, id, h.seq, selected.ID, limits); e != nil {
+					return e
+				}
 			}
 			if !sameJSON(h.successor, result.Projection) || !sameJSON(h.intents, result.Intents) {
 				return corrupt("history mismatch for %+v sequence %d", id, h.seq)
