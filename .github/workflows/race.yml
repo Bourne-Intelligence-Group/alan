@@ -1,0 +1,102 @@
+name: Race detector
+# The full race run: every package, sharded. It takes about 40 minutes, so it
+# runs weekly and on demand instead of on every pull request. go.yml keeps a
+# short race job there for the packages with concurrent code. Run this by hand
+# on the candidate before a release (docs/releases/consumer.md), or on any
+# branch: gh workflow run race.yml --ref <branch>
+on:
+  schedule:
+    - cron: "23 7 * * 6" # Saturdays, 07:23 UTC
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/race.yml]
+permissions:
+  contents: read
+env:
+  CGO_ENABLED: "1"
+jobs:
+  race:
+    # Sharded because the durable example suites re-marshal every retained row
+    # to prove the stored form is canonical, which makes them minutes long
+    # under -race. Measured on this revision with -race -tags integration on an
+    # M-series Mac: outing-planner 50m, weather-agent 8m, durabletest 7m,
+    # investigator 5m, executor 4m. A hosted runner measured ~2.2x slower, so
+    # outing-planner would need ~113m fully tagged — past any sane budget.
+    #
+    # The compromise: every package carries the integration tag, which is where
+    # the crash, continuation and format suites live, except outing-planner,
+    # which runs untagged (~32m on a runner). The full race+integration pass on
+    # that package stays a release-gate step run locally, recorded under
+    # docs/qualification. Each list is a single source of truth and the rest
+    # shard is their complement, so a new package is covered by default.
+    name: Race detector (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: rest
+            minutes: 60
+            timeout: 45m
+            tags: integration
+          - shard: slow-examples
+            minutes: 60
+            timeout: 45m
+            tags: integration
+          - shard: outing-planner
+            minutes: 75
+            timeout: 60m
+            tags: ""
+    env:
+      # One package per line. Whole-line matched, so no regex quoting.
+      SLOW_EXAMPLES: |
+        github.com/Bourne-Intelligence-Group/alan/examples/weather-agent
+        github.com/Bourne-Intelligence-Group/alan/examples/investigator
+      OUTING_PLANNER: |
+        github.com/Bourne-Intelligence-Group/alan/examples/outing-planner
+      SHARD: ${{ matrix.shard }}
+      GO_TEST_TIMEOUT: ${{ matrix.timeout }}
+      GO_TEST_TAGS: ${{ matrix.tags }}
+      # Match the release gate's parallelism and drop the detector's post-exit
+      # wait, which the suites' many child processes would otherwise pay.
+      GOFLAGS: -p=2
+      GOMAXPROCS: "4"
+      GOGC: "200"
+      GORACE: atexit_sleep_ms=0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Select packages
+        run: |
+          set -eu
+          printf '%s\n' "$SLOW_EXAMPLES" | sed '/^[[:space:]]*$/d' > slow.txt
+          printf '%s\n' "$OUTING_PLANNER" | sed '/^[[:space:]]*$/d' > outing.txt
+          cat slow.txt outing.txt > named.txt
+          go list ./... > all.txt
+          # A stale entry would silently drop its suite from every shard.
+          missing=$(grep -Fxv -f all.txt named.txt || true)
+          if [ -n "$missing" ]; then
+            echo "shard lists name packages that no longer exist:"; echo "$missing"; exit 1
+          fi
+          case "$SHARD" in
+            slow-examples)   cp slow.txt packages.txt ;;
+            outing-planner)  cp outing.txt packages.txt ;;
+            *)               grep -Fxv -f named.txt all.txt > packages.txt ;;
+          esac
+          echo "Shard $SHARD covers $(wc -l < packages.txt) of $(wc -l < all.txt) packages"
+          echo "tags=${GO_TEST_TAGS:-<none>} timeout=$GO_TEST_TIMEOUT"
+          cat packages.txt
+      - name: Race test
+        run: |
+          set -eu
+          if [ -n "$GO_TEST_TAGS" ]; then
+            set -- -tags "$GO_TEST_TAGS"
+          else
+            set --
+          fi
+          xargs go test -race -count=1 -timeout "$GO_TEST_TIMEOUT" "$@" < packages.txt

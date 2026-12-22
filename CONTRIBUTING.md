@@ -22,7 +22,7 @@ go test -count=1 -timeout 30m -tags integration ./...   # crash, continuation an
 python3 tools/check_links.py .       # relative Markdown links and anchors
 ```
 
-CI also runs the race detector, `govulncheck`, the license check, the secret scan and the packaged-consumer and tutorial checks; [CLAUDE.md](CLAUDE.md#build-and-test) lists those commands with their pinned versions.
+CI also runs the race detector on the packages with concurrent code (every package is covered weekly), `govulncheck`, the license check, the secret scan and the packaged-consumer and tutorial checks; [CLAUDE.md](CLAUDE.md#build-and-test) lists those commands with their pinned versions.
 
 The same file states the rules a change has to keep:
 

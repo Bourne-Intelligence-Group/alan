@@ -16,6 +16,13 @@ The tutorial in [first-agent.md](../first-agent.md) installs the module with its
 python3 tools/qualify_tutorial.py --candidate HEAD
 ```
 
+Pull requests run the race detector only on the packages with concurrent code. Before publishing, run it over every package on the branch whose head is the candidate commit, and check that the run passed and names that commit:
+
+```sh
+gh workflow run race.yml --ref main
+gh run list --workflow race.yml --limit 1 --json headSha,status,conclusion,url
+```
+
 Keep the passing candidate JSON with the release decision. After authorized publication, run the following command with that exact manifest.
 
 ```sh
