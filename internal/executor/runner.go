@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/storeclock"
 	"github.com/Bourne-Intelligence-Group/alan/observe"
 	"sort"
 	"sync"
@@ -37,11 +38,17 @@ type RunProgress struct {
 	// observed boundary and accounting succeeded. Open runs and unresolved
 	// effects can remain.
 	Quiescent bool
+	// NextDeadline is the earliest deadline a run waits for, in UTC, or zero.
+	// A timer fires at the first Run after its deadline, so a store that is
+	// quiescent with a deadline needs another Run then.
+	NextDeadline time.Time
 }
 
 type RunReport struct {
-	Steps, Dispatches  int
-	Quiescent          bool
+	Steps, Dispatches int
+	Quiescent         bool
+	// NextDeadline is RunProgress.NextDeadline.
+	NextDeadline       time.Time
 	OpenRuns           []RunID
 	UnresolvedIntents  []Intent
 	PendingDeliveries  []string
@@ -75,7 +82,7 @@ func (s *Store) Run(ctx context.Context, options RunOptions) (RunReport, error) 
 // computation completion or remote finality.
 func (s *Store) RunProgress(ctx context.Context, options RunOptions) (RunProgress, error) {
 	report, err := s.run(ctx, options, false)
-	return RunProgress{Steps: report.Steps, Dispatches: report.Dispatches, Quiescent: report.Quiescent}, err
+	return RunProgress{Steps: report.Steps, Dispatches: report.Dispatches, Quiescent: report.Quiescent, NextDeadline: report.NextDeadline}, err
 }
 
 func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (report RunReport, runErr error) {
@@ -149,6 +156,9 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			runErr = errors.Join(runErr, s.accountExternal(cleanup, result))
 			s.observeCall(cleanup, obs, result, started)
 		}
+		var deadlineErr error
+		report.NextDeadline, deadlineErr = s.nextDeadline(cleanup)
+		runErr = errors.Join(runErr, deadlineErr)
 		report.Quiescent = quiescent && runErr == nil
 		if fullReport {
 			report, runErr = s.finishRun(cleanup, report, report.Quiescent, runErr)
@@ -169,6 +179,15 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 	attempted := map[string]bool{}
 	for {
 		if err := ctx.Err(); err != nil {
+			return report, err
+		}
+		// A due timer fires before anything else in the turn. Firing is
+		// bookkeeping, not a step or a dispatch: consuming it is the step.
+		fired, deadline, err := s.fireDue(ctx)
+		for _, id := range fired {
+			emit(ctx, obs, observe.Event{Kind: observe.TimerFired, Subject: id.Subject, Generation: id.Generation})
+		}
+		if err != nil {
 			return report, err
 		}
 		progressed := false
@@ -340,7 +359,13 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 		if err := boundary.Reached(ctx, boundary.Event{Boundary: "runner.waiting", Phase: "in-flight"}); err != nil {
 			return report, err
 		}
+		// Another run's timer must not wait for a slow call.
+		var due <-chan time.Time
+		if deadline != 0 {
+			due = time.After(time.Duration(deadline-storeclock.Read(ctx)) * time.Millisecond)
+		}
 		select {
+		case <-due: // the next turn reads the clock again
 		case <-wake:
 		case <-ctx.Done():
 			return report, ctx.Err()

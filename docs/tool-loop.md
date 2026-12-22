@@ -213,7 +213,7 @@ tools := map[string]author.Tool{
   default.** Each model request carries the transcript and the
   `history_<name>` and `result_<name>` lists so far, so the requests of one run
   total up to `Turns` times their combined bounds. Since v0.5 a new store keeps
-  each list once, in list segments (formats 136–157), so retained bytes grow
+  each list once, in list segments (formats 136–157 and 162–165), so retained bytes grow
   about linearly with the turns ([list segments](list-segments.md)). A store
   created with `Provision.WithoutListSegments`, without the admission log, on
   a line without a log form, or before v0.5 keeps a copy of the whole
@@ -475,7 +475,7 @@ adoption, err := a.AdoptStatement(ctx, basis, statement)
   restored B can fence a key it had already admitted. ALAN cannot check
   either. Fences and adoptions are kept for the life of their stores.
 
-B needs a store in formats 136–157 (the default since v0.5) to record the
+B needs a store in formats 136–157 or 162–165 (the default since v0.5) to record the
 attempt; an older B refuses one with `ErrVersion`, and its admissions cannot be
 adopted by statement. Stores created with `PeerSettlement` by v0.3 or v0.4
 (formats 51–54) keep working as they were: they adopt an answer with

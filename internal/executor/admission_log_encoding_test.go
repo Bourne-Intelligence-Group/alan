@@ -98,6 +98,9 @@ func readProfileTags(t *testing.T, q queryer) (recordTag, chainTag string, seed 
 	if stored >= 136 {
 		want = "alan/admission-record/v2"
 	}
+	if stored >= 162 {
+		want = "alan/admission-record/v3"
+	}
 	if recordTag != want || chainTag != "alan/admission-chain/v1" {
 		t.Fatalf("unexpected tags %q %q", recordTag, chainTag)
 	}

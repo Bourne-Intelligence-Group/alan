@@ -104,10 +104,15 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 155 | 154 with conflicting receipt evidence retained | `statementReleaseOrderedConflictSchema` | unscoped | Not used |
 | 156 | Asset-scoped 154 | `scopedStatementReleaseOrderedSchema` | scoped | Not used |
 | 157 | Asset-scoped 155 | `scopedStatementReleaseOrderedConflictSchema` | scoped | Not used |
+| 158–161 | **Reserved** for protocol stores (ALN-139) | — | — | Not used |
+| 162 | 136 with timed waits (a program with `alan/1m/v1`) | `ordinaryTimedSchema` (`timed_formats.go`) | unscoped | Not used |
+| 163 | 162 with conflicting receipt evidence retained | `ordinaryTimedConflictSchema` | unscoped | Not used |
+| 164 | Asset-scoped 162 | `scopedOrdinaryTimedSchema` | scoped | Not used |
+| 165 | Asset-scoped 163 | `scopedOrdinaryTimedConflictSchema` | scoped | Not used |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**61 is the first unreserved number.** Numbers 61–99 and from 158 up are free. 146–157 were assigned on 2026-12-22 for settlement (ALN-137); see "Settlement" below. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**61 is the first unreserved number.** Numbers 61–99 and from 166 up are free. 162–165 were assigned on 2026-12-22 for timed waits (ALN-146); see "Timed waits" below. 158–161 were reserved the same day for protocol stores (ALN-139), whose approved design takes four numbers. 146–157 were assigned on 2026-12-22 for settlement (ALN-137); see "Settlement" below. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Admission log (110–119), assigned 2026-12-13 (ALN-81)
 
@@ -141,6 +146,18 @@ From [alan #112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), 
 - **Promotion** follows the twin: 136→139, 137→140, 138→141, 142→143, 144→145.
 - **Created by default** wherever `Create` makes a list-segment store. There is no migration into or out of these numbers.
 - **Lines without twins** keep ID order: 110–119, every line without a log form, and the release and peer settlement stores in 47–54. New release and peer settlement stores use 146–157 (below).
+
+## Timed waits (162–165), assigned 2026-12-22 (ALN-146)
+
+From alan-research's Phase 5B [production design](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase5b/02-production-design.md), approved by the maintainer on 2026-12-22. Recorded in alan-research's registry in the same block. Each number is a row of `admissionLines`, added by `timed_formats.go` from its twin in `timedTwins`, with the twin's lineage plus `/timers-v1` (before any `+receipt-conflict`). [Sleeps and message deadlines](../deadlines.md)
+
+- **Twins and body.** 162→136, 163→139, 164→142, 165→143. The rules of 136–157 for admission order, refusal reasons, input admissions, attempts and program text apply. The first tag `alan/admission-record/v1` is refused here.
+- **What they add.** The tables `timed_waits` (run, position, reading, deadline) and `observation_readings`, which exist exactly on these numbers; the log record kind `wait`; and the reading in every `observation` record. The record tag is `alan/admission-record/v3`.
+- **A new observation.** Kind `timer`, provenance `runtime-timer`, with an ID derived from the run and the position of its wait. No transport admits it, and nothing else may have that provenance in a store with these numbers.
+- **Program semantics.** `alan/1m/v1` (`alan/author/v8`) is `alan/1j/v1` plus `Within`, `Where` and the opcode `token`. It is valid only in 162–165; every other number refuses it with `ErrVersion`.
+- **Promotion.** 162→163, 164→165.
+- **Creation.** `Create` makes 162 or 164 exactly when a provisioned program has `alan/1m/v1`. Any option that would leave the ordinary line, its log, its segments or its admission order is `ErrVersion`. There is no migration into or out of these numbers.
+- **Lines without a timed form.** All others: composition, reconciliation, template admission, release and peer settlement.
 
 ## Settlement (146–157), assigned 2026-12-22 (ALN-137)
 

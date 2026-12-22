@@ -49,6 +49,12 @@ func validateCollections(p Program) error {
 		if in.Match != nil {
 			operands = append(operands, in.Match.Source, in.Match.Generation, in.Match.Obligation, in.Match.Operation)
 		}
+		if in.Within != nil {
+			operands = append(operands, *in.Within)
+		}
+		for _, o := range in.Where {
+			operands = append(operands, o)
+		}
 		for _, o := range operands {
 			if collectionProfile(p.Semantics) && o.Literal != nil && !o.Literal.Valid() {
 				return fmt.Errorf("invalid literal")
@@ -94,8 +100,11 @@ func validateCollections(p Program) error {
 			}
 		}
 		// A branch cannot enter a compiler-owned loop residual from outside it.
-		if collectionProfile(p.Semantics) && (in.Op == "jump" || in.Op == "branch") {
+		if collectionProfile(p.Semantics) && (in.Op == "jump" || in.Op == "branch" || in.Within != nil) {
 			targets := []int{in.Target}
+			if in.Within != nil {
+				targets = []int{in.Otherwise} // the timeout branch of a timed receive
+			}
 			if in.Op == "branch" {
 				targets = append(targets, in.Otherwise)
 			}

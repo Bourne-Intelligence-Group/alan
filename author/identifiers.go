@@ -1,17 +1,21 @@
 package author
 
-import "github.com/Bourne-Intelligence-Group/alan/schema"
+import (
+	"errors"
+
+	"github.com/Bourne-Intelligence-Group/alan/schema"
+)
 
 // Validate every identifier emitted by a step, including unreachable code.
 // JSON must preserve distinct Go names exactly rather than replacing bad UTF-8.
 func checkStepIdentifiers(s Step) error {
 	var required []string
 	switch s.kind {
-	case "set", "add", "append":
+	case "set", "add", "append", "token":
 		required = append(required, s.destination)
 	case "label", "goto":
 		required = append(required, s.name)
-	case "send", "receive":
+	case "send", "receive", "receive-within":
 		required = append(required, s.declaration)
 	case "request", "invoke":
 		required = append(required, s.destination, s.declaration)
@@ -24,7 +28,7 @@ func checkStepIdentifiers(s Step) error {
 		}
 	}
 	expressions := []Expr{s.a, s.b}
-	for _, values := range []map[string]Expr{s.values, s.updates} {
+	for _, values := range []map[string]Expr{s.values, s.updates, s.matching} {
 		for name, value := range values {
 			if err := schema.CheckIdentifier(name); err != nil {
 				return err
@@ -40,6 +44,9 @@ func checkStepIdentifiers(s Step) error {
 		}
 	}
 	for _, expression := range expressions {
+		if expression.invalid != "" {
+			return errors.New(expression.invalid)
+		}
 		if expression.operand.Ref != "" {
 			if err := schema.CheckIdentifier(expression.operand.Ref); err != nil {
 				return err

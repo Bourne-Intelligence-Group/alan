@@ -30,6 +30,11 @@
 //		}
 //	}
 //
+// Deadlines (author.ReceiveWithin, author.Sleep) run on a test clock that
+// starts at [Start] and moves only when the agent has nothing left to do: it
+// then jumps to the next deadline or the next of [Agent].Arrivals, whichever
+// comes first, so an agent that waits 48 hours is tested in milliseconds.
+//
 // What CheckRestarts covers: a clean stop of the owner between any two
 // commits, followed by a new owner. It does not kill a process while an
 // adapter call is in flight; the runtime's own crash tests cover that, and a
@@ -39,19 +44,23 @@
 package alantest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/storeclock"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
@@ -62,6 +71,11 @@ type Agent struct {
 	Provision runtime.Provision
 	// Inputs are admitted, in order, after Create and before the first run.
 	Inputs []runtime.Input
+	// Arrivals are inputs that arrive later on the test clock, for an agent
+	// that waits on time. One that arrives at or after a deadline is too late
+	// for it. An arrival that finds its run ended is dropped; any other
+	// refusal fails the test.
+	Arrivals []Arrival
 	// Adapters returns a fresh set of adapters for one store. CheckRestarts
 	// calls it once for each of its two stores and keeps the same set across
 	// every reopen of that store.
@@ -77,6 +91,70 @@ type Agent struct {
 	// with author.ToolCall.Decide, and the agent runs again. Nil leaves
 	// pending calls waiting.
 	Decide func(author.ToolCall) (approved bool, note string)
+}
+
+// Arrival is an input that is admitted when the test clock reaches After,
+// counted from Start.
+type Arrival struct {
+	After time.Duration
+	Input runtime.Input
+}
+
+// Start is where the test clock of every store starts.
+var Start = time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+// timeline is the test clock of one store and the inputs still to arrive.
+type timeline struct {
+	mu       sync.Mutex
+	now      time.Time
+	arrivals []Arrival // earliest first
+}
+
+func newTimeline(arrivals []Arrival) *timeline {
+	l := &timeline{now: Start, arrivals: slices.Clone(arrivals)}
+	slices.SortStableFunc(l.arrivals, func(a, b Arrival) int { return cmp.Compare(a.After, b.After) })
+	return l
+}
+
+func (l *timeline) read() int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.now.UnixMilli()
+}
+
+func (l *timeline) set(t time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if t.After(l.now) {
+		l.now = t
+	}
+}
+
+// advance moves the clock of the closed, quiescent store at path to its next
+// event and reports whether there was one.
+func (l *timeline) advance(ctx context.Context, path string, limits runtime.Limits, deadline time.Time) (bool, error) {
+	if len(l.arrivals) == 0 || !deadline.IsZero() && deadline.Before(Start.Add(l.arrivals[0].After)) {
+		if deadline.IsZero() {
+			return false, nil
+		}
+		l.set(deadline)
+		return true, nil
+	}
+	next := l.arrivals[0]
+	l.arrivals = l.arrivals[1:]
+	l.set(Start.Add(next.After))
+	store, err := runtime.Open(ctx, path, limits)
+	if err != nil {
+		return false, fmt.Errorf("open: %w", err)
+	}
+	result, err := store.AdmitInput(ctx, next.Input)
+	if err = errors.Join(err, store.Close()); err != nil {
+		return false, fmt.Errorf("admit %s: %w", next.Input.TransportID, err)
+	}
+	if !result.Accepted && result.Reason != "target_closed" && result.Reason != "target_retired" {
+		return false, fmt.Errorf("admit %s: refused (%+v)", next.Input.TransportID, result)
+	}
+	return true, nil
 }
 
 // maxRestarts bounds CheckRestarts, so that a program that never quiesces
@@ -130,7 +208,8 @@ func CheckRestarts(t testing.TB, a Agent) *runtime.ExecutionSnapshot {
 // for a stepped run, the number of owners that opened the store.
 func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, error) {
 	t.Helper()
-	ctx := context.Background()
+	line := newTimeline(a.Arrivals)
+	ctx := storeclock.With(context.Background(), line.read)
 	path := filepath.Join(t.TempDir(), "agent.sqlite")
 	limits := runtime.DefaultLimits()
 	if a.Limits != nil {
@@ -180,6 +259,9 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 				return nil, 0, fmt.Errorf("run: %w", err)
 			}
 			decided, err := decide(ctx, path, limits, a.Decide)
+			if err == nil && !decided {
+				decided, err = line.advance(ctx, path, limits, report.NextDeadline)
+			}
 			if err != nil {
 				return nil, opens, err
 			}
@@ -202,6 +284,9 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 			}
 			if err == nil && progress.Quiescent {
 				decided, err := decide(ctx, path, limits, a.Decide)
+				if err == nil && !decided {
+					decided, err = line.advance(ctx, path, limits, progress.NextDeadline)
+				}
 				if err != nil {
 					return nil, opens, err
 				}

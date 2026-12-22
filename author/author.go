@@ -167,24 +167,29 @@ type Port struct {
 
 // Expr is an operand of a step: a variable reference or a literal. Which one
 // is fixed at compile time; a variable is read when the step runs.
-type Expr struct{ operand executor.Operand }
+type Expr struct {
+	operand executor.Operand
+	invalid string // why the expression cannot be compiled, if it cannot
+}
 
 // Var reads the variable name (an input, a value, a collection or a variable
 // a step wrote).
-func Var(name string) Expr { return Expr{executor.Ref(name)} }
+func Var(name string) Expr { return Expr{operand: executor.Ref(name)} }
 
 // String is a string literal.
-func String(v string) Expr { return Expr{executor.Lit(executor.Text(v))} }
+func String(v string) Expr { return Expr{operand: executor.Lit(executor.Text(v))} }
 
 // Integer is an integer literal.
-func Integer(v int64) Expr { return Expr{executor.Lit(executor.Int(v))} }
+func Integer(v int64) Expr { return Expr{operand: executor.Lit(executor.Int(v))} }
 
 // Boolean is a boolean literal.
-func Boolean(v bool) Expr { return Expr{executor.Lit(schema.Bool(v))} }
+func Boolean(v bool) Expr { return Expr{operand: executor.Lit(schema.Bool(v))} }
 
 // Offset reads the integer variable name plus delta. Overflow is an error at
 // run time.
-func Offset(name string, delta int64) Expr { return Expr{executor.Operand{Ref: name, Offset: &delta}} }
+func Offset(name string, delta int64) Expr {
+	return Expr{operand: executor.Operand{Ref: name, Offset: &delta}}
+}
 
 // Step is one instruction of a Definition, built by the functions in this
 // package (Set, Request, Await, IfEqual, ...).
@@ -196,10 +201,11 @@ type Step struct {
 	yes, no                                       []Step
 	count                                         int
 	generation                                    bool // a holds a generation operand
+	matching                                      map[string]Expr
 }
 
 // Value freezes a literal, including a bounded list used with a declared collection.
-func Value(v schema.Value) Expr { return Expr{executor.Lit(v.Clone())} }
+func Value(v schema.Value) Expr { return Expr{operand: executor.Lit(v.Clone())} }
 
 // Append adds one element, built from values, to the declared collection
 // name. values must fit the collection's element record.
@@ -276,7 +282,8 @@ func AwaitLifecycle(supervision, request string, generation Expr, bindings map[s
 
 // Receive waits for one message (or, on a local port, one admitted input) on
 // port. bindings maps each field of the port's Receive record to the variable
-// that receives it; nil binds nothing.
+// that receives it; nil binds nothing. It waits without limit; ReceiveWithin
+// has a deadline.
 func Receive(port string, bindings map[string]string) Step {
 	return Step{kind: "receive", declaration: port, bindings: bindings}
 }

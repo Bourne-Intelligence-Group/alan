@@ -22,6 +22,9 @@ progress, err := store.RunProgress(ctx, runtime.RunOptions{
   quiescent store can have open runs waiting for input or unresolved effects.
   Quiescence carries no guarantee about completion, future work, or remote
   finality.
+- `NextDeadline` is the earliest [deadline](deadlines.md) an open run waits
+  for, in UTC, or zero. Its timer fires at the first run at or after it, so
+  schedule one. It can lie in the past when the call stopped early.
 
 `RunProgress` skips the final report traversal. The runner still validates
 the retained evidence it uses while executing. An unrelated malformed

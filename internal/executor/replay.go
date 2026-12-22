@@ -161,6 +161,10 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 	if err := checkForeignKeys(ctx, q); err != nil {
 		return report, err
 	}
+	physical, err := physicalSchemaNumber(ctx, q)
+	if err != nil {
+		return report, err
+	}
 	ids, err := stringList(ctx, q, "SELECT id FROM programs ORDER BY id")
 	if err != nil {
 		return report, err
@@ -169,6 +173,9 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 	for _, id := range ids {
 		p, e := loadProgram(ctx, q, id, limits)
 		if e != nil {
+			return report, e
+		}
+		if e = checkTimedProgram(p.Semantics, physical); e != nil {
 			return report, e
 		}
 		programs[id] = p
@@ -181,6 +188,10 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 		return report, err
 	}
 	order, err := readSelectionOrder(ctx, q, observations)
+	if err != nil {
+		return report, err
+	}
+	timers, err := readTimerLedger(ctx, q, order)
 	if err != nil {
 		return report, err
 	}
@@ -261,6 +272,11 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 				}
 				usedIntents[intent.ID] = true
 			}
+			if timers != nil {
+				if e = timers.reached(p, id, h.seq, result, run.Projection.Status == "open", limits); e != nil {
+					return e
+				}
+			}
 			projection = result.Projection
 			report.HistoryCount++
 			return nil
@@ -282,6 +298,11 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 	for id, o := range observations {
 		if o.consumed.Valid != usedObs[id] {
 			return report, corrupt("unexplained consumption %s", id)
+		}
+	}
+	if timers != nil {
+		if err = timers.finish(ctx, q); err != nil {
+			return report, err
 		}
 	}
 	if len(usedIntents) != len(intents) {

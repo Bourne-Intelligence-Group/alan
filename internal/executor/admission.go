@@ -38,6 +38,9 @@ const (
 	// use it. Development builds before it made stores in 136-145 with the
 	// first tag, which stay readable and keep their coverage.
 	admissionRecordTagV2 = "alan/admission-record/v2"
+	// admissionRecordTagV3 marks a log that covers timed waits and the clock
+	// readings of observations as well. Formats 162-165 use it.
+	admissionRecordTagV3 = "alan/admission-record/v3"
 	admissionChainTag    = "alan/admission-chain/v1"
 	admissionSeedTag     = "alan/admission-seed/v1"
 )
@@ -225,6 +228,9 @@ var errAdmissionRowMissing = errors.New("covered row is missing")
 
 // admissionTagFor is the record tag a new store of a format starts with.
 func admissionTagFor(stored int) string {
+	if hasTimers(stored) {
+		return admissionRecordTagV3
+	}
 	if consumesInAdmissionOrder(stored) {
 		return admissionRecordTagV2
 	}
@@ -239,7 +245,7 @@ func logsAdmissions(ctx context.Context, q queryer) (bool, error) {
 	}
 	var tag string
 	err = q.QueryRowContext(ctx, "SELECT record_tag FROM admission_profile WHERE singleton=1").Scan(&tag)
-	return tag == admissionRecordTagV2, err
+	return tag == admissionRecordTagV2 || tag == admissionRecordTagV3, err
 }
 
 // recordsAttempts reports whether a store can record the attempt that
@@ -391,10 +397,32 @@ func admissionDigest(ctx context.Context, q queryer, tag, kind, ref string, crea
 		if !found {
 			return nil, errAdmissionRowMissing
 		}
+		if tag == admissionRecordTagV3 {
+			reading, err := nestedRow(ctx, q, "observation_readings", "SELECT reading FROM observation_readings WHERE observation_id=?", id)
+			if err != nil {
+				return nil, err
+			}
+			row = append(row, reading)
+		}
+		fields = row
+	case "wait":
+		subject, ok1 := str(0)
+		generation, ok2 := num(1)
+		sequence, ok3 := num(2)
+		if !ok1 || !ok2 || !ok3 || len(key) != 3 || tag != admissionRecordTagV3 {
+			return nil, corrupt("admission wait ref %s", ref)
+		}
+		row, found, err := admissionRow(ctx, q, "SELECT subject,generation,sequence,reading,deadline FROM timed_waits WHERE subject=? AND generation=? AND sequence=?", subject, generation, sequence)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, errAdmissionRowMissing
+		}
 		fields = row
 	case "admission":
 		transport, ok := str(0)
-		if !ok || len(key) != 1 || tag != admissionRecordTagV2 {
+		if !ok || len(key) != 1 || tag == admissionRecordTag {
 			return nil, corrupt("admission input ref %s", ref)
 		}
 		row, found, err := admissionRow(ctx, q, "SELECT id,domain,transport_id,descriptor,result,observation_id FROM admissions WHERE domain='input' AND transport_id=?", transport)
@@ -494,10 +522,13 @@ func createAdmissionTables(ctx context.Context, tx *sql.Tx, stored int) error {
 		return ErrVersion
 	}
 	ddl := admissionSchema
-	if admissionTagFor(stored) == admissionRecordTagV2 {
+	if admissionTagFor(stored) != admissionRecordTag {
 		kinds := "'format','admission'"
 		for _, kind := range settlementRecordKinds(stored) {
 			kinds += ",'" + kind + "'"
+		}
+		if hasTimers(stored) {
+			kinds += ",'wait'"
 		}
 		ddl = strings.Replace(ddl, "'format'))", kinds+"))", 1)
 	}
@@ -548,6 +579,13 @@ func admissionGate(ctx context.Context, q queryer) error {
 		return err
 	} else if routes != adoptsStatements(stored) {
 		return fmt.Errorf("format %d and its peer routes disagree: %w", stored, ErrVersion)
+	}
+	for _, table := range timedTables {
+		if found, err := tableExists(ctx, q, table); err != nil {
+			return err
+		} else if found != hasTimers(stored) {
+			return fmt.Errorf("format %d and its table %s disagree: %w", stored, table, ErrVersion)
+		}
 	}
 	line, digest := admissionLines[stored]
 	if !digest {
@@ -605,7 +643,9 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 	if err = q.QueryRowContext(ctx, "SELECT algorithm,record_tag,chain_tag,seed,migration_boundary FROM admission_profile WHERE singleton=1").Scan(&algorithm, &recordTag, &chainTag, &seed, &boundary); err != nil {
 		return nil, corrupt("admission profile: %v", err)
 	}
-	if algorithm != "sha-256" || recordTag != admissionRecordTag && recordTag != admissionTagFor(stored) || chainTag != admissionChainTag {
+	// A timed store always covers its readings; other formats may carry the
+	// first tag from development builds.
+	if algorithm != "sha-256" || recordTag != admissionTagFor(stored) && (recordTag != admissionRecordTag || hasTimers(stored)) || chainTag != admissionChainTag {
 		return nil, corrupt("admission profile tags %q %q %q are not recognised", algorithm, recordTag, chainTag)
 	}
 	rows, err := q.QueryContext(ctx, "SELECT position,kind,ref,digest,previous,chain,origin FROM admission_log ORDER BY position")
@@ -728,7 +768,13 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 			columns     int
 		}{"binding", "SELECT id,0,0 FROM composition_bindings", 1})
 	}
-	if recordTag == admissionRecordTagV2 {
+	if recordTag == admissionRecordTagV3 {
+		covered = append(covered, struct {
+			kind, query string
+			columns     int
+		}{"wait", "SELECT subject,generation,sequence FROM timed_waits", 3})
+	}
+	if recordTag != admissionRecordTag {
 		covered = append(covered, struct {
 			kind, query string
 			columns     int

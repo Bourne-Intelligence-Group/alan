@@ -427,6 +427,9 @@ func (x *quiescence) canStep(b bounds, s *quiescentSubject) bool {
 	if in.Op != "receive" || in.Match == nil {
 		return true
 	}
+	if in.Within != nil {
+		return true // its deadline ends it, whatever the peers do
+	}
 	src, ob, exact := matchKey(in.Match)
 	switch in.Match.Kind {
 	case "message":
@@ -538,8 +541,11 @@ func (x *quiescence) walk(b bounds, s *quiescentSubject, p Program, start int, q
 					pass = s.terminalQueued[src] || x.terminalMayCome(b, src)
 				}
 			}
-			if pass {
+			if pass && (in.Match == nil || in.Match.Kind != timerKind) {
 				follow(pc+1, c)
+			}
+			if in.Within != nil {
+				follow(in.Otherwise, consumed)
 			}
 		default:
 			follow(pc+1, consumed)

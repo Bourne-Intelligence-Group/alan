@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 )
@@ -39,12 +40,19 @@ const MaxHistoryPage = 1000
 
 // ReceiveWait identifies the exact receive contract at the current instruction.
 // Resolved is false when a dynamic operand cannot be read from the retained data.
+// Kind is "timer" for a sleep, which only its own timeout ends.
 type ReceiveWait struct {
 	Kind, Provenance, Source string
 	SourceGeneration         int64
 	Obligation, OperationID  string
 	Resolved                 bool
 	MatchingObservationIDs   []string
+	// Deadline is when a timed wait ends without an answer, or zero. Its timer
+	// fires at the first Run at or after it, so it can lie in the past.
+	Deadline time.Time `json:",omitzero"`
+
+	where  map[string]Value // payload fields a message must have to match
+	firing *Observation     // the one timeout that can end this wait
 }
 
 // InspectionFeatures identifies optional protocols actually present in this
@@ -219,6 +227,7 @@ type inspectionBuilder struct {
 	intents            map[string]retainedIntent
 	steps              map[ReductionRef]*ExecutionStep
 	before, after      map[ReductionRef]Projection
+	deadlines          map[ReductionRef]int64 // of timed waits, in milliseconds
 	observations       map[string]*ObservationView
 	invocations        map[string]*InvocationView
 	effects            map[string]*ExecutionEffect
@@ -279,6 +288,9 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 		AdmissionLog:       hasAdmissionLog(s.StorageVersion),
 	}
 	tables := protocolTables(s.body)
+	if hasTimers(s.StorageVersion) {
+		tables = append(tables, timedTables...)
+	}
 	if err := checkProtocolTables(ctx, tx, s.body); err != nil {
 		return nil, err
 	}
@@ -423,6 +435,9 @@ func (b *inspectionBuilder) buildRuns() error {
 			return err
 		}
 		if err := validateProgram(p); err != nil {
+			return err
+		}
+		if err := checkTimedProgram(p.Semantics, b.snap.StorageVersion); err != nil {
 			return err
 		}
 		if !b.snap.Features.Composition && programHasInvocations(p) {

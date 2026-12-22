@@ -97,7 +97,7 @@ type Provision struct {
 	// (146-157), and is created in formats 47-54 without it. Other lines have
 	// no log form and ignore this.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments creates the list-segment form (formats 136-157) of the
+	// ListSegments creates the list-segment form (formats 136-157, 162-165) of the
 	// admission-log format Create would otherwise make: every list value in
 	// history rows and intent and attempt descriptors is stored once, in
 	// append-only chained segments, so a run whose lists grow each step (a
@@ -208,7 +208,8 @@ type Store struct {
 
 	execution          *staticExecution
 	intentKinds        *intentKindCache // protected by mu; see intent_kinds.go
-	admissionOrder     bool             // receives consume in admission order (formats 136-157)
+	admissionOrder     bool             // receives consume in admission order (formats 136-157, 162-165)
+	timers             bool             // retains timed waits (formats 162-165)
 	segments           segmentCache     // list-segment writer cache, protected by mu; nil unless 126-145
 	executionFallbacks uint64
 	dispatchAdmissions bool // scoped ordinary adapter admissions are journaled in this format
@@ -696,6 +697,13 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 	if ordered := orderedFormatFor(version); ordered != 0 && admissionOrderDefault(ctx) {
 		version = ordered
 	}
+	if timedPrograms(p) {
+		// Only the ordinary line has a timed form, with its log, list
+		// segments and admission order.
+		if version = timedFormatFor(version); version == 0 {
+			return fmt.Errorf("a program with timed waits needs a store without composition, reconciliation, release or peer settlement, with an admission log and list segments: %w", ErrVersion)
+		}
+	}
 	if s.release && admissionLogRequested(ctx, p) && (p.ListSegments || listSegmentsDefault(ctx, p)) && admissionOrderDefault(ctx) {
 		// These lines have no log form without list segments and admission order.
 		version = settlementCreationFormat(p.UnknownRelease, p.PeerSettlement, scoped)
@@ -725,6 +733,12 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return err
 		}
 		s.admissionOrder = true
+	}
+	if hasTimers(version) {
+		if _, err = tx.ExecContext(ctx, timedSchema); err != nil {
+			return err
+		}
+		s.timers = true
 	}
 	if adoptsStatements(version) {
 		if err = createPeerRoutes(ctx, tx, p.PeerRoutes, s.namespace); err != nil {
@@ -909,6 +923,9 @@ func insertArtifact(ctx context.Context, tx *sql.Tx, a Artifact, l Limits) error
 	if e != nil {
 		return e
 	}
+	if e = checkTimedProgram(p.Semantics, physical); e != nil {
+		return e
+	}
 	if refusesAmbiguousPrograms(physical) {
 		if e = strictProgramText(a.Bytes, p); e != nil {
 			return e
@@ -1054,6 +1071,7 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 		s.segments = segmentCache{} // writer state comes only from committed rows
 	}
 	s.admissionOrder = consumesInAdmissionOrder(physical)
+	s.timers = hasTimers(physical)
 	s.permitsRelease = s.release && permitsRelease(physical)
 	s.statements = adoptsStatements(physical)
 	s.namespace = report.Namespace
@@ -1216,6 +1234,9 @@ func (s *Store) recordObservation(ctx context.Context, o Observation) error {
 	return s.commitOwnedTx(ctx, tx)
 }
 
+// insertObservation is the only function that admits an observation. In a timed
+// store it first fires the target's wait if that is due, so that no caller can
+// put a late observation ahead of a timeout (timers.go).
 func insertObservation(ctx context.Context, tx *sql.Tx, o Observation, limits Limits) error {
 	if o.ID == "" || o.Run.Subject == "" || o.Run.Generation <= 0 || o.Kind == "" || o.Provenance == "" || o.Source == "" || o.SourceGeneration <= 0 || o.Payload == nil {
 		return fmt.Errorf("invalid observation")
@@ -1243,8 +1264,25 @@ func insertObservation(ctx context.Context, tx *sql.Tx, o Observation, limits Li
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO observations(id,subject,generation,descriptor) VALUES(?,?,?,?)", o.ID, o.Run.Subject, o.Run.Generation, b); err != nil {
+	reading, err := beforeAdmission(ctx, tx, o.Run, limits)
+	if err != nil {
 		return err
+	}
+	return retainObservation(ctx, tx, o, b, reading)
+}
+
+// retainObservation writes a new observation, the reading taken for it if any,
+// and its log record. descriptor is o's canonical encoding. Only
+// insertObservation and fire call it.
+func retainObservation(ctx context.Context, tx *sql.Tx, o Observation, descriptor []byte, reading *int64) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO observations(id,subject,generation,descriptor) VALUES(?,?,?,?)", o.ID, o.Run.Subject, o.Run.Generation, descriptor)
+	if err != nil {
+		return err
+	}
+	if reading != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO observation_readings VALUES(?,?)", o.ID, *reading); err != nil {
+			return err
+		}
 	}
 	return appendAdmission(ctx, tx, "observation", admissionRef(o.ID))
 }
@@ -1368,6 +1406,11 @@ func (s *Store) Commit(ctx context.Context, a Authority, selected string) (RunSt
 	}
 	if err = appendAdmission(ctx, tx, "commit", admissionRef(r.ID.Subject, r.ID.Generation, r.Sequence)); err != nil {
 		return RunState{}, err
+	}
+	if reduction.Within != nil {
+		if err = armWait(ctx, tx, r.ID, r.Sequence, *reduction.Within); err != nil {
+			return RunState{}, err
+		}
 	}
 	for _, intent := range reduction.Intents {
 		if err = validateRequestAuthorityIntent(ctx, tx, intent, r.Revision); err != nil {

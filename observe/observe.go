@@ -37,6 +37,10 @@ const (
 	// StepCommitted is emitted after one reduction of Subject/Generation was
 	// committed at Sequence. Status is the run's status after it.
 	StepCommitted Kind = "step.committed"
+	// TimerFired is emitted after the deadline of a timed wait of
+	// Subject/Generation passed undecided and its timeout was committed. The
+	// run takes its timeout branch in a later step.
+	TimerFired Kind = "timer.fired"
 	// DeliveryCompleted is emitted after a local delivery was processed.
 	// Delivery names its kind: "message", "invocation", "lifecycle",
 	// "adapter" or "external" (a retained call result handed to its run),
