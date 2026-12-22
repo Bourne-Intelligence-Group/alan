@@ -165,7 +165,7 @@ func (h *pHarness) observable(store string) pObservable {
 		if ob := byID[ps.Adoption.ObservationID]; ob != nil {
 			res["result"] = ob["payload"]
 		}
-		if len(ps.Conflicts) > 0 {
+		if ps.Contested {
 			res["contested"] = true
 		}
 		settled[ps.Adoption.Basis.Operation] = res

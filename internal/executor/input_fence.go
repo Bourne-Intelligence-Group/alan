@@ -141,6 +141,11 @@ func (s *Store) fence(ctx context.Context, transportID string) (d AdmissionDescr
 		return d, r, err
 	}
 	defer tx.Rollback()
+	if s.statements {
+		if err = checkFenceDirection(ctx, tx, transportID); err != nil {
+			return d, r, err
+		}
+	}
 	if exists, err := fenceSubjectExists(ctx, tx); err != nil {
 		return d, r, err
 	} else if exists {

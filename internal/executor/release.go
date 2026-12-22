@@ -101,8 +101,10 @@ func releaseObservation(a AdapterAttempt) Observation {
 // recordDispatchGate retains the epoch of the owner that admits an allowed
 // adapter gate, in the gate's own transaction.
 func recordDispatchGate(ctx context.Context, tx *sql.Tx, id string, epoch int64) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO dispatch_gates VALUES(?,?)", id, epoch)
-	return err
+	if _, err := tx.ExecContext(ctx, "INSERT INTO dispatch_gates VALUES(?,?)", id, epoch); err != nil {
+		return err
+	}
+	return appendAdmission(ctx, tx, "gate", admissionRef(id))
 }
 
 // fencedDuplicate reports whether intent repeats a released operation of its
@@ -242,6 +244,9 @@ func (s *Store) ReleaseUnknown(ctx context.Context, basis ReleaseBasis, reason s
 	if !s.release {
 		return UnknownRelease{}, ErrVersion
 	}
+	if !s.permitsRelease {
+		return UnknownRelease{}, fmt.Errorf("%w: no_release: the store was created without UnknownRelease", ErrReleaseRefused)
+	}
 	if reason == "" || len(reason) > maxReleaseReasonBytes || !utf8.ValidString(reason) {
 		return UnknownRelease{}, fmt.Errorf("%w: invalid reason", ErrReleaseRefused)
 	}
@@ -287,6 +292,9 @@ func (s *Store) ReleaseUnknown(ctx context.Context, basis ReleaseBasis, reason s
 		return UnknownRelease{}, err
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO unknown_releases VALUES(?,?,?,?)", basis.Operation, decision, raw, o.ID); err != nil {
+		return UnknownRelease{}, err
+	}
+	if err = appendAdmission(ctx, tx, "release", admissionRef(basis.Operation)); err != nil {
 		return UnknownRelease{}, err
 	}
 	event := boundary.Event{Boundary: "release.staged", Phase: "pre-commit", Subject: run.ID.Subject, Generation: run.ID.Generation, Epoch: run.Epoch, Sequence: run.Sequence, Intent: basis.Operation}
@@ -402,8 +410,10 @@ func recordLateResult(ctx context.Context, tx *sql.Tx, id string) error {
 	if n == 0 {
 		return recordPeerLateResult(ctx, tx, id)
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO late_results VALUES(?)", id)
-	return err
+	if _, err = tx.ExecContext(ctx, "INSERT INTO late_results VALUES(?)", id); err != nil {
+		return err
+	}
+	return appendAdmission(ctx, tx, "late", admissionRef(id))
 }
 
 // validateReleases is Replay's independent check of every release (R7). It
@@ -418,6 +428,11 @@ func validateReleases(ctx context.Context, q queryer, limits Limits) (map[string
 	releases, err := readReleases(ctx, q)
 	if err != nil {
 		return nil, err
+	}
+	if physical, err := physicalSchemaNumber(ctx, q); err != nil {
+		return nil, err
+	} else if len(releases) != 0 && !permitsRelease(physical) {
+		return nil, corrupt("release in a store created without it")
 	}
 	observations, err := readObservations(ctx, q, limits)
 	if err != nil {

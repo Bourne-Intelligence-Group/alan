@@ -213,7 +213,7 @@ tools := map[string]author.Tool{
   default.** Each model request carries the transcript and the
   `history_<name>` and `result_<name>` lists so far, so the requests of one run
   total up to `Turns` times their combined bounds. Since v0.5 a new store keeps
-  each list once, in list segments (formats 136–145), so retained bytes grow
+  each list once, in list segments (formats 136–157), so retained bytes grow
   about linearly with the turns ([list segments](list-segments.md)). A store
   created with `Provision.WithoutListSegments`, without the admission log, on
   a line without a log form, or before v0.5 keeps a copy of the whole
@@ -358,8 +358,8 @@ The [sub-agent example](../examples/sub-agent/main.go) runs this offline.
 
 ## Releasing an unknown call
 
-A store created with `Provision.UnknownRelease` (format 47, or 49 with assets)
-lets an operator continue a run past one adapter call whose outcome is
+A store created with `Provision.UnknownRelease` (format 146, or 148 with
+assets; 47 or 49 before v0.5) lets an operator continue a run past one adapter call whose outcome is
 unknown. The call is never resent, and no result is invented: the Await
 receives `valid=false` with the disposition `released_unknown`, and the tool
 loop appends that text, so the model sees on its next turn that the call's
@@ -399,47 +399,89 @@ The port is described in [docs/research-ports/unknown-release.md](research-ports
 
 A release only lets the run go on without knowing. When the unknown call sent
 a message into another ALAN store B, under the call's external key, B knows
-the answer, and the sender can adopt it instead of releasing.
+the answer, and the sender can adopt B's statement instead of releasing.
+
+Create B first. A then names B as the only store that can settle the calls of
+its capability `mailer`:
+
+```go
+p.PeerSettlement = true
+p.PeerRoutes = map[string]runtime.PeerRoute{
+	"mailer": {Namespace: b.Namespace(), Subject: "bob", Obligation: "mail"},
+}
+```
+
+A's adapter delivers with the call's key and attempt:
+
+```go
+func (m mailer) Execute(ctx context.Context, p effects.Prepared) effects.Candidate {
+	result, err := m.b.AdmitInput(ctx, runtime.Input{
+		TransportID: p.Request.Key,
+		LogicalID:   p.Request.Key,
+		Target:      "bob",
+		Obligation:  "mail",
+		Payload:     p.Request.Payload,
+		Attempt:     effects.Attempt(ctx),
+	})
+	// ...
+}
+```
+
+When the reply is lost, a later owner of A settles the call:
 
 ```go
 // At B: answer for the key. If B holds nothing under it, fence it first, in
 // the same transaction, so that the message can never arrive later.
-fence, err := b.FenceInput(ctx, key) // fence.State: admitted, refused or fenced
+statement, err := b.FenceStatement(ctx, key) // admitted, refused or fenced
 
-// At A, a store created with Provision.PeerSettlement, as a later owner:
-adoption, err := a.AdoptPeerAnswer(ctx, basis, runtime.PeerEvidence{
-	Key:     key,
-	Answer:  fence.State,
-	Payload: payload, // the call's output when B admitted, nil otherwise
-})
+// At A, as a later owner:
+adoption, err := a.AdoptStatement(ctx, basis, statement)
 ```
 
-- **`admitted`** becomes the call's validated result, with the payload checked
-  against the effect's output schema. **`refused`** and **`fenced`** become a
-  known not-applied result (`valid=false`, disposition `peer_not_applied`).
-  The program decides what to do next; a retry, even a byte-identical one, is
-  a new send, which a release would refuse.
-- **B can record and state the attempt.** An adapter reads the attempt it is
-  making from `effects.Attempt(ctx)` and passes it as
-  `runtime.Input.Attempt`; B then keeps it with the admission.
-  `b.FenceStatement(ctx, key)` fences like `FenceInput` and returns B's whole
-  answer as a `runtime.PeerStatement`: B's namespace, the key, the answer, and
-  what B admitted or refused, with its payload and attempt. B needs a store in
-  formats 136–145 (the default since v0.5) to record an attempt. Older formats
-  refuse a nonzero one with `ErrVersion`. `AdoptPeerAnswer` does not check the
-  attempt or the issuer.
+- **`admitted`** becomes the call's validated result. Its fields are the
+  payload B admitted, so the effect's output schema must describe that
+  payload. **`refused`** and **`fenced`** become a known not-applied result
+  (`valid=false`, disposition `peer_not_applied`). The program decides what to
+  do next; a retry, even a byte-identical one, is a new send, which a release
+  would refuse.
+- **Only a statement about exactly this call settles it.** A checks the key,
+  the issuer, subject and obligation against its route, the attempt against
+  the one it dispatched, and the payload against the output schema. A
+  statement that fails is refused with `ErrAdoptionRefused`, which also
+  matches `fs.ErrInvalid`, and nothing is recorded. A capability without a
+  route can never be settled this way.
 - **B never answers "absent".** A message still in flight could land after
   that answer. A fenced key refuses every later `AdmitInput` with
   `ErrInputFenced`.
-- **The first adopted answer wins.** A different later answer is kept as a
-  conflict and returns `ErrAdoptionConflict`; the adoption is not changed.
-- **Same gate as a release.** Only a later owner can adopt, the call must be
-  awaited with no result, and the key must be the call's key. A call is
-  released or adopted, never both. A result that arrives after an adoption is
-  kept and never used.
-- **Assumptions.** B tells the truth and is never restored from an older
-  backup: a restored B can fence a key it had already admitted. Fences and
-  adoptions are kept for the life of their stores.
+- **The first adopted statement wins.** A different statement later returns
+  `ErrAdoptionConflict` and is kept (at most 16 per call). The call is then
+  *contested*, as it is when a late result contradicts the adoption.
+  `Inspection.PeerAdoptions` and `ReplayReport.Contested` show it. ALAN never
+  resolves a contest: it means that some evidence was wrong, and a person has
+  to look.
+- **Same gate as a release.** Only a later owner can adopt, and the call must
+  be awaited with no result. A call is released or adopted, never both. A
+  result that arrives after an adoption is kept and never used.
+- **Release is a separate option.** `PeerSettlement` does not enable
+  `ReleaseUnknown`. Set `UnknownRelease` too if an operator must be able to
+  give up on a peer.
+- **One direction only.** A store with a route to B refuses to answer for B's
+  own calls: `FenceInput` and `FenceStatement` return `ErrFenceRefused` for a
+  key in B's namespace. If B must also settle calls it sends to A, that needs
+  a protocol ALAN does not have yet. Ordinary messages from B to A still work.
+- **Assumptions.** The caller vouches that the statement really came from B,
+  for example by calling B in the same process or over an authenticated
+  channel. B tells the truth and is never restored from an older backup: a
+  restored B can fence a key it had already admitted. ALAN cannot check
+  either. Fences and adoptions are kept for the life of their stores.
 
-The contract is research's Phase 4I; the port is described in
+B needs a store in formats 136–157 (the default since v0.5) to record the
+attempt; an older B refuses one with `ErrVersion`, and its admissions cannot be
+adopted by statement. Stores created with `PeerSettlement` by v0.3 or v0.4
+(formats 51–54) keep working as they were: they adopt an answer with
+`Store.AdoptPeerAnswer`, which checks only the key and the payload, they can
+also release, and they refuse `AdoptStatement` with `ErrVersion`.
+
+The protocol is alan-protocol 0.1.0; the contract behind it is research's Phase
+4I, and the port is described in
 [docs/research-ports/peer-settlement.md](research-ports/peer-settlement.md).

@@ -23,12 +23,15 @@ type Inspection struct {
 	Roots           []RootCompletion
 	ReceiptEvidence []ReceiptEvidence `json:",omitempty"`
 	// Releases lists operator releases of unknown adapter awaits (formats
-	// 47-50), each checked against its gate.
+	// 47-50 and 146-157), each checked against its gate.
 	Releases []ReleaseStatus `json:",omitempty"`
 	// TemplateAdmissions lists Phase 4F template admissions (formats 57-60),
 	// each checked by the F7 replay check.
 	TemplateAdmissions []TemplateAdmission `json:",omitempty"`
-	// PeerAdoptions lists adoptions of peer answers (formats 51-54), each
+	// PeerRoutes are the store's routes by capability (formats 150-157).
+	PeerRoutes map[string]PeerRoute `json:",omitempty"`
+	// PeerAdoptions lists adoptions of peer answers (formats 51-54 and
+	// 150-157), each
 	// checked, with any conflicting answers and late results.
 	PeerAdoptions []PeerAdoptionStatus `json:",omitempty"`
 	// InputFences lists the input keys this store fenced (Store.FenceInput).
@@ -137,6 +140,13 @@ func Inspect(ctx context.Context, path string, limits Limits) (snapshot Inspecti
 		}
 		if snapshot.PeerAdoptions, err = peerAdoptionStatuses(ctx, tx); err != nil {
 			return snapshot, err
+		}
+		if statements, err := adoptsStatementsIn(ctx, tx); err != nil {
+			return snapshot, err
+		} else if statements {
+			if snapshot.PeerRoutes, err = readPeerRoutes(ctx, tx); err != nil {
+				return snapshot, err
+			}
 		}
 	}
 	if snapshot.InputFences, err = readInputFences(ctx, tx); err != nil {

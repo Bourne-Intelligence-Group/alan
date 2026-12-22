@@ -63,15 +63,26 @@ type Provision struct {
 	Subjects    []Subject
 	Runs        []InitialRun
 	Permissions []Permission
-	// UnknownRelease creates a release store (formats 47 and 49): the
+	// UnknownRelease creates a release store (formats 146 and 148): the
 	// ordinary line plus operator release of settled unknown adapter awaits
 	// (Store.ReleaseUnknown). It cannot be combined with composition or
 	// reconciliation.
 	UnknownRelease bool `json:",omitempty"`
-	// PeerSettlement creates a peer settlement store (formats 51 and 53): the
-	// release line of UnknownRelease plus adoption of a peer's stable answer
-	// for an unknown send (Store.AdoptPeerAnswer). It implies UnknownRelease.
+	// PeerSettlement creates a peer settlement store (formats 150 and 152, or
+	// 154 and 156 with UnknownRelease): the ordinary line plus adoption of a
+	// peer's statement about an unknown send (Store.AdoptStatement). It does
+	// not enable UnknownRelease, and PeerRoutes says which peer may settle
+	// which capability. With WithoutAdmissionLog or WithoutListSegments it
+	// creates the earlier line (51 and 53), which implies UnknownRelease, has
+	// no routes and adopts with Store.AdoptPeerAnswer.
 	PeerSettlement bool `json:",omitempty"`
+	// PeerRoutes gives, for each capability whose adapter delivers to another
+	// ALAN store, the only peer whose statement can settle its calls. Routes
+	// are fixed when the store is created. A call of a capability without a
+	// route cannot be adopted. A store never answers for the calls of a peer
+	// it has a route to (ErrFenceRefused): settlement between two stores runs
+	// in one direction.
+	PeerRoutes map[string]PeerRoute `json:",omitempty"`
 	// TemplateAdmission creates a template-admission store (formats 57 and
 	// 59): composition drain v2 plus Phase 4F template admission
 	// (AdmitTemplate). It needs a v2 Composition without dispatch
@@ -82,9 +93,11 @@ type Provision struct {
 	// default Create gives the ordinary line (3, 17) and composition drain v2
 	// (31, 35) and its reconciliation form (32) an admission log (formats
 	// 110-119), so Replay detects out-of-band edits of observations, run
-	// bindings and history. Other lines have no log form and ignore this.
+	// bindings and history. A release or peer settlement store has one too
+	// (146-157), and is created in formats 47-54 without it. Other lines have
+	// no log form and ignore this.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments creates the list-segment form (formats 136-145) of the
+	// ListSegments creates the list-segment form (formats 136-157) of the
 	// admission-log format Create would otherwise make: every list value in
 	// history rows and intent and attempt descriptors is stored once, in
 	// append-only chained segments, so a run whose lists grow each step (a
@@ -133,6 +146,10 @@ func listSegmentsDefault(ctx context.Context, p Provision) bool {
 var testWithoutAdmissionOrder bool
 
 type admissionOrderTestKey struct{}
+
+// namespaceTestKey lets a test choose a new store's namespace, for a scenario
+// that names a peer before it creates it. No production caller can set it.
+type namespaceTestKey struct{}
 
 func admissionOrderDefault(ctx context.Context) bool {
 	return !testWithoutAdmissionOrder || ctx.Value(admissionOrderTestKey{}) != nil
@@ -191,12 +208,14 @@ type Store struct {
 
 	execution          *staticExecution
 	intentKinds        *intentKindCache // protected by mu; see intent_kinds.go
-	admissionOrder     bool             // receives consume in admission order (formats 136-145)
+	admissionOrder     bool             // receives consume in admission order (formats 136-157)
 	segments           segmentCache     // list-segment writer cache, protected by mu; nil unless 126-145
 	executionFallbacks uint64
 	dispatchAdmissions bool // scoped ordinary adapter admissions are journaled in this format
 	release            bool // formats 47-54 (Phase 4E release)
-	peerSettlement     bool // formats 51-54 (peer adoption)
+	peerSettlement     bool // formats 51-54 and 150-157 (peer adoption)
+	permitsRelease     bool // release formats except 150-153 (ReleaseUnknown)
+	statements         bool // formats 150-157 (routes and AdoptStatement)
 	templateAdmission  bool // formats 57-60 (Phase 4F template admission)
 }
 
@@ -543,6 +562,9 @@ func initialStoreImage(ctx context.Context, conn *sql.Conn, p Provision, limits 
 		return nil, err
 	}
 	s.namespace = hex.EncodeToString(namespaceBytes[:])
+	if chosen, ok := ctx.Value(namespaceTestKey{}).(string); ok {
+		s.namespace = chosen
+	}
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -642,7 +664,7 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 		if _, err = tx.ExecContext(ctx, releaseSchemaDDL); err != nil {
 			return err
 		}
-		s.release = true
+		s.release, s.permitsRelease = true, true
 		version = releaseCreationFormat(scoped)
 		if p.PeerSettlement {
 			if _, err = tx.ExecContext(ctx, peerSettlementDDL); err != nil {
@@ -670,11 +692,19 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 	}
 	if twin := segmentFormatFor(version); twin != 0 && (p.ListSegments || listSegmentsDefault(ctx, p)) {
 		version = twin
-	} else if p.ListSegments {
-		return ErrVersion
 	}
 	if ordered := orderedFormatFor(version); ordered != 0 && admissionOrderDefault(ctx) {
 		version = ordered
+	}
+	if s.release && admissionLogRequested(ctx, p) && (p.ListSegments || listSegmentsDefault(ctx, p)) && admissionOrderDefault(ctx) {
+		// These lines have no log form without list segments and admission order.
+		version = settlementCreationFormat(p.UnknownRelease, p.PeerSettlement, scoped)
+		s.permitsRelease = p.UnknownRelease
+	} else if p.ListSegments && !hasListSegments(version) {
+		return ErrVersion
+	}
+	if err = checkSettlementProvision(p, version); err != nil {
+		return err
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO metadata VALUES(1,?,?,?,?)", version, SemanticVersion, ExternalKeyVersion, s.namespace); err != nil {
 		return err
@@ -695,6 +725,12 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return err
 		}
 		s.admissionOrder = true
+	}
+	if adoptsStatements(version) {
+		if err = createPeerRoutes(ctx, tx, p.PeerRoutes, s.namespace); err != nil {
+			return err
+		}
+		s.statements = true
 	}
 	if hasAssetScopeFormat(body) {
 		if err = writeAssetScopes(ctx, tx, p); err != nil {
@@ -1009,6 +1045,8 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 		s.segments = segmentCache{} // writer state comes only from committed rows
 	}
 	s.admissionOrder = consumesInAdmissionOrder(physical)
+	s.permitsRelease = s.release && permitsRelease(physical)
+	s.statements = adoptsStatements(physical)
 	s.namespace = report.Namespace
 	for _, r := range report.Runs {
 		if r.Projection.Status != "open" {
@@ -1437,9 +1475,13 @@ func readNamespace(ctx context.Context, q queryer) (string, error) {
 	if keyVersion != ExternalKeyVersion {
 		return "", ErrVersion
 	}
-	decoded, err := hex.DecodeString(namespace)
-	if err != nil || len(decoded) != 32 || hex.EncodeToString(decoded) != namespace {
+	if !validNamespace(namespace) {
 		return "", corrupt("invalid store namespace")
 	}
 	return namespace, nil
+}
+
+func validNamespace(namespace string) bool {
+	decoded, err := hex.DecodeString(namespace)
+	return err == nil && len(decoded) == 32 && hex.EncodeToString(decoded) == namespace
 }

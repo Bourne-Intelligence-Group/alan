@@ -75,6 +75,7 @@ func init() {
 		admissionLines[n] = admissionLine{lineageWith(line.lineage, "/segments-v1"), line.body, promoted}
 	}
 	addOrderedLines()
+	addSettlementLines()
 }
 
 // lineageWith adds a suffix to a lineage marker, before any "+receipt-conflict".
@@ -97,8 +98,11 @@ func segmentFormatFor(logged int) int {
 }
 
 // hasListSegments reports whether a stored number keeps list segments: the
-// segment formats and their admission-order twins.
+// segment formats, their admission-order twins and the settlement formats.
 func hasListSegments(physical int) bool {
+	if isSettlementLogFormat(physical) {
+		return true
+	}
 	if twin, ok := orderedTwins[physical]; ok {
 		physical = twin
 	}

@@ -62,6 +62,7 @@ runtime.ObservationView = executor.ObservationView
 runtime.PeerAdoption = executor.PeerAdoption
 runtime.PeerAdoptionStatus = executor.PeerAdoptionStatus
 runtime.PeerEvidence = executor.PeerEvidence
+runtime.PeerRoute = executor.PeerRoute
 runtime.PeerStatement = executor.PeerStatement
 runtime.PendingObligation = executor.PendingObligation
 runtime.Permission = executor.Permission
@@ -441,6 +442,7 @@ executor.Inspection: struct
 	field ReceiptEvidence []executor.ReceiptEvidence `json:",omitempty"`
 	field Releases []executor.ReleaseStatus `json:",omitempty"`
 	field TemplateAdmissions []executor.TemplateAdmission `json:",omitempty"`
+	field PeerRoutes map[string]executor.PeerRoute `json:",omitempty"`
 	field PeerAdoptions []executor.PeerAdoptionStatus `json:",omitempty"`
 	field InputFences []executor.InputFence `json:",omitempty"`
 
@@ -542,7 +544,8 @@ executor.ObservationView: struct
 
 executor.PeerAdoption: struct
 	field Basis executor.ReleaseBasis
-	field Evidence executor.PeerEvidence
+	field Evidence executor.PeerEvidence `json:",omitzero"`
+	field Statement *executor.PeerStatement `json:",omitempty"`
 	field Epoch int64
 	field RunSequence int64
 	field ObservationID string
@@ -553,12 +556,19 @@ executor.PeerAdoptionStatus: struct
 	field Consumed bool
 	field Conflicts []executor.PeerEvidence
 	field LateResult bool
+	field ConflictingStatements []executor.PeerStatement `json:",omitempty"`
+	field Contested bool `json:",omitempty"`
 
 executor.PeerEvidence: struct
 	field Key string
 	field Answer string
 	field Payload map[string]schema.Value `json:",omitempty"`
 	field Receipt string `json:",omitempty"`
+
+executor.PeerRoute: struct
+	field Namespace string
+	field Subject string
+	field Obligation string
 
 executor.PeerStatement: struct
 	field Issuer string
@@ -643,6 +653,7 @@ executor.ReplayReport: struct
 	field Runs []executor.RunState
 	field Roots []executor.RootCompletion
 	field ReceiptEvidence []executor.ReceiptEvidence `json:",omitempty"`
+	field Contested int `json:",omitempty"`
 	field AdmissionLog *executor.AdmissionLogReport `json:",omitempty"`
 
 executor.RevocationClaim: struct
@@ -966,6 +977,7 @@ runtime.Provision: struct
 	field Permissions []executor.Permission
 	field UnknownRelease bool `json:",omitempty"`
 	field PeerSettlement bool `json:",omitempty"`
+	field PeerRoutes map[string]executor.PeerRoute `json:",omitempty"`
 	field TemplateAdmission bool `json:",omitempty"`
 	field WithoutAdmissionLog bool `json:",omitempty"`
 	field ListSegments bool `json:",omitempty"`
@@ -1002,6 +1014,7 @@ runtime.Store: struct
 	method (*) AdmitInput func(context.Context, runtime.Input) (executor.AdmissionResult, error)
 	method (*) AdmitInvocation func(context.Context, string) (executor.compositionAdmission, error)
 	method (*) AdoptPeerAnswer func(context.Context, executor.ReleaseBasis, executor.PeerEvidence) (executor.PeerAdoption, error)
+	method (*) AdoptStatement func(context.Context, executor.ReleaseBasis, executor.PeerStatement) (executor.PeerAdoption, error)
 	method (*) ApproveContinuation func(context.Context, executor.ContinuationBasis, string) (executor.AdmissionResult, error)
 	method (*) AuthorizeIntent func(context.Context, string) (executor.Authorization, error)
 	method (*) AwaitDispatchQuiescence func(context.Context, executor.DispatchAuthority) (error)

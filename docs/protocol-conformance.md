@@ -35,33 +35,32 @@ A fail is a known gap, never a reason to edit a vector. Vectors change only in a
 The harness is test code only. It changes no runtime code, format or API.
 
 - **Programs.** Each protocol program is translated instruction for instruction, so program counters and history sequence numbers coincide: `request` becomes an adapter `emit` (target = capability, obligation = effect name), `receive` a local-input receive, and `await` the receive of that request's adapter result. Declarations become author metadata. The initial data a vector gives is declared as the program's `Inputs` record, because Go requires one.
-- **Stores** are created in the default production format (list-segment admission-log stores that consume in admission order), or on the release or peer settlement line when the profile asks for those features. Grants become adapter permissions; each declared input obligation gets an input permission.
+- **Stores** are created in the default production format (list-segment admission-log stores that consume in admission order), on the release or peer settlement line when the profile asks for those features. Each store's namespace is derived from its name, because a vector can route to a store it creates later. Grants become adapter permissions; each declared input obligation gets an input permission.
 - **The world** is one scripted adapter per capability. It records every dispatch it receives, the external effect trace, and answers as the vector scripts. Calls are matched by Go's intent identity `["subject",1,sequence,ordinal]`.
 - **Observable state** is read with `Inspect`: runs, calls, observations, admissions and fences. A call with a dispatch record and no result is `unknown`, because Go waits for its adapters inside `Run`, so the harness never sees one in flight.
 - **Crashes** run in a child process that kills itself with SIGKILL at the crash point. Points before or after a commit use temporary SQLite triggers on the child's connection. Send points are in the world adapter. All stores share the child process, so a crash also ends the owner of every other open store. The harness reopens such a store before its next operation, which raises its epoch by one, and says so in the vector's notes.
 - **Corruption** edits Go's tables directly on a store with no owner. A corruption the tables cannot hold, such as a second dispatch record for one call, satisfies the vector (CORRUPT-3).
 - **Invariants.** INV-3 to INV-9, INV-12 and INV-13 are evaluated over the observable state and the trace. INV-2, INV-10, INV-11, INV-14 and INV-15 cannot be checked from what Go exposes. They are noted, not failed, and the step's other expectations still apply.
 
-Where Go has no counterpart for an argument (routes, and at adoption a statement's issuer, subject, obligation or attempt), the harness leaves it out and the vector's notes say so. The vector is then judged by its outcome.
+Where Go has no counterpart for something a vector asks for, the vector's notes say so, and it is judged by its outcome.
 
 ### Results at protocol 0.1.0
 
-37 pass, 15 fail, 0 unsupported. Each failure is filed as an issue (classified under C3, none blocking):
+43 pass, 9 fail, 0 unsupported. The failures are filed as one issue (classified under C3, not blocking):
 
 | Issue | Gap | Failing vectors |
 | --- | --- | --- |
-| [#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113) | The sending side of peer settlement checks no issuer, authority scope, attempt or consistency, has no contested state, and implies release | `peer/adopt-admitted`, `peer/false-fence-counterexample`, `peer/reject-inconsistent-statement`, `peer/reject-stale-attempt`, `peer/reject-wrong-issuer`, `peer/reject-wrong-scope` |
 | [#115](https://github.com/Bourne-Intelligence-Group/alan/issues/115) | Size limits are measured in Go's encoding, with Go's bounds | the nine failing `limits/*` |
 
-Three gaps are fixed on `main` since the first run:
+These gaps are fixed on `main` since the first run:
 
 - [#114](https://github.com/Bourne-Intelligence-Group/alan/issues/114) (ALN-138): an adapter that answers `released_unknown`, `unresolved_duplicate`, `peer_not_applied` or `grant_denied` is recorded as `protocol_invalid`, and `effects/reserved-disposition` passes. An adapter may still answer `schema_invalid`, which reports output it checked itself. An empty disposition means "no result" in Go's adapter interface, so that call stays unknown.
-- [#116](https://github.com/Bourne-Intelligence-Group/alan/issues/116) (ALN-140): an input under an obligation the program does not declare is refused as `schema_invalid` in formats 136–145, and `admit/refusal-reasons` passes. The issue's other differences remain, and no vector fails on them: a Go `receive` matches one exact operation, `ErrLimit` covers both object limits and quotas, validation errors and step faults have no class of their own, and a spent step budget is an error.
+- [#116](https://github.com/Bourne-Intelligence-Group/alan/issues/116) (ALN-140): an input under an obligation the program does not declare is refused as `schema_invalid` in formats 136–157, and `admit/refusal-reasons` passes. The issue's other differences remain, and no vector fails on them: a Go `receive` matches one exact operation, `ErrLimit` covers both object limits and quotas, validation errors and step faults have no class of their own, and a spent step budget is an error.
 - [#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110) (ALN-140): `Replay` and `Open` report a missing row that the store refers to, such as a deleted intent, as `ErrCorrupt`, and `replay/corrupt-deleted-intent` passes.
 
-[#112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), pending inputs consumed in observation-ID order, is fixed in the default production formats (136–145, ALN-136), and `admit/admission-order` passes. Stores on the release and peer settlement lines have no admission log and still consume in ID order. No 0.1.0 vector exercises input order on those lines.
+[#112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), pending inputs consumed in observation-ID order, is fixed in the default production formats (136–145, ALN-136), and `admit/admission-order` passes. Release and peer settlement stores consume in admission order too, in formats 146–157; those in 47–54 keep ID order.
 
-The receiving side of [#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113) is also in place in formats 136–145 (ALN-137): an admission records the sender's attempt, and `Store.FenceStatement` returns the store's complete answer for a key, with its issuer, subject, obligation, payload and attempt. `limits/external-key-identifier`, `peer/reject-mismatched-key` and `peer/reject-other-store-call` pass. The sending side follows.
+[#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113), peer settlement, is fixed in new stores (ALN-137), and every `peer/*` vector passes. An admission records the sender's attempt, `Store.FenceStatement` returns a complete statement, and a store in formats 150–157 has routes, adopts only a statement that applies to the call, keeps contradicting evidence and counts contested calls. Release and peer settlement are independent options. Stores in 51–54, which v0.3 and v0.4 created, keep their earlier rules. Two things are narrower than the protocol: settlement between two stores runs in one direction, which the runtime enforces and the vectors do not cover, and an adoption also needs the run to be waiting at the call's Await.
 
 ## The Go characterization
 

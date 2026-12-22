@@ -38,6 +38,11 @@ func (a releaseAdapter) Execute(_ context.Context, p effects.Prepared) effects.C
 // its Await.
 func releaseFixture(t *testing.T, gap bool, edits ...func(*Provision)) (string, string) {
 	t.Helper()
+	return releaseFixtureIn(t, t.Context(), gap, edits...)
+}
+
+func releaseFixtureIn(t *testing.T, ctx context.Context, gap bool, edits ...func(*Provision)) (string, string) {
+	t.Helper()
 	empty, _ := recordschema.Record{}.Retain()
 	input, _ := (recordschema.Record{"input": {Kind: "string", MaxBytes: 10}}).Retain()
 	output, _ := (recordschema.Record{"answer": {Kind: "string", MaxBytes: 20}}).Retain()
@@ -64,7 +69,7 @@ func releaseFixture(t *testing.T, gap bool, edits ...func(*Provision)) (string, 
 		edit(&p)
 	}
 	path := filepath.Join(t.TempDir(), "release.sqlite")
-	s, err := Create(t.Context(), path, p, DefaultLimits())
+	s, err := Create(ctx, path, p, DefaultLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

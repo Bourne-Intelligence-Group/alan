@@ -34,9 +34,9 @@ const (
 	admissionRecordTag = "alan/admission-record/v1"
 	// admissionRecordTagV2 marks a log that also covers input admissions,
 	// fences and refusals included (ALN-137). Every record's digest binds the
-	// tag, so a store keeps the coverage it was created with. Formats 136-145
-	// use it. Development builds before it made stores in those formats with
-	// the first tag, which stay readable and keep their coverage.
+	// tag, so a store keeps the coverage it was created with. Formats 136-157
+	// use it. Development builds before it made stores in 136-145 with the
+	// first tag, which stay readable and keep their coverage.
 	admissionRecordTagV2 = "alan/admission-record/v2"
 	admissionChainTag    = "alan/admission-chain/v1"
 	admissionSeedTag     = "alan/admission-seed/v1"
@@ -285,6 +285,26 @@ func admissionDigest(ctx context.Context, q queryer, tag, kind, ref string, crea
 	}
 	head := [][]byte{[]byte(tag), []byte(kind), []byte(ref)}
 	var fields [][]byte
+	if record, ok := settlementRecords[kind]; ok {
+		operation, ok := str(0)
+		args := []any{operation}
+		if kind == "conflict" {
+			position, numbered := num(1)
+			ok = ok && numbered
+			args = append(args, position)
+		}
+		if !ok || len(key) != len(args) {
+			return nil, corrupt("admission %s ref %s", kind, ref)
+		}
+		row, found, err := admissionRow(ctx, q, record.row, args...)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, errAdmissionRowMissing
+		}
+		return admissionHash(encodeAdmission(append(head, row...)...)), nil
+	}
 	switch kind {
 	case "store":
 		if len(key) != 0 {
@@ -317,6 +337,13 @@ func admissionDigest(ctx context.Context, q queryer, tag, kind, ref string, crea
 			scopes = encodeAdmission(digest...)
 		}
 		fields = [][]byte{admissionInt(int64(creation)), row[0], row[1], row[2], []byte(line.lineage), comp, rec, scopes}
+		if adoptsStatements(creation) {
+			routes, err := peerRoutesDigestField(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			fields = append(fields, routes)
+		}
 	case "binding":
 		id, ok := str(0)
 		if !ok || len(key) != 1 {
@@ -468,7 +495,11 @@ func createAdmissionTables(ctx context.Context, tx *sql.Tx, stored int) error {
 	}
 	ddl := admissionSchema
 	if admissionTagFor(stored) == admissionRecordTagV2 {
-		ddl = strings.Replace(ddl, "'format'))", "'format','admission'))", 1)
+		kinds := "'format','admission'"
+		for _, kind := range settlementRecordKinds(stored) {
+			kinds += ",'" + kind + "'"
+		}
+		ddl = strings.Replace(ddl, "'format'))", kinds+"))", 1)
 	}
 	if _, err := tx.ExecContext(ctx, ddl); err != nil {
 		return err
@@ -512,6 +543,11 @@ func admissionGate(ctx context.Context, q queryer) error {
 	}
 	if (listTables != 0) != hasListSegments(stored) || (listTables != 0 && listTables != 3) {
 		return fmt.Errorf("format %d and its list-segment tables disagree: %w", stored, ErrVersion)
+	}
+	if routes, err := tableExists(ctx, q, "peer_routes"); err != nil {
+		return err
+	} else if routes != adoptsStatements(stored) {
+		return fmt.Errorf("format %d and its peer routes disagree: %w", stored, ErrVersion)
 	}
 	line, digest := admissionLines[stored]
 	if !digest {
@@ -697,6 +733,16 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 			kind, query string
 			columns     int
 		}{"admission", "SELECT transport_id,0,0 FROM admissions WHERE domain='input'", 1})
+	}
+	for _, kind := range settlementRecordKinds(stored) {
+		columns := 1
+		if kind == "conflict" {
+			columns = 2
+		}
+		covered = append(covered, struct {
+			kind, query string
+			columns     int
+		}{kind, settlementRecords[kind].list, columns})
 	}
 	for _, c := range covered {
 		rows, err := q.QueryContext(ctx, c.query)

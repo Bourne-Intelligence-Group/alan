@@ -28,7 +28,7 @@ receipt:
    (wraps `ErrConflict`). Any store with input admissions can hold fences, so
    B needs no new format. `Inspection.InputFences` lists them.
 2. **A adopts B's answer.** In a store created with `Provision.PeerSettlement`
-   (format 51, or 53 with assets), `Store.AdoptPeerAnswer(ctx, basis,
+   by v0.3 or v0.4 (format 51, or 53 with assets), `Store.AdoptPeerAnswer(ctx, basis,
    PeerEvidence{Key, Answer, Payload, Receipt})` binds the awaited call's
    result to the answer. `admitted` binds a validated result with B's
    payload, checked against the effect's output schema. `refused` and
@@ -86,9 +86,13 @@ knows B's answer, not the original reply.
   (FR-20261212-1), so a later owner cannot adopt such a call early, as for a
   release.
 
-- **Statements and attempts (ALN-137, not a port).** `Store.FenceStatement`,
-  `runtime.PeerStatement` and `Input.Attempt` follow alan-protocol 0.1.0, not
-  research. Research's fence returns no issuer and records no attempt.
+- **Statements, routes and attempts (ALN-137, not a port).** Since v0.5,
+  `Store.FenceStatement`, `Store.AdoptStatement`, `Provision.PeerRoutes` and
+  `Input.Attempt` follow alan-protocol 0.1.0, not research. New peer
+  settlement stores use formats 150–157, which do not imply release. The rest
+  of this note describes 51–54, which keep research's rules: research's fence
+  returns no issuer and records no attempt, and its adoption checks the key and
+  the payload only. [How to use statements](../tool-loop.md#settling-a-send-between-two-stores)
 
 ## Regression cases
 
