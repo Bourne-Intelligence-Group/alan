@@ -164,6 +164,7 @@ func (o *object) index(name string) int {
 	n, err := strconv.ParseUint(number.String(), 10, 64)
 	if err != nil || n > maxStructural {
 		o.fail(invalid("ENC-18", "member %q is not a structural integer", name))
+		return 0
 	}
 	return int(n)
 }
