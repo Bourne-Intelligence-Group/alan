@@ -1,0 +1,223 @@
+{
+  "vector": "v0.1/encoding/program-identity",
+  "title": "A program identity is the tagged hash of the canonical bytes",
+  "summary": "Programs are given as logical documents: the smallest one, one that differs from it only in its outcome, and one that uses every instruction, a schema with every kind, and text that JSON libraries often escape.",
+  "level": "encoding",
+  "clauses": [
+    "ENC-7",
+    "ENC-10",
+    "ENC-11",
+    "ENC-20"
+  ],
+  "depends_on": [],
+  "cases": [
+    {
+      "name": "smallest",
+      "op": "write",
+      "args": {
+        "document": "program",
+        "value": {
+          "semantics": "alan-protocol/program/0.1",
+          "output": {},
+          "inputs": {},
+          "effects": {},
+          "code": [
+            {
+              "op": "end",
+              "outcome": "succeeded"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "result": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}",
+          "length": 122,
+          "identity": "program:enc-1:sha256:fd5d67db8558b8034cb8de36eef01e4c27dc61d6f81de6a66d6e0257349a69d3"
+        }
+      }
+    },
+    {
+      "name": "other-outcome",
+      "op": "write",
+      "args": {
+        "document": "program",
+        "value": {
+          "semantics": "alan-protocol/program/0.1",
+          "output": {},
+          "inputs": {},
+          "effects": {},
+          "code": [
+            {
+              "op": "end",
+              "outcome": "failed"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "result": {
+          "utf8": "{\"code\":[{\"op\":\"end\",\"outcome\":\"failed\"}],\"effects\":{},\"inputs\":{},\"output\":{},\"semantics\":\"alan-protocol/program/0.1\"}",
+          "length": 119,
+          "identity": "program:enc-1:sha256:77189c407c3c57510eec02a94ada9af68ee01fc86408b22275ebcf46753f66fd"
+        }
+      }
+    },
+    {
+      "name": "every-instruction",
+      "op": "write",
+      "args": {
+        "document": "program",
+        "value": {
+          "semantics": "alan-protocol/program/0.1",
+          "output": {
+            "done": {
+              "kind": "bool"
+            }
+          },
+          "inputs": {
+            "order": {
+              "to": {
+                "kind": "str",
+                "max_bytes": 256
+              },
+              "count": {
+                "kind": "int"
+              }
+            }
+          },
+          "effects": {
+            "mail": {
+              "capability": "smtp",
+              "input": {
+                "to": {
+                  "kind": "str",
+                  "max_bytes": 256
+                },
+                "body": {
+                  "kind": "str",
+                  "max_bytes": 65536
+                }
+              },
+              "output": {
+                "id": {
+                  "kind": "str",
+                  "max_bytes": 64,
+                  "allowed": [
+                    "b",
+                    "a"
+                  ]
+                }
+              }
+            }
+          },
+          "code": [
+            {
+              "op": "receive",
+              "obligation": "order",
+              "bind": {
+                "to": "to",
+                "count": "n"
+              }
+            },
+            {
+              "op": "add",
+              "dst": "n",
+              "a": {
+                "ref": "n",
+                "offset": "-9223372036854775808"
+              },
+              "b": {
+                "lit": {
+                  "int": "1"
+                }
+              }
+            },
+            {
+              "op": "branch",
+              "a": {
+                "ref": "n"
+              },
+              "b": {
+                "lit": {
+                  "int": "0"
+                }
+              },
+              "target": 3,
+              "otherwise": 7
+            },
+            {
+              "op": "request",
+              "effect": "mail",
+              "payload": {
+                "to": {
+                  "ref": "to"
+                },
+                "body": {
+                  "lit": {
+                    "str": "<b>caf\u00e9</b> & \u2028"
+                  }
+                }
+              },
+              "dst": "call"
+            },
+            {
+              "op": "await",
+              "effect": "mail",
+              "request": "call",
+              "bind": {
+                "valid": "ok",
+                "id": "id"
+              }
+            },
+            {
+              "op": "set",
+              "dst": "done",
+              "a": {
+                "lit": {
+                  "bool": true
+                }
+              }
+            },
+            {
+              "op": "jump",
+              "target": 8
+            },
+            {
+              "op": "end",
+              "outcome": "failed"
+            },
+            {
+              "op": "end",
+              "outcome": "succeeded"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "result": {
+          "utf8": "{\"code\":[{\"bind\":{\"count\":\"n\",\"to\":\"to\"},\"obligation\":\"order\",\"op\":\"receive\"},{\"a\":{\"offset\":\"-9223372036854775808\",\"ref\":\"n\"},\"b\":{\"lit\":{\"int\":\"1\"}},\"dst\":\"n\",\"op\":\"add\"},{\"a\":{\"ref\":\"n\"},\"b\":{\"lit\":{\"int\":\"0\"}},\"op\":\"branch\",\"otherwise\":7,\"target\":3},{\"dst\":\"call\",\"effect\":\"mail\",\"op\":\"request\",\"payload\":{\"body\":{\"lit\":{\"str\":\"<b>caf\u00e9</b> & \u2028\"}},\"to\":{\"ref\":\"to\"}}},{\"bind\":{\"id\":\"id\",\"valid\":\"ok\"},\"effect\":\"mail\",\"op\":\"await\",\"request\":\"call\"},{\"a\":{\"lit\":{\"bool\":true}},\"dst\":\"done\",\"op\":\"set\"},{\"op\":\"jump\",\"target\":8},{\"op\":\"end\",\"outcome\":\"failed\"},{\"op\":\"end\",\"outcome\":\"succeeded\"}],\"effects\":{\"mail\":{\"capability\":\"smtp\",\"input\":{\"body\":{\"kind\":\"str\",\"max_bytes\":65536},\"to\":{\"kind\":\"str\",\"max_bytes\":256}},\"output\":{\"id\":{\"allowed\":[\"b\",\"a\"],\"kind\":\"str\",\"max_bytes\":64}}}},\"inputs\":{\"order\":{\"count\":{\"kind\":\"int\"},\"to\":{\"kind\":\"str\",\"max_bytes\":256}}},\"output\":{\"done\":{\"kind\":\"bool\"}},\"semantics\":\"alan-protocol/program/0.1\"}",
+          "length": 946,
+          "identity": "program:enc-1:sha256:92edb6fc7e1e7048f08a51f8438f3d4708605217cf2f47373624906432058759"
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.1",
+      "sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699"
+    },
+    "author": "Claude (claude-opus-5-6), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session, encoding round",
+        "model": "claude-sonnet-5-6",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-22-encoding.md"
+      }
+    ]
+  }
+}

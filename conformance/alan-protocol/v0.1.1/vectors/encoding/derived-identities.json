@@ -1,0 +1,134 @@
+{
+  "vector": "v0.1/encoding/derived-identities",
+  "title": "Intent, observation and external-key identities are canonical arrays read as strings",
+  "summary": "Identities are computed from their logical parts, including names with quotes, backslashes, HTML-sensitive characters, a line separator and a noncharacter, and identities nested inside other identities.",
+  "level": "encoding",
+  "clauses": [
+    "ENC-10",
+    "ENC-12",
+    "ENC-13",
+    "ENC-14"
+  ],
+  "depends_on": [],
+  "cases": [
+    {
+      "name": "intent",
+      "op": "identity",
+      "args": {
+        "type": "intent",
+        "subject": "alice",
+        "generation": 1,
+        "sequence": 3,
+        "ordinal": 0
+      },
+      "expect": {
+        "result": {
+          "utf8": "[\"alice\",1,3,0]"
+        }
+      }
+    },
+    {
+      "name": "intent-with-hard-name-and-largest-sequence",
+      "op": "identity",
+      "args": {
+        "type": "intent",
+        "subject": "a\"\\<&\u2028\uffff",
+        "generation": 1,
+        "sequence": 9007199254740991,
+        "ordinal": 0
+      },
+      "expect": {
+        "result": {
+          "utf8": "[\"a\\\"\\\\<&\u2028\uffff\",1,9007199254740991,0]"
+        }
+      }
+    },
+    {
+      "name": "input-observation",
+      "op": "identity",
+      "args": {
+        "type": "observation",
+        "kind": "input",
+        "logical_id": "order-7"
+      },
+      "expect": {
+        "result": {
+          "utf8": "[\"observation\",\"input\",\"order-7\"]"
+        }
+      }
+    },
+    {
+      "name": "input-observation-hard-name",
+      "op": "identity",
+      "args": {
+        "type": "observation",
+        "kind": "input",
+        "logical_id": "a\"\\<&\u2028\uffff"
+      },
+      "expect": {
+        "result": {
+          "utf8": "[\"observation\",\"input\",\"a\\\"\\\\<&\u2028\uffff\"]"
+        }
+      }
+    },
+    {
+      "name": "result-observation",
+      "op": "identity",
+      "args": {
+        "type": "observation",
+        "kind": "adapter",
+        "logical_id": "[\"alice\",1,3,0]"
+      },
+      "expect": {
+        "result": {
+          "utf8": "[\"observation\",\"adapter\",\"[\\\"alice\\\",1,3,0]\"]"
+        }
+      }
+    },
+    {
+      "name": "external-key",
+      "op": "identity",
+      "args": {
+        "type": "external_key",
+        "namespace": "store-a",
+        "intent_identity": "[\"alice\",1,3,0]"
+      },
+      "expect": {
+        "result": {
+          "utf8": "[\"alan-protocol:external-key:enc-1\",\"store-a\",\"[\\\"alice\\\",1,3,0]\"]"
+        }
+      }
+    },
+    {
+      "name": "external-key-hard-names",
+      "op": "identity",
+      "args": {
+        "type": "external_key",
+        "namespace": "a\"\\<&\u2028\uffff",
+        "intent_identity": "[\"a\\\"\\\\<&\u2028\uffff\",1,9007199254740991,0]"
+      },
+      "expect": {
+        "result": {
+          "utf8": "[\"alan-protocol:external-key:enc-1\",\"a\\\"\\\\<&\u2028\uffff\",\"[\\\"a\\\\\\\"\\\\\\\\<&\u2028\uffff\\\",1,9007199254740991,0]\"]"
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.1",
+      "sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699"
+    },
+    "author": "Claude (claude-opus-5-6), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session, encoding round",
+        "model": "claude-sonnet-5-6",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-22-encoding.md"
+      }
+    ]
+  }
+}

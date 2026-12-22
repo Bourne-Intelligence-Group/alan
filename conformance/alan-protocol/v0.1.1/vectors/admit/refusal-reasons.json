@@ -1,0 +1,255 @@
+{
+  "vector": "v0.1/admit/refusal-reasons",
+  "title": "Refusals are recorded, carry the first applicable reason, and create no observation",
+  "summary": "Admits with: a target that does not exist; an obligation the program does not declare; a payload with an undeclared extra field. Then a valid signup is admitted and the run completes. Then a fresh admission to the finished run, which also names an undeclared obligation, is attempted, and the first refused admit is repeated exactly.",
+  "level": "executor",
+  "clauses": [
+    "OP-ADMIT-1",
+    "OP-ADMIT-4",
+    "STATE-15",
+    "VAL-5"
+  ],
+  "depends_on": [],
+  "programs": {
+    "inbox": {
+      "semantics": "alan-protocol/program/0.1",
+      "inputs": {
+        "signup": {
+          "email": {
+            "kind": "str",
+            "max_bytes": 64
+          }
+        }
+      },
+      "effects": {},
+      "output": {
+        "e": {
+          "kind": "str",
+          "max_bytes": 64
+        }
+      },
+      "code": [
+        {
+          "op": "receive",
+          "obligation": "signup",
+          "bind": {
+            "email": "e"
+          }
+        },
+        {
+          "op": "end",
+          "outcome": "succeeded"
+        }
+      ]
+    }
+  },
+  "world": {
+    "answers": []
+  },
+  "steps": [
+    {
+      "op": "create",
+      "store": "A",
+      "args": {
+        "profile": {
+          "version": "0.1",
+          "features": []
+        },
+        "runs": [
+          {
+            "subject": "alice",
+            "program": "inbox",
+            "pc": 0,
+            "data": {}
+          }
+        ],
+        "grants": {
+          "alice": []
+        }
+      },
+      "expect": {
+        "result": {}
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-a",
+        "logical_id": "l-a",
+        "target": "bob",
+        "obligation": "signup",
+        "operation": "submit",
+        "payload": {
+          "email": {
+            "str": "ada@example.org"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "refused",
+          "reason": "target_missing"
+        },
+        "new_observations": []
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-b",
+        "logical_id": "l-b",
+        "target": "alice",
+        "obligation": "other",
+        "operation": "submit",
+        "payload": {
+          "email": {
+            "str": "ada@example.org"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "refused",
+          "reason": "schema_invalid"
+        },
+        "new_observations": []
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-c",
+        "logical_id": "l-c",
+        "target": "alice",
+        "obligation": "signup",
+        "operation": "submit",
+        "payload": {
+          "email": {
+            "str": "ada@example.org"
+          },
+          "name": {
+            "str": "Ada"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "refused",
+          "reason": "schema_invalid"
+        },
+        "new_observations": []
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-1",
+        "logical_id": "signup-ada",
+        "target": "alice",
+        "obligation": "signup",
+        "operation": "submit",
+        "payload": {
+          "email": {
+            "str": "ada@example.org"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "accepted"
+        }
+      }
+    },
+    {
+      "op": "run",
+      "store": "A",
+      "args": {
+        "max_steps": 10
+      },
+      "expect": {
+        "result": {
+          "steps": 2,
+          "quiescent": true
+        }
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-d",
+        "logical_id": "l-d",
+        "target": "alice",
+        "obligation": "other",
+        "operation": "submit",
+        "payload": {
+          "email": {
+            "str": "ada@example.org"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "refused",
+          "reason": "target_closed"
+        },
+        "new_observations": []
+      }
+    },
+    {
+      "op": "admit",
+      "store": "A",
+      "args": {
+        "transport_id": "t-a",
+        "logical_id": "l-a",
+        "target": "bob",
+        "obligation": "signup",
+        "operation": "submit",
+        "payload": {
+          "email": {
+            "str": "ada@example.org"
+          }
+        }
+      },
+      "expect": {
+        "result": {
+          "result": "refused",
+          "reason": "target_missing"
+        },
+        "new_observations": [],
+        "state": {
+          "observations_exactly": true,
+          "observations": [
+            {
+              "observation": {
+                "input": "signup-ada"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "provenance": {
+    "status": "approved",
+    "spec": {
+      "version": "0.1.1",
+      "sha256": "b72e5485d71d2d9407418b1cd45020706e7841e67e789cb34980b6609fd68699"
+    },
+    "author": "Claude (claude-opus-5-5), author session",
+    "reviews": [
+      {
+        "reviewer": "blind agent session g1",
+        "model": "claude-opus-5-5",
+        "blind": true,
+        "agreed": true,
+        "record": "reviews/2026-12-21-initial.md"
+      }
+    ],
+    "notes": "Derived blind against 0.1.0-draft.1; re-pinned to draft.3 by reviews/2026-12-21-round2.md: the draft.2 and draft.3 changes alter no expectation in this vector. Re-pinned to 0.1.0-draft.4 by reviews/2026-12-21-round3.md: the draft.4 changes alter no expectation in this vector. Approved with specification 0.1.0 (decision 0005); re-pinned to it, since decisions 0004 and 0005 alter no expectation in this vector. Re-pinned to 0.1.1 by reviews/2026-12-22-encoding.md: decision 0006 alters no expectation in this vector."
+  }
+}
