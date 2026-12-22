@@ -50,6 +50,10 @@ type ReceiveWait struct {
 	// anyGeneration marks a message receive of a program that follows
 	// generations and names none.
 	anyGeneration bool
+
+	// anyOperation marks a protocol store's receive, which matches an input
+	// under any operation.
+	anyOperation bool
 }
 
 // InspectionFeatures identifies optional protocols actually present in this
@@ -265,6 +269,7 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 		return nil, err
 	}
 	defer tx.Rollback()
+	limits = storeLimits(ctx, tx, limits)
 	s := &ExecutionSnapshot{}
 	if s.Namespace, err = readNamespace(ctx, tx); err != nil {
 		return nil, err
@@ -419,6 +424,14 @@ func (b *inspectionBuilder) buildRuns() error {
 		raw, id := inspectText(r, "bytes"), inspectText(r, "id")
 		if len(raw) > b.limits.MaxProgramBytes {
 			return ErrLimit
+		}
+		if b.limits.protocol != nil {
+			p, err := b.limits.protocol.protocolArtifact(Artifact{ID: id, Semantics: inspectText(r, "semantics"), Bytes: []byte(raw)})
+			if err != nil {
+				return fmt.Errorf("retained program %s: %w", id, errors.Join(ErrCorrupt, err))
+			}
+			b.programs[id] = p
+			continue
 		}
 		var p Program
 		if programHash([]byte(raw)) != id || decode([]byte(raw), &p) != nil || p.Semantics != r["semantics"] {

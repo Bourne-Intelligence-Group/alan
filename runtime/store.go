@@ -43,7 +43,7 @@ func (s *Store) RunProgress(ctx context.Context, options RunOptions) (RunProgres
 // AdmitInput delivers an application event to a declared local input port.
 // Reuse the same transport ID and content for redelivery. Check both the error
 // and the returned admission decision. Call Run to consume an accepted event.
-// When several pending events match one receive, a store in formats 136-157 (the
+// When several pending events match one receive, a store in formats 136-161 (the
 // default since v0.5) consumes the one admitted first; any other store consumes
 // the one whose observation ID sorts first.
 func (s *Store) AdmitInput(ctx context.Context, input Input) (AdmissionResult, error) {
@@ -220,7 +220,7 @@ func (s *Store) AwaitDispatchQuiescence(ctx context.Context, target DispatchAuth
 
 // Commit performs one reduction under the supplied activation authority,
 // selecting the observation ID when required. Run schedules these automatically.
-// In formats 136-157 it returns ErrIneligible when an observation admitted
+// In formats 136-161 it returns ErrIneligible when an observation admitted
 // earlier is still pending and eligible.
 func (s *Store) Commit(ctx context.Context, authority Authority, selected string) (RunState, error) {
 	if err := s.owned(); err != nil {

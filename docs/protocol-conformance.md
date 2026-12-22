@@ -32,14 +32,50 @@ A fail is a known gap, never a reason to edit a vector. Vectors change only in a
 
 ### The canonical encoding
 
-`internal/protocol` reads and writes the protocol's canonical encoding `enc-1`: typed values, program documents, the limits on one object, and program, intent, observation and external-key identities. It refuses any document that is not in canonical form. It passes the six `encoding/*` vectors (83 cases) that protocol 0.1.1 added, in `TestEncodingVectors`. No store uses it yet, so stores keep Go's encoding and identities, and the size-limit vectors below still fail.
+`internal/protocol` reads and writes the protocol's canonical encoding `enc-1`: typed values, program documents, the limits on one object, and program, intent, observation and external-key identities. It refuses any document that is not in canonical form. It passes the six `encoding/*` vectors (83 cases) that protocol 0.1.1 added, in `TestEncodingVectors`. [Protocol stores](#protocol-stores) use it. Every other store keeps Go's encoding and identities.
+
+### Protocol stores
+
+`Provision.Protocol` set to `runtime.ProtocolVersion` (`"0.1"`) creates a store that follows alan-protocol 0.1. The 52 vectors run in these stores. They are for programs that must mean the same thing in every implementation; programs from `author` need the other stores, which are unchanged.
+
+| Format | Created with |
+| --- | --- |
+| 158 | `Protocol` |
+| 159 | `Protocol` and `UnknownRelease` |
+| 160 | `Protocol` and `PeerSettlement` |
+| 161 | `Protocol` and both |
+
+```go
+program, err := runtime.ProtocolProgram(document) // canonical bytes of a program document
+// ...
+store, err := runtime.Create(ctx, path, runtime.Provision{
+	Protocol: runtime.ProtocolVersion,
+	Programs: []runtime.Artifact{program},
+	// Subjects, Runs and Permissions as in any store
+}, runtime.DefaultLimits())
+```
+
+`runtime/protocol_store_test.go` is a complete example. What differs from an ordinary store:
+
+- **Programs** are protocol program documents, retained as their canonical bytes. `ProtocolProgram` refuses a document that is not canonical, not well formed or over a limit.
+- **Identities** are the protocol's: `program:enc-1:sha256:<hex>`, `["alice",1,3,0]` for a call, and the `enc-1` observation and external-key forms.
+- **Limits** are the protocol's (ENC-22): 1 MiB of program, 1 MiB of run data, 256 KiB of payload, 65,536 bytes of string, 256 bytes of identifier, counted in canonical bytes, each inclusive. The `Limits` a caller passes to `Create`, `Open`, `Inspect` or `Replay` do not apply, so two deployments never disagree about whether a store is valid.
+- **Over a limit**, `Create`, `AdmitInput`, `FenceStatement` and `AdoptStatement` return an error matching `fs.ErrInvalid` and change nothing. A step whose successor data or request payload is over a limit is a step fault: `Run` returns an error and the run stays where it was. An adapter answer over a limit is recorded as `schema_invalid`. `Open` and `Replay` report a retained object over a limit as `ErrCorrupt`.
+- **An input needs an operation.** A protocol receive matches any operation, and the store records it.
+- **Not available:** composition, reconciliation, template admission, assets, `WithoutAdmissionLog` and `WithoutListSegments`. `Create` returns `ErrVersion` for each.
+
+Three limits of this runtime to know about:
+
+- An adapter's request wire is at most 1 MiB. An adapter that writes Go's JSON, as `effects.Func` does, writes `<`, `>`, `&` and control characters in six bytes, so a payload near 256 KiB that is mostly those characters can be refused by that adapter.
+- An effect whose output schema declares a field named `valid` or `disposition` is refused, because a result record already has those two fields.
+- The tables are this runtime's own. The protocol does not define a store layout, so another implementation cannot open the file.
 
 ### How the harness maps the protocol onto Go
 
 The harness is test code only. It changes no runtime code, format or API.
 
-- **Programs.** Each protocol program is translated instruction for instruction, so program counters and history sequence numbers coincide: `request` becomes an adapter `emit` (target = capability, obligation = effect name), `receive` a local-input receive, and `await` the receive of that request's adapter result. Declarations become author metadata. The initial data a vector gives is declared as the program's `Inputs` record, because Go requires one.
-- **Stores** are created in the default production format (list-segment admission-log stores that consume in admission order), on the release or peer settlement line when the profile asks for those features. Each store's namespace is derived from its name, because a vector can route to a store it creates later. Grants become adapter permissions; each declared input obligation gets an input permission.
+- **Programs.** Each vector's program is given to `ProtocolProgram` as canonical bytes. The runtime translates it instruction for instruction when it loads it, so program counters and history sequence numbers coincide: `request` becomes an adapter `emit` (target = capability, obligation = effect name), `receive` a local-input receive, and `await` the receive of that request's adapter result. Only the canonical bytes are retained.
+- **Stores** are [protocol stores](#protocol-stores), with release or peer settlement when the profile asks for those features. `TestProtocolVectorsInEveryFormat` also runs each vector with the features it does not ask for. Each store's namespace is derived from its name, because a vector can route to a store it creates later. Grants become adapter permissions; each declared input obligation gets an input permission.
 - **The world** is one scripted adapter per capability. It records every dispatch it receives, the external effect trace, and answers as the vector scripts. Calls are matched by Go's intent identity `["subject",1,sequence,ordinal]`.
 - **Observable state** is read with `Inspect`: runs, calls, observations, admissions and fences. A call with a dispatch record and no result is `unknown`, because Go waits for its adapters inside `Run`, so the harness never sees one in flight.
 - **Crashes** run in a child process that kills itself with SIGKILL at the crash point. Points before or after a commit use temporary SQLite triggers on the child's connection. Send points are in the world adapter. All stores share the child process, so a crash also ends the owner of every other open store. The harness reopens such a store before its next operation, which raises its epoch by one, and says so in the vector's notes.
@@ -50,19 +86,14 @@ Where Go has no counterpart for something a vector asks for, the vector's notes 
 
 ### Results at protocol 0.1.1
 
-Of the 52 vectors that drive a store, 43 pass, 9 fail and 0 are unsupported, as at 0.1.0. The failures are filed as one issue (classified under C3, not blocking):
+All 52 vectors that drive a store pass, in [protocol stores](#protocol-stores). At 0.1.0 and at the first run of 0.1.1, 43 passed; the other nine were the size limits. These gaps are fixed since the first run:
 
-| Issue | Gap | Failing vectors |
-| --- | --- | --- |
-| [#115](https://github.com/Bourne-Intelligence-Group/alan/issues/115) | Size limits are measured in Go's encoding, with Go's bounds | the nine failing `limits/*` |
-
-These gaps are fixed on `main` since the first run:
-
+- [#115](https://github.com/Bourne-Intelligence-Group/alan/issues/115) (ALN-139): protocol stores count each object in canonical bytes against the protocol's limits, and the nine `limits/*` vectors pass. Every other store keeps counting Go's encoding against the caller's `Limits`.
 - [#114](https://github.com/Bourne-Intelligence-Group/alan/issues/114) (ALN-138): an adapter that answers `released_unknown`, `unresolved_duplicate`, `peer_not_applied` or `grant_denied` is recorded as `protocol_invalid`, and `effects/reserved-disposition` passes. An adapter may still answer `schema_invalid`, which reports output it checked itself. An empty disposition means "no result" in Go's adapter interface, so that call stays unknown.
-- [#116](https://github.com/Bourne-Intelligence-Group/alan/issues/116) (ALN-140): an input under an obligation the program does not declare is refused as `schema_invalid` in formats 136–157, and `admit/refusal-reasons` passes. The issue's other differences remain, and no vector fails on them: a Go `receive` matches one exact operation, `ErrLimit` covers both object limits and quotas, validation errors and step faults have no class of their own, and a spent step budget is an error.
+- [#116](https://github.com/Bourne-Intelligence-Group/alan/issues/116) (ALN-140): an input under an obligation the program does not declare is refused as `schema_invalid` in formats 136–157, and `admit/refusal-reasons` passes. In protocol stores a receive matches any operation, and an object over a limit no longer matches `ErrLimit`, which is left for quotas. Two differences remain, and no vector fails on them: a step fault has no public error of its own, and a spent step budget is an error.
 - [#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110) (ALN-140): `Replay` and `Open` report a missing row that the store refers to, such as a deleted intent, as `ErrCorrupt`, and `replay/corrupt-deleted-intent` passes.
 
-[#112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), pending inputs consumed in observation-ID order, is fixed in the default production formats (136–145, ALN-136), and `admit/admission-order` passes. Release and peer settlement stores consume in admission order too, in formats 146–157; those in 47–54 keep ID order.
+[#112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), pending inputs consumed in observation-ID order, is fixed in the default production formats (136–145, ALN-136), and `admit/admission-order` passes. Release and peer settlement stores consume in admission order too, in formats 146–157; those in 47–54 keep ID order. The formats named in this list are where each fix first applied; protocol stores have all of them.
 
 [#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113), peer settlement, is fixed in new stores (ALN-137), and every `peer/*` vector passes. An admission records the sender's attempt, `Store.FenceStatement` returns a complete statement, and a store in formats 150–157 has routes, adopts only a statement that applies to the call, keeps contradicting evidence and counts contested calls. Release and peer settlement are independent options. Stores in 51–54, which v0.3 and v0.4 created, keep their earlier rules. Two things are narrower than the protocol: settlement between two stores runs in one direction, which the runtime enforces and the vectors do not cover, and an adoption also needs the run to be waiting at the call's Await.
 

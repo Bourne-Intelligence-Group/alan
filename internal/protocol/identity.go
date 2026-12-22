@@ -3,6 +3,7 @@ package protocol
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strconv"
 )
 
@@ -55,4 +56,45 @@ func stringArray(parts ...string) (string, error) {
 		}
 	}
 	return string(append(b, ']')), nil
+}
+
+// CheckTransportIdentity applies the identifier limit to a transport identity.
+// An external key is exempt when the identifiers it is made of are within the
+// limit (ENC-24).
+func CheckTransportIdentity(s string) error {
+	err := CheckIdentifier(s)
+	if err == nil {
+		return nil
+	}
+	var parts []string
+	var intent []json.RawMessage
+	var subject string
+	var numbers [3]int64
+	if json.Unmarshal([]byte(s), &parts) != nil || len(parts) != 3 || parts[0] != externalKeyTag || CheckIdentifier(parts[1]) != nil ||
+		json.Unmarshal([]byte(parts[2]), &intent) != nil || len(intent) != 4 || json.Unmarshal(intent[0], &subject) != nil || CheckIdentifier(subject) != nil {
+		return err
+	}
+	for i := range numbers {
+		if json.Unmarshal(intent[i+1], &numbers[i]) != nil {
+			return err
+		}
+	}
+	// Only the canonical spelling is an external key.
+	id, e := IntentIdentity(subject, numbers[0], numbers[1], numbers[2])
+	if e != nil || id != parts[2] {
+		return err
+	}
+	if key, e := ExternalKey(parts[1], id); e != nil || key != s {
+		return err
+	}
+	return nil
+}
+
+// CheckStructural checks a number that is written as a JSON number, such as
+// an attempt epoch (ENC-18).
+func CheckStructural(n int64) error {
+	if n < 0 || n > maxStructural {
+		return invalid("ENC-18", "%d is not a structural integer", n)
+	}
+	return nil
 }

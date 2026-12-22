@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Bourne-Intelligence-Group/alan/internal/protocol"
 	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 	"io"
 	"math"
@@ -41,6 +42,9 @@ type Program struct {
 	Semantics string
 	Code      []Instruction
 	Author    *ProgramMetadata `json:",omitempty"`
+	// protocol marks a program lowered from a protocol document
+	// (protocol_program.go), which was checked in full when it was decoded.
+	protocol bool
 }
 type Instruction struct {
 	Op                string
@@ -96,7 +100,11 @@ type Reduction struct {
 
 // Limits are operational byte bounds. MaxOutputBytes covers the complete JSON
 // intent array for one reduction, including descriptor metadata and delimiters.
-type Limits struct{ MaxProgramBytes, MaxDataBytes, MaxObservationBytes, MaxOutputBytes int }
+type Limits struct {
+	MaxProgramBytes, MaxDataBytes, MaxObservationBytes, MaxOutputBytes int
+	// protocol is set for a protocol store only, by storeLimits and Create.
+	protocol *protocolProfile
+}
 
 func DefaultLimits() Limits {
 	return Limits{MaxProgramBytes: 1 << 20, MaxDataBytes: 1 << 20, MaxObservationBytes: 1 << 20, MaxOutputBytes: 1 << 20}
@@ -130,6 +138,9 @@ func decode(b []byte, v any) error {
 	return nil
 }
 func validateProgram(p Program) error {
+	if p.protocol {
+		return nil
+	}
 	if !supportedSemantics(p.Semantics) {
 		return ErrVersion
 	}
@@ -306,6 +317,11 @@ func validateProjection(s Projection, p Program, l Limits) error {
 	if err := validateCursors(p, s); err != nil {
 		return err
 	}
+	if p.protocol {
+		if err := checkProtocolValues(s.Data, protocol.MaxDataBytes); err != nil {
+			return err
+		}
+	}
 	return checkSize(s, l.MaxDataBytes)
 }
 
@@ -322,8 +338,10 @@ func validateReductionInput(p Program, s Projection, id RunID, seq int64, l Limi
 	if err := validateProgram(p); err != nil {
 		return err
 	}
-	if err := checkSize(p, l.MaxProgramBytes); err != nil {
-		return err
+	if !p.protocol {
+		if err := checkSize(p, l.MaxProgramBytes); err != nil {
+			return err
+		}
 	}
 	if err := validateProjection(s, p, l); err != nil {
 		return err
@@ -400,6 +418,12 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 		}
 		if err := checkSize(o, l.MaxObservationBytes); err != nil {
 			return Reduction{}, fmt.Errorf("%w: %w", ErrIneligible, err)
+		}
+		if p.protocol {
+			if err := receiveProtocol(p, in, s, *o, &next); err != nil {
+				return Reduction{}, err
+			}
+			break
 		}
 		m := in.Match
 		source, err := stringOperand(m.Source, s.Data)
@@ -479,8 +503,11 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 		if err != nil {
 			return Reduction{}, err
 		}
-		key, _ := json.Marshal([]any{id.Subject, id.Generation, seq, 0})
-		intent := Intent{ID: string(key), Run: id, Sequence: seq, Ordinal: 0, Kind: e.Kind, Target: target, Generation: gen, Obligation: ob, Payload: map[string]Value{}, Authority: e.Authority}
+		key, err := p.intentID(id, seq)
+		if err != nil {
+			return Reduction{}, err
+		}
+		intent := Intent{ID: key, Run: id, Sequence: seq, Ordinal: 0, Kind: e.Kind, Target: target, Generation: gen, Obligation: ob, Payload: map[string]Value{}, Authority: e.Authority}
 		if e.Authority != nil {
 			u := *e.Authority
 			intent.Authority = &u
@@ -494,6 +521,11 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 		}
 		if err := validateAuthorIntent(p, intent); err != nil {
 			return Reduction{}, err
+		}
+		if p.protocol {
+			if err := checkProtocolValues(intent.Payload, protocol.MaxPayloadBytes); err != nil {
+				return Reduction{}, fmt.Errorf("request payload: %w", err)
+			}
 		}
 		for k, v := range in.Updates {
 			if k == "" || k == in.Dst {

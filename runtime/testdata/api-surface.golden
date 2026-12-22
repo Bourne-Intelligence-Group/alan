@@ -982,6 +982,7 @@ runtime.Provision: struct
 	field WithoutAdmissionLog bool `json:",omitempty"`
 	field ListSegments bool `json:",omitempty"`
 	field WithoutListSegments bool `json:",omitempty"`
+	field Protocol string `json:",omitempty"`
 
 runtime.RunOptions: struct
 	field Adapters map[string]effects.Adapter
