@@ -7,14 +7,16 @@ import (
 	"strings"
 )
 
-func readWait(m *Match, p Projection) *ReceiveWait {
-	w := &ReceiveWait{Kind: m.Kind, Provenance: m.Provenance}
+func readWait(program Program, m *Match, p Projection) *ReceiveWait {
+	w := &ReceiveWait{Kind: m.Kind, Provenance: m.Provenance, anyGeneration: anyGenerationMatch(program, *m)}
 	var err error
 	if w.Source, err = stringOperand(m.Source, p.Data); err != nil {
 		return w
 	}
-	if w.SourceGeneration, err = intOperand(m.Generation, p.Data); err != nil {
-		return w
+	if !w.anyGeneration {
+		if w.SourceGeneration, err = intOperand(m.Generation, p.Data); err != nil {
+			return w
+		}
 	}
 	if w.Obligation, err = stringOperand(m.Obligation, p.Data); err != nil {
 		return w
@@ -27,7 +29,7 @@ func readWait(m *Match, p Projection) *ReceiveWait {
 }
 
 func (w *ReceiveWait) matches(o Observation) bool {
-	return w.Resolved && w.Kind == o.Kind && w.Provenance == o.Provenance && w.Source == o.Source && w.SourceGeneration == o.SourceGeneration && w.Obligation == o.Obligation && w.OperationID == o.Operation
+	return w.Resolved && w.Kind == o.Kind && w.Provenance == o.Provenance && w.Source == o.Source && (w.anyGeneration || w.SourceGeneration == o.SourceGeneration) && w.Obligation == o.Obligation && w.OperationID == o.Operation
 }
 
 func (b *inspectionBuilder) buildHistory() error {
@@ -179,7 +181,7 @@ func (b *inspectionBuilder) buildHistory() error {
 		if p.Status == "open" {
 			run.Instruction = inst.Op
 			if inst.Match != nil && inst.Op == "receive" {
-				run.Wait = readWait(inst.Match, p)
+				run.Wait = readWait(b.resolved[run.ID], inst.Match, p)
 			}
 		}
 	}
@@ -194,8 +196,9 @@ func (b *inspectionBuilder) checkSelections() error {
 		o := b.observations[step.SelectedObservationID]
 		pre := b.before[step.ReductionRef]
 		next := b.after[step.ReductionRef]
-		in := b.resolved[step.Run].Code[pre.PC]
-		if o == nil || o.Run != step.Run || o.SelectedAt == nil || *o.SelectedAt != step.ReductionRef || !readWait(in.Match, pre).matches(o.Observation) {
+		program := b.resolved[step.Run]
+		in := program.Code[pre.PC]
+		if o == nil || o.Run != step.Run || o.SelectedAt == nil || *o.SelectedAt != step.ReductionRef || !readWait(program, in.Match, pre).matches(o.Observation) {
 			return corrupt("wrong original selected at %+v", step.ReductionRef)
 		}
 		for field, dst := range in.Bind {
@@ -206,6 +209,9 @@ func (b *inspectionBuilder) checkSelections() error {
 				continue
 			}
 			v, ok := o.Payload[field]
+			if field == SourceGenerationBinding {
+				v, ok = Int(o.SourceGeneration), true
+			}
 			bound, present := next.Data[dst]
 			if !ok || !present || !bound.Equal(v) {
 				return corrupt("selected observation binding %+v", step.ReductionRef)

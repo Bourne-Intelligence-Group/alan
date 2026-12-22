@@ -39,12 +39,17 @@ const MaxHistoryPage = 1000
 
 // ReceiveWait identifies the exact receive contract at the current instruction.
 // Resolved is false when a dynamic operand cannot be read from the retained data.
+// SourceGeneration is zero when the receive matches any generation of Source.
 type ReceiveWait struct {
 	Kind, Provenance, Source string
 	SourceGeneration         int64
 	Obligation, OperationID  string
 	Resolved                 bool
 	MatchingObservationIDs   []string
+
+	// anyGeneration marks a message receive of a program that follows
+	// generations and names none.
+	anyGeneration bool
 }
 
 // InspectionFeatures identifies optional protocols actually present in this
