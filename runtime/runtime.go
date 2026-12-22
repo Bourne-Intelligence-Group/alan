@@ -345,7 +345,8 @@ var ErrLimit = executor.ErrLimit
 // ErrVersion identifies an unsupported format, semantics, or optional protocol.
 var ErrVersion = executor.ErrVersion
 
-// ErrCorrupt indicates an integrity violation in retained evidence.
+// ErrCorrupt indicates an integrity violation in retained evidence, including
+// a row that the store refers to and no longer has.
 var ErrCorrupt = executor.ErrCorrupt
 
 // ErrConflict indicates that a supplied identity or decision conflicts with existing evidence.

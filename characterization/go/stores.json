@@ -135,7 +135,7 @@
       "go_observed": {
         "accepted": false,
         "errors": [
-          "invalid"
+          "corrupt"
         ]
       },
       "id": "store/welcome-delivered/intent-delete",
@@ -261,7 +261,7 @@
       "go_observed": {
         "accepted": false,
         "errors": [
-          "invalid"
+          "corrupt"
         ]
       },
       "id": "store/welcome-unknown/intent-delete",
@@ -387,7 +387,7 @@
       "go_observed": {
         "accepted": false,
         "errors": [
-          "invalid"
+          "corrupt"
         ]
       },
       "id": "store/welcome-refused/intent-delete",

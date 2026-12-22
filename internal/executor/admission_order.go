@@ -88,6 +88,14 @@ func consumesInAdmissionOrder(physical int) bool {
 	return ok
 }
 
+// refusesUndeclaredInput reports whether a format refuses an input under an
+// obligation the target's program does not declare as schema_invalid, the
+// reason alan-protocol 0.1.0 gives (OP-ADMIT-1, ALN-140). Earlier formats
+// refuse it as route_denied, because no input permission names it, and
+// versions that read them accept no other reason. An obligation the program
+// declares but nobody granted is route_denied in every format.
+func refusesUndeclaredInput(physical int) bool { return consumesInAdmissionOrder(physical) }
+
 // pendingObservationsIndex keeps the order check of Commit proportional to a
 // run's pending observations rather than to everything it ever received.
 const pendingObservationsIndex = `CREATE INDEX observations_pending ON observations(subject,generation) WHERE consumed_sequence IS NULL`

@@ -4,8 +4,8 @@
   "protocol_commit": "8287c8867f449b53d744ef5deaf180dfdf6bdb76",
   "spec_sha256": "873936e13ea11f8546f3b99ce99ae1c249aece883425745939f6359f3fb4674c",
   "summary": {
-    "fail": 21,
-    "pass": 31,
+    "fail": 18,
+    "pass": 34,
     "unsupported": 0
   },
   "vectors": [
@@ -41,9 +41,7 @@
     },
     {
       "vector": "v0.1/admit/refusal-reasons",
-      "verdict": "fail",
-      "step": 2,
-      "detail": "expected result {\"reason\":\"schema_invalid\",\"result\":\"refused\"}, got {\"reason\":\"route_denied\",\"result\":\"refused\"}",
+      "verdict": "pass",
       "notes": [
         "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
       ]
@@ -131,9 +129,7 @@
     },
     {
       "vector": "v0.1/effects/reserved-disposition",
-      "verdict": "fail",
-      "step": 2,
-      "detail": "state runs alice data: expected {\"d\":{\"str\":\"protocol_invalid\"},\"e\":{\"str\":\"ada@example.org\"},\"mid\":{\"str\":\"\"},\"ok\":{\"bool\":false},\"r\":{\"intent_identity_of\":{\"ordinal\":0,\"sequence\":2,\"store\":\"A\",\"subject\":\"alice\"}}}, got {\"d\":{\"str\":\"released_unknown\"},\"e\":{\"str\":\"ada@example.org\"},\"mid\":{\"str\":\"\"},\"ok\":{\"bool\":false},\"r\":{\"str\":\"[\\\"alice\\\",1,2,0]\"}}",
+      "verdict": "pass",
       "notes": [
         "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
       ]
@@ -384,9 +380,7 @@
     },
     {
       "vector": "v0.1/replay/corrupt-deleted-intent",
-      "verdict": "fail",
-      "step": 5,
-      "detail": "expected error corrupt, got unclassified (sql: no rows in result set)",
+      "verdict": "pass",
       "notes": [
         "This runtime's receive matches an exact operation, while a protocol receive matches any operation; inputs are admitted with an empty operation, so the operation is not recorded or compared."
       ]

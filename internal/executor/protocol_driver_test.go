@@ -273,7 +273,9 @@ func (h *pHarness) runStep(i int, step map[string]any) {
 	if inv, ok := expect["invariants"]; ok && h.st.Fail == nil {
 		h.checkInvariants(op, store, inv.([]any), inspectBefore)
 	}
-	if h.st.Fail == nil && op != "create" && op != "corrupt" {
+	// A store refused as corrupt has no call states to carry to the next
+	// boundary, and Inspect may refuse to read it at all.
+	if h.st.Fail == nil && op != "create" && op != "corrupt" && out.class != "corrupt" {
 		h.recordCalls(store)
 	}
 }

@@ -24,7 +24,7 @@
     },
     {
       "file": "stores.json",
-      "sha256": "2ca955e5500105c3d8ca1abf3074358e44db4a39a09f06e98d982f74e8c03d49",
+      "sha256": "07f9f1eb8b61ecc84a90f5026bff47ddc96af56e9d6b66198a1cabd6e7e4b134",
       "suite": "stores",
       "vectors": 28
     }

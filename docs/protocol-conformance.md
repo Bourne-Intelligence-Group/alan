@@ -46,15 +46,18 @@ Where Go has no counterpart for an argument (an admission's attempt epoch, route
 
 ### Results at protocol 0.1.0
 
-31 pass, 21 fail, 0 unsupported. Each failure is filed as an issue (classified under C3, none blocking):
+34 pass, 18 fail, 0 unsupported. Each failure is filed as an issue (classified under C3, none blocking):
 
 | Issue | Gap | Failing vectors |
 | --- | --- | --- |
 | [#113](https://github.com/Bourne-Intelligence-Group/alan/issues/113) | Peer settlement has no attempt epoch, authority scope, consistency check or contested state, and implies release | `peer/*` except `adopt-fenced` and `fence-unseen-key`; `limits/external-key-identifier` |
-| [#114](https://github.com/Bourne-Intelligence-Group/alan/issues/114) | An adapter can return a reserved disposition | `effects/reserved-disposition` |
-| [#115](https://github.com/Bourne-Intelligence-Group/alan/issues/115) | Size limits are measured in Go's encoding, with Go's bounds | the other eight `limits/*` |
-| [#116](https://github.com/Bourne-Intelligence-Group/alan/issues/116) | Refusal reasons and error classes | `admit/refusal-reasons` |
-| [#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110) | A deleted intent row is not classified as corruption | `replay/corrupt-deleted-intent` |
+| [#115](https://github.com/Bourne-Intelligence-Group/alan/issues/115) | Size limits are measured in Go's encoding, with Go's bounds | the other nine failing `limits/*` |
+
+Three gaps are fixed on `main` since the first run:
+
+- [#114](https://github.com/Bourne-Intelligence-Group/alan/issues/114) (ALN-138): an adapter that answers `released_unknown`, `unresolved_duplicate`, `peer_not_applied` or `grant_denied` is recorded as `protocol_invalid`, and `effects/reserved-disposition` passes. An adapter may still answer `schema_invalid`, which reports output it checked itself. An empty disposition means "no result" in Go's adapter interface, so that call stays unknown.
+- [#116](https://github.com/Bourne-Intelligence-Group/alan/issues/116) (ALN-140): an input under an obligation the program does not declare is refused as `schema_invalid` in formats 136–145, and `admit/refusal-reasons` passes. The issue's other differences remain, and no vector fails on them: a Go `receive` matches one exact operation, `ErrLimit` covers both object limits and quotas, validation errors and step faults have no class of their own, and a spent step budget is an error.
+- [#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110) (ALN-140): `Replay` and `Open` report a missing row that the store refers to, such as a deleted intent, as `ErrCorrupt`, and `replay/corrupt-deleted-intent` passes.
 
 [#112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), pending inputs consumed in observation-ID order, is fixed in the default production formats (136–145, ALN-136), and `admit/admission-order` passes. Stores on the release and peer settlement lines have no admission log and still consume in ID order. No 0.1.0 vector exercises input order on those lines.
 
@@ -88,5 +91,5 @@ Each of these is Go's current behavior, pinned by a characterization file. The s
 
 Found while building the characterization and tracked separately. They are not fixed by the specification work:
 
-- A deleted intent row makes `Replay` fail without classifying the error as corruption ([#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110)).
+- A deleted intent row made `Replay` fail without classifying the error as corruption ([#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110)). Fixed by ALN-140.
 - The format registry and the README still describe list segments as opt-in ([#111](https://github.com/Bourne-Intelligence-Group/alan/issues/111)).

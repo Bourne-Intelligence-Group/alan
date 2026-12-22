@@ -77,7 +77,18 @@ type retainedIntent struct {
 // validateLedger reconstructs ordinary computation. Future lifecycle operations
 // must separately reconcile authority-caused closure and successor creation here;
 // a projection mismatch is never treated as an acceptable lifecycle shortcut.
+//
+// Every query in here for one row follows a reference the store itself holds,
+// so a missing row that no check explained first is corruption.
 func validateLedger(ctx context.Context, q queryer, limits Limits) (ReplayReport, error) {
+	report, err := validateLedgerRows(ctx, q, limits)
+	if errors.Is(err, sql.ErrNoRows) && !errors.Is(err, ErrCorrupt) {
+		err = fmt.Errorf("%w: a retained row refers to a missing row: %w", ErrCorrupt, err)
+	}
+	return report, err
+}
+
+func validateLedgerRows(ctx context.Context, q queryer, limits Limits) (ReplayReport, error) {
 	stored, err := storedSchemaNumber(ctx, q)
 	if err != nil {
 		return ReplayReport{}, err

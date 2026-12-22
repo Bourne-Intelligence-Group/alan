@@ -372,6 +372,21 @@ func authorAdmissionValid(p Program, d AdmissionDescriptor) bool {
 	return false
 }
 
+// undeclaredInput reports whether d is an input under an obligation that the
+// program's author metadata does not declare. A program without metadata
+// declares nothing, so nothing can be said about its inputs.
+func undeclaredInput(p Program, d AdmissionDescriptor) bool {
+	if p.Author == nil || d.Kind != "input" {
+		return false
+	}
+	for _, port := range p.Author.Ports {
+		if port.ReceiveUsed && port.Local && port.Peer == d.Source.Subject && port.Obligation == d.Obligation {
+			return false
+		}
+	}
+	return true
+}
+
 func metadataHasCollections(m *ProgramMetadata) bool {
 	if len(m.Collections) > 0 || m.Inputs.Record.HasCollections() || m.Outputs.Record.HasCollections() {
 		return true

@@ -581,6 +581,25 @@ func checkCandidateMetadata(c effects.Candidate) error {
 	return nil
 }
 
+// runtimeDisposition reports a disposition that only the runtime assigns: a
+// denied grant, a refused duplicate, a release or a peer settlement. An adapter
+// that answers with one would make its result look like a decision this store
+// made, so the answer is recorded as "protocol_invalid" (alan-protocol 0.1.0
+// EFF-5, EFF-8). The retained candidate carries the replaced disposition too,
+// which is a result every version of the format can already hold and replay.
+// Results recorded before this check keep the disposition they have.
+//
+// The other reserved names stay an adapter's to use: "validated" is checked
+// against the output schema, and "schema_invalid" and "protocol_invalid" are
+// how an adapter reports output it could not accept.
+func runtimeDisposition(d string) bool {
+	switch d {
+	case "grant_denied", duplicateDisposition, releasedDisposition, peerNotAppliedDisposition:
+		return true
+	}
+	return false
+}
+
 func (s *Store) recordAdapterResult(ctx context.Context, a AdapterAttempt, c effects.Candidate) (AdapterResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -634,6 +653,9 @@ func (s *Store) recordAdapterResult(ctx context.Context, a AdapterAttempt, c eff
 	}
 	if e = checkCandidateMetadata(c); e != nil {
 		return r, e
+	}
+	if a.Allowed && runtimeDisposition(c.Disposition) {
+		c.Disposition = "protocol_invalid"
 	}
 	values, d := effects.Result(a.Prepared.Request.Output.Record, c)
 	// Build the retained copy using the same JSON representation as historical
