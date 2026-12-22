@@ -419,6 +419,15 @@ adoption, err := a.AdoptPeerAnswer(ctx, basis, runtime.PeerEvidence{
   known not-applied result (`valid=false`, disposition `peer_not_applied`).
   The program decides what to do next; a retry, even a byte-identical one, is
   a new send, which a release would refuse.
+- **B can record and state the attempt.** An adapter reads the attempt it is
+  making from `effects.Attempt(ctx)` and passes it as
+  `runtime.Input.Attempt`; B then keeps it with the admission.
+  `b.FenceStatement(ctx, key)` fences like `FenceInput` and returns B's whole
+  answer as a `runtime.PeerStatement`: B's namespace, the key, the answer, and
+  what B admitted or refused, with its payload and attempt. B needs a store in
+  formats 136–145 (the default since v0.5) to record an attempt. Older formats
+  refuse a nonzero one with `ErrVersion`. `AdoptPeerAnswer` does not check the
+  attempt or the issuer.
 - **B never answers "absent".** A message still in flight could land after
   that answer. A fenced key refuses every later `AdmitInput` with
   `ErrInputFenced`.

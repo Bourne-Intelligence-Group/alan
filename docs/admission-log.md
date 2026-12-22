@@ -8,6 +8,7 @@ From v0.3, a new store keeps an **admission log**: a SHA-256 hash chain, written
 - every run's program binding, initial projection, origin and composition membership;
 - every committed history row;
 - every composition binding;
+- in formats 136–145, every input admission: accepted, refused, and [fences](tool-loop.md);
 - the store's own profile: namespace, format, composition and reconciliation profiles, and for an asset-scoped store the digest of its asset scopes;
 - every receipt-conflict promotion of the format.
 
@@ -85,6 +86,8 @@ When several pending observations could satisfy one receive, the store has to pi
 Every other format consumes the eligible observation whose ID sorts first, which follows the spelling of the sender's `LogicalID` rather than arrival. That includes stores created before v0.5, stores created with `WithoutListSegments` or `WithoutAdmissionLog`, and the lines without a log form (release and peer settlement among them). Such a store keeps ID order for its whole life, because the rule decides which history it computes. If order matters to an application on one of those lines, admit one input at a time and run the store in between.
 
 Formats 136–145 also differ in one refusal reason. An input under an obligation that the target's program does not declare is refused as `schema_invalid`; every other format says `route_denied`, because no input permission names it. An obligation the program declares but the provision did not grant is `route_denied` in every format.
+
+These formats also log every **input admission**, not only the observation an accepted one creates. A refusal or a fence creates no observation, so in any other format a deleted fence goes unnoticed, and the store would then admit an input under a key it had promised never to admit. Here `Replay` and `Open` fail with `ErrCorrupt`. The record binds the whole admission, including the `Input.Attempt` another store's call carried, and only these formats accept a nonzero attempt. A store that a development build made in 136–145 before this coverage (record tag `alan/admission-record/v1` in `admission_profile`) still opens and replays with the coverage it was created with, and refuses an attempt with `ErrVersion`. No release made such a store.
 
 The order rule is alan-protocol 0.1.0's (OP-RUN-3, REPLAY-10, INV-14). [Protocol conformance](protocol-conformance.md)
 

@@ -90,7 +90,15 @@ func readProfileTags(t *testing.T, q queryer) (recordTag, chainTag string, seed 
 	if err := q.QueryRowContext(t.Context(), "SELECT record_tag,chain_tag,seed FROM admission_profile WHERE singleton=1").Scan(&recordTag, &chainTag, &seed); err != nil {
 		t.Fatal(err)
 	}
-	if recordTag != "alan/admission-record/v1" || chainTag != "alan/admission-chain/v1" {
+	stored, err := physicalSchemaNumber(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "alan/admission-record/v1"
+	if stored >= 136 {
+		want = "alan/admission-record/v2"
+	}
+	if recordTag != want || chainTag != "alan/admission-chain/v1" {
 		t.Fatalf("unexpected tags %q %q", recordTag, chainTag)
 	}
 	return recordTag, chainTag, seed
