@@ -22,7 +22,7 @@ gitleaks git --redact --config .gitleaks.toml --log-opts=origin/main..HEAD .   #
 
 Supply-chain checks (license policy, secret scan, SBOM, Dependabot) are described in `docs/releases/supply-chain.md`. Never add a `.gitleaksignore` entry or allowlist without checking the finding by hand.
 
-Most crash, continuation and format tests sit behind the `integration` tag. CI also runs `-race` in shards. `examples/outing-planner` is slow under race and integration together, so run that pairing only when the change touches it.
+Most crash, continuation and format tests sit behind the `integration` tag. CI also runs `-race`: on each pull request for the packages with concurrent code, and over every package weekly and on demand (`.github/workflows/race.yml`). Run the full one on the branch when a change adds concurrency outside the packages the pull request job lists. `examples/outing-planner` is slow under race and integration together, so run that pairing only when the change touches it.
 
 ## Rules
 

@@ -21,7 +21,7 @@ This states what is tested today; it is not a support promise beyond that.
 
 | Platform | Status |
 | --- | --- |
-| Linux, amd64 | Every pull request runs the full CI suite (build, vet, ordinary and integration tests, race detector, packaged consumer and tutorial checks) on GitHub's Ubuntu runners. |
+| Linux, amd64 | Every pull request runs the full CI suite (build, vet, ordinary and integration tests, race detector on the packages with concurrent code, packaged consumer and tutorial checks) on GitHub's Ubuntu runners. The race detector runs over every package weekly and before a release. |
 | macOS | Used for development and release work, and some tests have Darwin-specific cases. Not run in CI. |
 | Windows | Not supported. ALAN needs a Unix filesystem with working locks. |
 
