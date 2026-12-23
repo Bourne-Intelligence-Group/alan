@@ -95,6 +95,18 @@ If the function returns fields that break the declared output, the store retains
 - a program must not repeat an action because it saw `schema_invalid`;
 - declare the longest value the provider documents, and return an ordinary error if you cannot represent what it sent.
 
+Text that is not valid UTF-8 is treated the same way, because JSON cannot keep it: ALAN records `schema_invalid` instead of a changed copy. If a provider can send other encodings, convert them in the function.
+
+### A result can be too large to keep
+
+A result is retained twice, as the adapter sent it and as the program sees it, in JSON, and the whole record must fit `Limits.MaxObservationBytes` (1 MiB by default). That leaves about 512 KiB for plain text, and about 85 KiB for text that JSON writes in six bytes for each byte, such as `<` or a control character. Multibyte characters take their UTF-8 size.
+
+A result over the bound is not cut short and not recorded. `Run` returns an error that names the effect and the sizes, and **the call stays unresolved although it was made**. To avoid that:
+
+- declare output fields no longer than you need, and keep large documents outside the store with a reference in the result;
+- in a test, call `runtime.OversizedResults(provision, limits)`. It lists the effects whose declared output could exceed the bound. It is advice, and `Create` accepts such a program;
+- or raise `MaxObservationBytes`, for every call that creates, opens, inspects or replays the store.
+
 ### Cancellation is not proof
 
 When `ctx` ends, because of `RunOptions.ExternalTimeout` or an interrupt, your side stops waiting. The provider does not know, and may finish the work. Return the context error as it is.

@@ -85,6 +85,26 @@ var ErrUsage = errors.New("usage")
 // ErrRejected reports an input that the runtime refused to admit.
 var ErrRejected = errors.New("input rejected")
 
+// The errors of a strict run (run --strict, or Outcome). When several apply,
+// the first in this order is reported.
+var (
+	// ErrUnresolved: a call may have acted and has no retained result. Main
+	// exits 4.
+	ErrUnresolved = errors.New("unresolved")
+	// ErrFailed: a run ended, but not in success. Main exits 3.
+	ErrFailed = errors.New("failed")
+	// ErrIncomplete: a run is still open or a request has not been sent, and
+	// nothing else is wrong. Main exits 5.
+	ErrIncomplete = errors.New("incomplete")
+)
+
+// Exit statuses that Main uses only for run --strict.
+const (
+	ExitFailed     = 3
+	ExitUnresolved = 4
+	ExitIncomplete = 5
+)
+
 // Usage returns the command summary for the hooks that are set.
 func (a App) Usage() string {
 	name := a.Name
@@ -95,7 +115,7 @@ func (a App) Usage() string {
 	if a.Input != nil {
 		lines = append(lines, "  "+name+" admit STORE [ARGS...]")
 	}
-	lines = append(lines, "  "+name+" run [--events text|json] STORE [ARGS...]")
+	lines = append(lines, "  "+name+" run [--strict] [--events text|json] STORE [ARGS...]")
 	if a.Approvals {
 		lines = append(lines, "  "+name+" approve STORE [--run SUBJECT] [NOTE]", "  "+name+" deny STORE [--run SUBJECT] [NOTE]")
 	}
@@ -104,7 +124,9 @@ func (a App) Usage() string {
 }
 
 // Main runs the command in os.Args and exits. It exits 2 for a usage error,
-// 130 after an interrupt and 1 for any other error.
+// 130 after an interrupt and 1 for any other error. An ordinary run exits 0
+// when it stops cleanly, whatever became of the agents; run --strict exits
+// ExitFailed, ExitUnresolved or ExitIncomplete unless all of them succeeded.
 func (a App) Main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	go func() {
@@ -125,8 +147,24 @@ func (a App) Main() {
 		os.Exit(130)
 	default:
 		fmt.Fprintf(os.Stderr, "%s: %v\n", a.name(), err)
-		os.Exit(1)
+		os.Exit(ExitStatus(err))
 	}
+}
+
+// ExitStatus is the status for an error of a strict run: ExitUnresolved,
+// ExitFailed or ExitIncomplete. It is 0 for nil and 1 for any other error.
+func ExitStatus(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, ErrUnresolved):
+		return ExitUnresolved
+	case errors.Is(err, ErrFailed):
+		return ExitFailed
+	case errors.Is(err, ErrIncomplete):
+		return ExitIncomplete
+	}
+	return 1
 }
 
 func (a App) name() string {
@@ -139,16 +177,23 @@ func (a App) name() string {
 // Execute runs one command. args excludes the program name.
 func (a App) Execute(ctx context.Context, args []string, out io.Writer) error {
 	var events string
-	if len(args) > 1 && args[0] == "run" {
+	var strict bool
+	for len(args) > 1 && args[0] == "run" {
+		n := 0 // arguments this flag takes
 		switch {
-		case args[1] == "--events" && len(args) > 2:
-			events, args = args[2], append([]string{"run"}, args[3:]...)
-		case strings.HasPrefix(args[1], "--events="):
-			events, args = strings.TrimPrefix(args[1], "--events="), append([]string{"run"}, args[2:]...)
-		}
-		if len(args) > 1 && args[1] == "--events" {
+		case args[1] == "--strict" && !strict:
+			strict, n = true, 1
+		case args[1] == "--events" && len(args) > 2 && events == "":
+			events, n = args[2], 2
+		case strings.HasPrefix(args[1], "--events=") && events == "":
+			events, n = strings.TrimPrefix(args[1], "--events="), 1
+		case args[1] == "--events" || args[1] == "--strict":
 			return ErrUsage
 		}
+		if n == 0 {
+			break
+		}
+		args = append([]string{"run"}, args[1+n:]...)
 	}
 	if len(args) < 2 {
 		return ErrUsage
@@ -167,7 +212,15 @@ func (a App) Execute(ctx context.Context, args []string, out io.Writer) error {
 		}
 		return a.admit(ctx, store, rest, out)
 	case "run":
-		return a.run(ctx, store, rest, events, out)
+		err := a.run(ctx, store, rest, events, out)
+		if err != nil || !strict {
+			return err
+		}
+		snapshot, err := runtime.InspectExecution(ctx, store, a.limits())
+		if err != nil {
+			return err
+		}
+		return Outcome(snapshot)
 	case "approve", "deny":
 		if !a.Approvals {
 			return ErrUsage
@@ -404,6 +457,64 @@ func Run(ctx context.Context, store string, limits runtime.Limits, options runti
 	}
 	defer func() { err = errors.Join(err, s.Close()) }()
 	return s.Run(ctx, options)
+}
+
+// Outcome judges a store after a run. It returns nil when every agent
+// succeeded and no call is unresolved, and otherwise an error that wraps
+// ErrUnresolved, ErrFailed or ErrIncomplete, in that order of precedence, and
+// counts all three.
+//
+//   - Unresolved: calls that may have acted and have no retained result,
+//     including those of a run that has ended.
+//   - Failed: runs that ended failed, cancelled or abandoned. Only the latest
+//     generation of a subject counts, so a worker that failed and succeeded
+//     when retried does not. A run that another run invoked, such as a
+//     sub-agent, does not count either: its caller received the failure and
+//     decided what to do.
+//   - Incomplete: open runs, and requests or results not yet delivered. An
+//     agent that waits for input, a deadline or an approval is incomplete,
+//     which may be exactly what is expected of it.
+//
+// It says what the store records. It cannot tell whether an adapter reported
+// the truth, or whether a program that ended in success did what was wanted.
+func Outcome(snapshot *runtime.ExecutionSnapshot) error {
+	latest := map[string]int64{}
+	for _, r := range snapshot.Runs {
+		latest[r.ID.Subject] = max(latest[r.ID.Subject], r.ID.Generation)
+	}
+	var unresolved, failed, open, undelivered int
+	for _, r := range snapshot.Runs {
+		switch {
+		case r.Projection.Status == "open":
+			open++
+		case r.Projection.Status != "succeeded" && r.ID.Generation == latest[r.ID.Subject] && r.OriginOperationID == "":
+			failed++
+		}
+	}
+	for _, e := range snapshot.Effects {
+		switch e.State {
+		case runtime.EffectReservedUnknown:
+			if e.Consequence == runtime.ConsequenceNoDispatch {
+				undelivered++
+			} else {
+				unresolved++
+			}
+		case runtime.EffectCommitted, runtime.EffectAuthorized, runtime.EffectResultUnsettled:
+			undelivered++
+		}
+	}
+	var kind error
+	switch {
+	case unresolved > 0:
+		kind = ErrUnresolved
+	case failed > 0:
+		kind = ErrFailed
+	case open+undelivered > 0:
+		kind = ErrIncomplete
+	default:
+		return nil
+	}
+	return fmt.Errorf("%w: unresolved calls=%d failed runs=%d open runs=%d undelivered=%d", kind, unresolved, failed, open, undelivered)
 }
 
 // Summarize writes each run's status and every effect that is waiting or

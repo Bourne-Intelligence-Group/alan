@@ -89,6 +89,7 @@ var publicTypes = map[string]reflect.Type{
 	"PeerAdoption":          reflect.TypeFor[PeerAdoption](),
 	"PeerAdoptionStatus":    reflect.TypeFor[PeerAdoptionStatus](),
 	"PeerEvidence":          reflect.TypeFor[PeerEvidence](),
+	"OversizedResult":       reflect.TypeFor[OversizedResult](),
 	"PeerRoute":             reflect.TypeFor[PeerRoute](),
 	"PeerStatement":         reflect.TypeFor[PeerStatement](),
 	"ReleaseBasis":          reflect.TypeFor[ReleaseBasis](),
