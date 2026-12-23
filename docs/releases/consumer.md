@@ -10,10 +10,11 @@ The producer resolves the version named by `VERSION` in the qualifier (v0.4.0, t
 
 The consumer starts outside the checkout with empty, private module and build caches, workspace mode off and a new application module. It executes the install, build and the separate process invocations from the packaged README. The application checks the stored state, result and call count. The driver checks actual output, public documentation, imports, absence of replacements, selected module checksums and module verification. CI runs the candidate path for proposed changes. The manifest identifies the commit, Go module sums, selected SQLite binding and checksums, tested platform and application outputs. It records both the compressed ZIP digest and a content inventory covering every shipped file. The inventory is independent of ZIP compression and entry order. License, public source, release notes, the complete example and two historical fixtures are required in the package.
 
-The tutorial in [first-agent.md](../first-agent.md) installs the module with its own commands, so it gets its own clean-module check. `tools/qualify_tutorial.py` serves a disposable Git repository in which the `VERSION` tag and `main` are the candidate commit, and the SQLite driver from a local proxy. In a new module outside the checkout it runs the tutorial's setup commands, writes `main.go` and `main_test.go` from the tutorial's Go blocks, runs the "Run it" commands and compares their output with the tutorial, then runs the tutorial's `go test`. CI runs it next to the consumer check.
+The tutorials in [getting-started.md](../getting-started.md) and [first-agent.md](../first-agent.md) install the module with their own commands, so each gets its own clean-module check. `tools/qualify_tutorial.py` serves a disposable Git repository in which the `VERSION` tag and `main` are the candidate commit, and the SQLite driver from a local proxy. In a new module outside the checkout it runs the selected tutorial's setup commands, writes `main.go` and `main_test.go` from the tutorial's Go blocks, runs the "Run it" commands and compares their output with the tutorial, then runs the tutorial's `go test`. CI runs both next to the consumer check.
 
 ```sh
-python3 tools/qualify_tutorial.py --candidate HEAD
+python3 tools/qualify_tutorial.py --tutorial getting-started --candidate HEAD
+python3 tools/qualify_tutorial.py --candidate HEAD  # first-agent
 ```
 
 Pull requests run the race detector only on the packages with concurrent code. Before publishing, run it over every package on the branch whose head is the candidate commit, and check that the run passed and names that commit:
