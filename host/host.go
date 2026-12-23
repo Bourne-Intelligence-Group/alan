@@ -13,9 +13,10 @@
 // when no result was retained.
 //
 // Interrupts. Main cancels the run on the first SIGINT or SIGTERM. The runtime
-// then stops scheduling, waits for calls already admitted to return or time
-// out, and retains what they report before the process exits. A second signal
-// ends the process at once. Either way the next run continues from the store,
+// then stops scheduling, ends the context of every call in progress, waits up
+// to five seconds for those calls to return, and retains what they report
+// before the process exits. A call that honors its context is cut off, so its
+// outcome is usually unknown. A second signal ends the process at once. Either way the next run continues from the store,
 // and a call that may have been sent without a retained result is reported as
 // unresolved instead of being sent again.
 package host
