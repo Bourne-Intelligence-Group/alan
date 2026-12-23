@@ -213,7 +213,9 @@ func decideTarget(request LifecycleRequest, order int64, before *TargetState, ro
 			result.Reason = "retried"
 			result.Successor = before.Run.Generation + 1
 			after.Run.Generation = result.Successor
-			after.ProgramID = root.ProgramID
+			// before.ProgramID is the version in force, which only an
+			// upgrade makes differ from the root's (upgrade.go).
+			after.ProgramID = before.ProgramID
 			after.Epoch = 1
 			after.Sequence = 0
 			after.Projection = root.Initial
@@ -326,6 +328,14 @@ func (s *Store) DecideLifecycle(ctx context.Context, request LifecycleRequest) (
 	}
 	if result.Accepted {
 		if result.Successor != 0 {
+			if root.ProgramID != result.After.ProgramID {
+				// The predecessor was upgraded. Its successor starts with the
+				// version that ran last, from the same recorded start.
+				root.ProgramID = result.After.ProgramID
+				if rootRaw, err = json.Marshal(root); err != nil {
+					return result, err
+				}
+			}
 			initial, e := json.Marshal(root.Initial)
 			if e != nil {
 				return result, e

@@ -45,6 +45,8 @@ Bounds:
 
 To act when nobody writes, for example to send a reminder or stop waiting after two days, use `author.Sleep` or `author.ReceiveWithin`. The deadline survives restarts, and `run` prints when to run next. [Sleeps and message deadlines](deadlines.md)
 
+To change the instructions for requests that have not come yet, upgrade the run. [Upgrading a running agent](agent-upgrades.md)
+
 ## Pattern 2: each step needs an operator's approval
 
 When every new spend should be approved, for example a paid observation each morning, use `author.BoundedSeries`. It declares N observations up front. The first is approved when the store is created. Each later one becomes eligible only after the previous one spent its opportunity, and runs only after an operator calls `Store.ApproveContinuation` with the evidence they reviewed. Each position has its own resource root and exactly one paid opportunity. [Bounded observation series](bounded-series.md) · [Continuations](continuations.md)

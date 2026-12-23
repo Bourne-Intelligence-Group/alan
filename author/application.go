@@ -52,7 +52,7 @@ func (a Application) Provision() (runtime.Provision, error) {
 		instance := a[name]
 		m := metadata[name]
 		if !programs[instance.Artifact.id] {
-			p.Programs = append(p.Programs, runtime.Artifact{ID: instance.Artifact.id, Semantics: artifactSemantics(instance.Artifact), Bytes: instance.Artifact.Bytes()})
+			p.Programs = append(p.Programs, instance.Artifact.Program())
 			programs[instance.Artifact.id] = true
 		}
 		data := map[string]schema.Value{}
