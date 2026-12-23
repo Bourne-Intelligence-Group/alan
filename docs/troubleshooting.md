@@ -44,7 +44,7 @@ The installed Go is older and may not download a newer toolchain. Install Go
 **`missing go.sum entry for module providing package github.com/mattn/go-sqlite3`.**
 `go get github.com/Bourne-Intelligence-Group/alan@VERSION` records ALAN but not
 the checksums of its own dependencies. Run `go mod tidy` after writing the code
-that imports ALAN, as the [tutorial](first-agent.md#6-run-it) does.
+that imports ALAN, as [Getting started](getting-started.md#5-run-it) does.
 
 **`steps/0:request:book_reqbook_seat: payload fields differ from schema: missing "seat" … (step written at booking/main.go:42)`**
 and other errors from `author.Compile`. An error starts with the step's position

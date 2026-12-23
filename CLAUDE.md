@@ -17,6 +17,7 @@ go-licenses check ./... --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Cla
 go-licenses report ./... | python3 tools/license_review.py   # flags MPL-2.0 for review
 python3 tools/check_python_imports.py docs/evidence/ docs/qualification/   # Python stays stdlib-only
 python3 tools/check_links.py .   # relative Markdown links and anchors resolve
+python3 tools/check_release_docs.py   # README, tutorials and notes agree on the latest release
 gitleaks git --redact --config .gitleaks.toml --log-opts=origin/main..HEAD .   # github.com/zricethezav/gitleaks/v8@v8.30.1
 ```
 

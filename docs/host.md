@@ -62,12 +62,12 @@ Apart from the check for [missing adapters](#missing-adapters), which `Store.Run
 
 ## Interrupts and crashes
 
-On the first SIGINT or SIGTERM, `Main` cancels the run. The runtime stops scheduling, waits for calls already admitted to return or time out, and retains what they report. The process then prints `interrupted; retained state is intact, run again to continue` and exits 130. A second signal ends the process at once.
+On the first SIGINT or SIGTERM, `Main` cancels the run. The runtime stops scheduling and ends the context of every call in progress. It then waits up to five seconds for those calls to return and retains what they report. **There is no grace period in which a call can finish normally:** an HTTP request made with that context is cut off at once, and its outcome is unknown unless the adapter knows better. The process then prints `interrupted; retained state is intact, run again to continue` and exits 130. A second signal ends the process at once.
 
 | What happens during a call | What the next `run` does |
 | --- | --- |
-| SIGTERM, and the adapter reports a result before it returns | Delivers the retained result. The adapter is not called again. |
-| SIGTERM, and the adapter returns without a result (an adapter that honors its context reports `unknown`) | Nothing for that call. `status` reports it as unresolved. It is never sent again automatically. |
+| SIGTERM, and the adapter still returns a result after its context has ended | Delivers the retained result. The adapter is not called again. An HTTP request made with that context does not. |
+| SIGTERM, and the adapter returns without a result (the usual case: a request that honors its context is cut off and reports `unknown`) | Nothing for that call. `status` reports it as unresolved. It is never sent again automatically. |
 | SIGKILL or a crash | The same as the previous row: the call may have happened and nothing records its outcome. |
 
 `host/process_test.go` runs each row as separate processes against [a minimal application](../host/testdata/hostapp/main.go), with and without the race detector.

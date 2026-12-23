@@ -24,7 +24,10 @@ import (
 //     again automatically and stays unresolved.
 //
 // A ToolFunc runs once per committed request. It must honor ctx and may
-// perform real side effects.
+// perform real side effects. ctx ends at RunOptions.ExternalTimeout and when
+// the run is cancelled, which package host does on the first Ctrl-C or
+// SIGTERM. A request that ctx cuts off may have been received, so return its
+// error as it is: the outcome is unknown.
 type ToolFunc func(ctx context.Context, r Request) (map[string]schema.Value, error)
 
 // DefaultFuncResponseBytes is the response bound a Func adapter declares when

@@ -4,6 +4,8 @@ ALAN (Agentic Lambda Abstraction Network) is a Go library for agents that can ou
 
 **New to ALAN?** Start with [Getting started](docs/getting-started.md): in about fifteen minutes, with no model or API key, you build a program that sends one welcome email, kill it with SIGKILL in the middle of sending, and see that ALAN does not send it again by itself (which prevents an automatic duplicate, not a promise of exactly-once delivery) and that it keeps what it cannot know as unknown until a person decides. Then [build your first durable agent](docs/first-agent.md): from `go mod init` to a support agent that looks up an order and refunds it once a person approves, with a test that restarts it after every step. It runs offline with a scripted model, or with Claude or OpenAI.
 
+For a workflow with fixed steps and no model, see [Write a program without a model](docs/programs.md).
+
 ## Run an agent that chooses its own tools
 
 In the [research agent](examples/research-agent/README.md), Claude answers a question from a small document collection. Each turn it proposes `search`, `read`, `note` or `finish`. The program, built with [`author.ToolLoop`](docs/tool-loop.md), checks each proposal against the declared tools and their arguments before requesting anything. An argument can be a bounded list, such as the lines of an order ([list arguments](docs/tool-loop.md#list-arguments)), a tool can return typed fields and lists beside its text ([structured results](docs/tool-loop.md#structured-results)), the tools can come from an MCP server, run locally or reached over HTTPS ([using MCP server tools](docs/mcp.md)), a tool can require a person's approval of each call, which the store keeps waiting for as long as it takes ([approving a call](docs/tool-loop.md#approving-a-call)), and a tool can be another agent that runs as a child in the same store ([sub-agents](docs/tool-loop.md#handing-a-task-to-a-sub-agent)). Refusals and denied grants go back to the model as values. Kill the process at any point and the next `run` continues from SQLite.
@@ -37,9 +39,10 @@ mkdir ticket-routing
 cd ticket-routing
 export GOWORK=off
 go mod init example.org/ticket-routing
-go get github.com/Bourne-Intelligence-Group/alan/runtime@v0.4.0
+go get github.com/Bourne-Intelligence-Group/alan@v0.4.0
 alan_dir=$(go list -m -f '{{.Dir}}' github.com/Bourne-Intelligence-Group/alan)
 cp "$alan_dir/examples/ticket-routing/main.go" main.go
+go mod tidy
 go build -mod=readonly -o triage .
 ./triage init tickets.sqlite
 ./triage admit tickets.sqlite ticket-783 3
@@ -50,7 +53,9 @@ go build -mod=readonly -o triage .
 ./triage replay tickets.sqlite
 ```
 
-Each invocation starts a new process. `init` creates the store with one triager waiting for a ticket, and `admit` delivers ticket 783 with priority 3. The first `run` registers no routing desk, so the program commits its routing request and stops with nothing sent. `status` shows the request waiting. The second `run` registers the desk, which returns the original ID and key with the selected queue. `status` and `replay` read the store offline. Expected output follows.
+`go mod tidy` adds the checksums of ALAN's own dependencies, such as the SQLite driver. Run it once your code imports ALAN; without it the build stops with `missing go.sum entry`.
+
+Each `./triage` command starts a new process. `init` creates the store with one triager waiting for a ticket, and `admit` delivers ticket 783 with priority 3. The first `run` registers no routing desk, so the program commits its routing request and stops with nothing sent. `status` shows the request waiting. The second `run` registers the desk, which returns the original ID and key with the selected queue. `status` and `replay` read the store offline. Expected output follows.
 
 <!-- consumer-output -->
 ```text
