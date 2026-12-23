@@ -108,7 +108,7 @@ func (c *causalCut) readLifecycleSources() error {
 		var sequence int64
 		if r.Before != nil {
 			target, sequence = r.Before.Run, r.Before.Sequence
-			if run := c.runs[target]; target.Subject != i.Target || run == nil || r.After == nil || r.Before.ProgramID != run.ProgramID || sequence < 0 || sequence > run.Sequence || r.Before.Epoch < 1 || r.Before.Epoch > run.Epoch {
+			if run := c.runs[target]; target.Subject != i.Target || run == nil || r.After == nil || !run.hadVersion(r.Before.ProgramID) || sequence < 0 || sequence > run.Sequence || r.Before.Epoch < 1 || r.Before.Epoch > run.Epoch {
 				return corrupt("lifecycle decision names an invalid target witness")
 			}
 		} else if r.Accepted || r.After != nil || r.Reason != "target_missing" {

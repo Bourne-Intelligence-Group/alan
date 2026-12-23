@@ -86,6 +86,7 @@ runtime.RunOptions = runtime.RunOptions
 runtime.RunProgress = runtime.RunProgress
 runtime.RunReport = runtime.RunReport
 runtime.RunState = executor.RunState
+runtime.RunUpgrade = executor.RunUpgrade
 runtime.Store = runtime.Store
 runtime.Subject = executor.Subject
 runtime.TargetState = executor.TargetState
@@ -93,6 +94,7 @@ runtime.TemplateAdmission = executor.TemplateAdmission
 runtime.TemplateBundle = executor.TemplateBundle
 runtime.TerminalDestination = executor.TerminalDestination
 runtime.UnknownRelease = executor.UnknownRelease
+runtime.UpgradeRefusal = executor.UpgradeRefusal
 runtime.Value = schema.Value
 
 effects.Adapter: interface
@@ -394,6 +396,7 @@ executor.ExecutionRun: struct
 	field OperationIDs []string
 	field InvocationIDs []string
 	field EffectIDs []string
+	field Upgrades []executor.RunUpgrade `json:",omitempty"`
 	method (*) Authority func() (executor.Authority)
 
 executor.ExecutionStep: struct
@@ -689,6 +692,11 @@ executor.RunState: struct
 	field Projection executor.Projection
 	method (*) Authority func() (executor.Authority)
 
+executor.RunUpgrade: struct
+	field After int64
+	field FromProgramID string
+	field ToProgramID string
+
 executor.Subject: struct
 	field ID string
 	field Generation int64
@@ -735,6 +743,12 @@ executor.UnknownRelease: struct
 	field RunSequence int64
 	field Reason string
 	field ObservationID string
+
+executor.UpgradeRefusal: struct
+	field Reason string
+	field Detail string
+	method (*) Error func() (string)
+	method (*) Is func(error) (bool)
 
 executor.compositionAdmission: struct
 	field Invocation executor.compositionInvocation
@@ -985,6 +999,7 @@ runtime.Provision: struct
 	field ListSegments bool `json:",omitempty"`
 	field WithoutListSegments bool `json:",omitempty"`
 	field Protocol string `json:",omitempty"`
+	field Upgrades bool `json:",omitempty"`
 
 runtime.RunOptions: struct
 	field Adapters map[string]effects.Adapter
@@ -1045,6 +1060,7 @@ runtime.Store: struct
 	method (*) Snapshot func(context.Context, executor.RunID) (executor.RunState, error)
 	method (*) UnknownBases func(context.Context) ([]executor.ReleaseBasis, error)
 	method (*) UnknownBasis func(context.Context, string) (executor.ReleaseBasis, error)
+	method (*) UpgradeRun func(context.Context, executor.RunID, executor.Artifact) (executor.RunState, error)
 
 schema.Field: struct
 	field Kind string

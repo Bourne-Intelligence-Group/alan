@@ -77,6 +77,7 @@ func init() {
 	addOrderedLines()
 	addSettlementLines()
 	addTimedLines()
+	addUpgradeLines()
 }
 
 // lineageWith adds a suffix to a lineage marker, before any "+receipt-conflict".
@@ -99,13 +100,16 @@ func segmentFormatFor(logged int) int {
 }
 
 // hasListSegments reports whether a stored number keeps list segments: the
-// segment formats, their admission-order twins, the settlement formats and the
-// timed formats.
+// segment formats, their admission-order twins, the settlement formats, the
+// timed formats and the upgrade formats.
 func hasListSegments(physical int) bool {
 	if isSettlementLogFormat(physical) {
 		return true
 	}
 	if twin, ok := timedTwins[physical]; ok {
+		physical = twin
+	}
+	if twin, ok := upgradeTwins[physical]; ok {
 		physical = twin
 	}
 	if twin, ok := orderedTwins[physical]; ok {

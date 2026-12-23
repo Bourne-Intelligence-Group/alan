@@ -112,10 +112,14 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 163 | 162 with conflicting receipt evidence retained | `ordinaryTimedConflictSchema` | unscoped | Not used |
 | 164 | Asset-scoped 162 | `scopedOrdinaryTimedSchema` | scoped | Not used |
 | 165 | Asset-scoped 163 | `scopedOrdinaryTimedConflictSchema` | scoped | Not used |
+| 166 | 136 with agent upgrades (`Provision.Upgrades`) | `ordinaryUpgradeSchema` (`upgrade_formats.go`) | unscoped | Not used |
+| 167 | 166 with conflicting receipt evidence retained | `ordinaryUpgradeConflictSchema` | unscoped | Not used |
+| 168 | Asset-scoped 166 | `scopedOrdinaryUpgradeSchema` | scoped | Not used |
+| 169 | Asset-scoped 167 | `scopedOrdinaryUpgradeConflictSchema` | scoped | Not used |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**61 is the first unreserved number.** Numbers 61–99 and from 166 up are free. 162–165 were assigned on 2026-12-22 for timed waits (ALN-146); see "Timed waits" below. 158–161 were assigned on 2026-12-22 for protocol stores (ALN-139); see "Protocol stores" below. 146–157 were assigned on 2026-12-22 for settlement (ALN-137); see "Settlement" below. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**61 is the first unreserved number.** Numbers 61–99 and from 170 up are free. 166–169 were assigned on 2026-12-23 for agent upgrades (ALN-151); see "Agent upgrades" below. 162–165 were assigned on 2026-12-22 for timed waits (ALN-146); see "Timed waits" below. 158–161 were assigned on 2026-12-22 for protocol stores (ALN-139); see "Protocol stores" below. 146–157 were assigned on 2026-12-22 for settlement (ALN-137); see "Settlement" below. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Admission log (110–119), assigned 2026-12-13 (ALN-81)
 
@@ -161,6 +165,19 @@ From alan-research's Phase 5B [production design](https://github.com/Bourne-Inte
 - **Promotion.** 162→163, 164→165.
 - **Creation.** `Create` makes 162 or 164 exactly when a provisioned program has `alan/1m/v1`. Any option that would leave the ordinary line, its log, its segments or its admission order is `ErrVersion`. There is no migration into or out of these numbers.
 - **Lines without a timed form.** All others: composition, reconciliation, template admission, release and peer settlement.
+
+## Agent upgrades (166–169), assigned 2026-12-23 (ALN-151)
+
+From alan-research's Phase 5A [production design](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase5a/04-production-design.md). The maintainer approved the build on 2026-12-23. Recorded in alan-research's registry in the same block. Each number is a row of `admissionLines`, added by `upgrade_formats.go` from its twin in `upgradeTwins`, with the twin's lineage plus `/upgrades-v1` (before any `+receipt-conflict`). [Upgrading a running agent](../agent-upgrades.md)
+
+- **Twins and body.** 166→136, 167→139, 168→142, 169→143. The rules of 136–157 for admission order, refusal reasons, input admissions, attempts and program text apply.
+- **What they add.** The table `run_transitions` (run, place in its history, both versions, owner epoch, the observations pending at it, the rules it was admitted under, the state it produced), which exists exactly on these numbers, and the log record kind `upgrade`. The record tag is `alan/admission-record/v4`.
+- **Meaning of `runs.program_id`.** The version the run started with. The last transition names the version in force. In every other format the two are the same.
+- **Rules.** `guard` is `alan/upgrade-guard/v1`: the preconditions, D1 to D3 and R1 to R3 of the design, as `checkUpgrade` applies them. A change to what is admitted needs a new name, and replay keeps the old rules for the old name.
+- **Program semantics.** Those of 136–145. `alan/1m/v1` (timed waits) is refused with `ErrVersion`.
+- **Promotion.** 166→167, 168→169.
+- **Creation.** `Create` makes 166 or 168 exactly when `Provision.Upgrades` is set. Any option that would leave the ordinary line, its log, its segments or its admission order is `ErrVersion`. There is no migration into or out of these numbers.
+- **Lines without an upgrade form.** All others: composition, reconciliation, release, peer settlement, template admission, protocol stores and timed waits.
 
 ## Settlement (146–157), assigned 2026-12-22 (ALN-137)
 

@@ -60,6 +60,7 @@ type RunReport struct {
 type readyRun struct {
 	authority   Authority
 	observation string
+	transitions int // Store.transitions when the run was selected
 }
 type pendingDelivery struct {
 	key, intent string
@@ -337,6 +338,9 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			if next.ID.Subject != "" {
 				report.Steps++
 			}
+			if err != nil && next.ID.Subject == "" && s.upgradedSince(ready.transitions) {
+				continue // selected before an upgrade: select again
+			}
 			if err != nil {
 				return report, err
 			}
@@ -419,7 +423,11 @@ func (s *Store) selectReady(ctx context.Context, last *RunID) (*readyRun, error)
 	if s.guardExecution(ctx) {
 		return s.selectExecutionReady(ctx, last)
 	}
-	return s.selectReadyBaselineLocked(ctx, last)
+	ready, err := s.selectReadyBaselineLocked(ctx, last)
+	if ready != nil {
+		ready.transitions = s.transitions
+	}
+	return ready, err
 }
 func (s *Store) selectReadyBaselineLocked(ctx context.Context, last *RunID) (*readyRun, error) {
 	ids, err := readRunIDs(ctx, s.conn)

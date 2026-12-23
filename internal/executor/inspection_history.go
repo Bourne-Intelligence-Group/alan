@@ -104,7 +104,8 @@ func (b *inspectionBuilder) buildHistory() error {
 		if seq > 1 {
 			pre = b.after[prior.ReductionRef]
 		}
-		program := b.resolved[id]
+		pre = b.continuedFrom(id, seq-1, pre)
+		program := b.programAt(id, seq)
 		if pre.Status != "open" || pre.PC < 0 || pre.PC >= len(program.Code) {
 			return corrupt("commit from closed or missing instruction %+v", ref)
 		}
@@ -198,6 +199,7 @@ func (b *inspectionBuilder) buildHistory() error {
 		if run.Sequence > 0 {
 			p = b.after[step.ReductionRef]
 		}
+		p = b.continuedFrom(run.ID, run.Sequence, p)
 		terminal := terminals[run.ID]
 		if (terminal == nil) != (run.Projection.Status == "open") {
 			return corrupt("terminal obligation %+v", run.ID)
@@ -244,8 +246,9 @@ func (b *inspectionBuilder) checkSelections() error {
 		o := b.observations[step.SelectedObservationID]
 		pre := b.before[step.ReductionRef]
 		next := b.after[step.ReductionRef]
-		in := b.resolved[step.Run].Code[pre.PC]
-		if o == nil || o.Run != step.Run || o.SelectedAt == nil || *o.SelectedAt != step.ReductionRef || !readWait(b.resolved[step.Run], in, pre, step.Run, step.Sequence-1).matches(o.Observation) {
+		program := b.programAt(step.Run, step.Sequence)
+		in := program.Code[pre.PC]
+		if o == nil || o.Run != step.Run || o.SelectedAt == nil || *o.SelectedAt != step.ReductionRef || !readWait(program, in, pre, step.Run, step.Sequence-1).matches(o.Observation) {
 			return corrupt("wrong original selected at %+v", step.ReductionRef)
 		}
 		if o.Kind == timerKind {

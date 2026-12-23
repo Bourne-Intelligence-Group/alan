@@ -217,7 +217,11 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 		if e != nil {
 			return report, e
 		}
-		p, ok := programs[run.ProgramID]
+		first, e := firstVersion(ctx, q, id)
+		if e != nil {
+			return report, e
+		}
+		p, ok := programs[first]
 		if !ok {
 			return report, corrupt("missing run artifact")
 		}
@@ -242,13 +246,22 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 		if projection.Status != "open" {
 			return report, corrupt("initial run is closed")
 		}
-		var previousEpoch, rows int64
+		upgrades, e := newTransitionReplay(ctx, q, run, first, projection, programs, order, limits)
+		if e != nil {
+			return report, e
+		}
+		previousEpoch, rows := int64(1), int64(0)
 		e = eachHistoryRow(ctx, q, id, func(h historyRow) error {
 			rows++
 			// Formats 3–8 retain one authority revision for a subject. Neither
 			// reopening nor Retry changes the revision in its original grant.
 			if h.seq != rows || h.epoch < 1 || h.epoch < previousEpoch || h.epoch > run.Epoch || h.revision != run.Revision {
 				return corrupt("history identity/authority for %+v sequence %d", id, h.seq)
+			}
+			// Only list-segment formats retain upgrades, and their rows are
+			// closed by now, so the store can be read here.
+			if p, projection, e = upgrades.apply(ctx, q, p, projection, h.seq-1, previousEpoch, h.epoch); e != nil {
+				return e
 			}
 			previousEpoch = h.epoch
 			var selected *Observation
@@ -288,6 +301,9 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 			report.HistoryCount++
 			return nil
 		})
+		if e == nil {
+			p, projection, e = upgrades.apply(ctx, q, p, projection, rows, previousEpoch, run.Epoch)
+		}
 		if e != nil {
 			return report, e
 		}

@@ -28,7 +28,7 @@ func (b *inspectionBuilder) buildDeployment() error {
 		if err != nil {
 			return err
 		}
-		if run == nil || run.Origin != "" || o.Subject.ID != id.Subject || o.ProgramID != run.ProgramID || !reflect.DeepEqual(o.Initial, run.Initial) {
+		if run == nil || run.Origin != "" || o.Subject.ID != id.Subject || o.ProgramID != run.firstVersion() || !reflect.DeepEqual(o.Initial, run.Initial) {
 			return corrupt("original run binding %+v", id)
 		}
 		run.Origin = inspectText(row, "kind")

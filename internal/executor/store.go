@@ -98,7 +98,7 @@ type Provision struct {
 	// (146-157), and is created in formats 47-54 without it. Other lines have
 	// no log form and ignore this.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments creates the list-segment form (formats 136-165) of the
+	// ListSegments creates the list-segment form (formats 136-169) of the
 	// admission-log format Create would otherwise make: every list value in
 	// history rows and intent and attempt descriptors is stored once, in
 	// append-only chained segments, so a run whose lists grow each step (a
@@ -116,6 +116,12 @@ type Provision struct {
 	// Protocol creates a protocol store of that alan-protocol version
 	// (protocol_store.go). The only version is ProtocolVersion.
 	Protocol string `json:",omitempty"`
+	// Upgrades creates a store whose open runs can move to another version of
+	// their program (formats 166 and 168, Store.UpgradeRun). It is available
+	// on the ordinary line only, with its admission log and list segments, and
+	// not for a program with timed waits. An existing store cannot be
+	// converted.
+	Upgrades bool `json:",omitempty"`
 }
 
 // testWithoutAdmissionLog is false in every production binary. The executor's
@@ -212,7 +218,7 @@ type Store struct {
 
 	execution          *staticExecution
 	intentKinds        *intentKindCache // protected by mu; see intent_kinds.go
-	admissionOrder     bool             // receives consume in admission order (formats 136-165)
+	admissionOrder     bool             // receives consume in admission order (formats 136-169)
 	timers             bool             // retains timed waits (formats 162-165)
 	segments           segmentCache     // list-segment writer cache, protected by mu; nil unless 126-145
 	executionFallbacks uint64
@@ -222,6 +228,7 @@ type Store struct {
 	permitsRelease     bool // release formats except 150-153 (ReleaseUnknown)
 	statements         bool // formats 150-157 (routes and AdoptStatement)
 	templateAdmission  bool // formats 57-60 (Phase 4F template admission)
+	transitions        int  // upgrades this owner has committed, protected by mu
 }
 
 // Every protocol ledger is retained. Later protocol slices supply their operations;
@@ -714,6 +721,14 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return fmt.Errorf("a program with timed waits needs a store without composition, reconciliation, release or peer settlement, with an admission log and list segments: %w", ErrVersion)
 		}
 	}
+	if p.Upgrades {
+		if p.Protocol != "" || s.release {
+			version = 0
+		}
+		if version, err = upgradeCreationFormat(version); err != nil {
+			return err
+		}
+	}
 	if s.release && admissionLogRequested(ctx, p) && (p.ListSegments || listSegmentsDefault(ctx, p)) && admissionOrderDefault(ctx) {
 		// These lines have no log form without list segments and admission order.
 		version = settlementCreationFormat(p.UnknownRelease, p.PeerSettlement, scoped)
@@ -762,6 +777,11 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return err
 		}
 		s.timers = true
+	}
+	if hasUpgrades(version) {
+		if _, err = tx.ExecContext(ctx, upgradeSchema); err != nil {
+			return err
+		}
 	}
 	if adoptsStatements(version) {
 		if err = createPeerRoutes(ctx, tx, p.PeerRoutes, s.namespace, isProtocolFormat(version)); err != nil {
@@ -1229,12 +1249,23 @@ func (s *Store) holdLock() func() {
 		})
 	}
 }
+
+const loadRunSQL = `SELECT r.program_id,r.epoch,r.sequence,s.revision,r.projection,(SELECT schema_version FROM metadata WHERE singleton=1) FROM runs r JOIN subjects s ON s.id=r.subject WHERE r.subject=? AND r.generation=?`
+
+// loadRun reads a run's current state. Its ProgramID is the version in force.
 func loadRun(ctx context.Context, q queryer, id RunID) (RunState, error) {
 	r := RunState{ID: id}
 	var data []byte
-	err := q.QueryRowContext(ctx, `SELECT r.program_id,r.epoch,r.sequence,s.revision,r.projection FROM runs r JOIN subjects s ON s.id=r.subject WHERE r.subject=? AND r.generation=?`, id.Subject, id.Generation).Scan(&r.ProgramID, &r.Epoch, &r.Sequence, &r.Revision, &data)
+	var physical int
+	err := q.QueryRowContext(ctx, loadRunSQL, id.Subject, id.Generation).Scan(&r.ProgramID, &r.Epoch, &r.Sequence, &r.Revision, &data, &physical)
 	if err != nil {
 		return RunState{}, err
+	}
+	if hasUpgrades(physical) {
+		// runs.program_id names the version the run started with.
+		if r.ProgramID, err = versionInForce(ctx, q, id, r.ProgramID); err != nil {
+			return RunState{}, err
+		}
 	}
 	if err = decode(data, &r.Projection); err != nil {
 		return RunState{}, err

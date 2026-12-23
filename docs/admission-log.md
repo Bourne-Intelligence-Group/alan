@@ -8,7 +8,8 @@ From v0.3, a new store keeps an **admission log**: a SHA-256 hash chain, written
 - every run's program binding, initial projection, origin and composition membership;
 - every committed history row;
 - every composition binding;
-- in formats 136–165, every input admission: accepted, refused, and [fences](tool-loop.md);
+- in formats 136–169, every input admission: accepted, refused, and [fences](tool-loop.md);
+- in formats 166–169, every [upgrade](agent-upgrades.md) of a run, with both versions and the state it produced;
 - in formats 162–165, every [deadline](deadlines.md) and the clock readings retained with observations;
 - the store's own profile: namespace, format, composition and reconciliation profiles, and for an asset-scoped store the digest of its asset scopes;
 - every receipt-conflict promotion of the format.
@@ -47,7 +48,7 @@ if report.AdmissionLog != nil {
 }
 ```
 
-`ExecutionSnapshot.Features.AdmissionLog` reports the same in `InspectExecution`, and `StorageVersion` is the number on disk (110–119, 126–135 for their list-segment twins, 136–145 for the admission-order form that `Create` makes by default since v0.5, 146–157 for release and peer settlement, 158–161 for protocol stores, or 162–165 for stores with [timed waits](deadlines.md)).
+`ExecutionSnapshot.Features.AdmissionLog` reports the same in `InspectExecution`, and `StorageVersion` is the number on disk (110–119, 126–135 for their list-segment twins, 136–145 for the admission-order form that `Create` makes by default since v0.5, 146–157 for release and peer settlement, 158–161 for protocol stores, 162–165 for stores with [timed waits](deadlines.md), or 166–169 for stores with [upgrades](agent-upgrades.md)).
 
 To create a store without the log, set `Provision.WithoutAdmissionLog`. Do that only if the store must stay readable by alan v0.2 or earlier, which reject formats 110–119 with `ErrVersion`.
 
@@ -79,7 +80,7 @@ Each of these has a test that shows `Replay` accepting it (`TestAdmissionLogBoun
 
 ## Admission order
 
-When several pending observations could satisfy one receive, the store has to pick one. In a store created since v0.5 (formats 136–165) it picks **the one admitted first**. A selective receive takes the earliest one it can accept and leaves earlier, ineligible ones pending.
+When several pending observations could satisfy one receive, the store has to pick one. In a store created since v0.5 (formats 136–169) it picks **the one admitted first**. A selective receive takes the earliest one it can accept and leaves earlier, ineligible ones pending.
 
 - **The order is the log's.** An observation's place is the position of its log record, written in the transaction that admits it. Timestamps, network arrival and row order play no part. Concurrent `AdmitInput` calls are ordered by which commits first, and either order is possible; once committed it never changes, across restarts included.
 - **It covers every observation a run can receive**: inputs, messages, and adapter and invocation results.
@@ -88,7 +89,7 @@ When several pending observations could satisfy one receive, the store has to pi
 
 Every other format consumes the eligible observation whose ID sorts first, which follows the spelling of the sender's `LogicalID` rather than arrival. That includes stores created before v0.5, stores created with `WithoutListSegments` or `WithoutAdmissionLog`, the release and peer settlement stores in 47–54, and the lines without a log form. Such a store keeps ID order for its whole life, because the rule decides which history it computes. If order matters to an application on one of those lines, admit one input at a time and run the store in between.
 
-Formats 136–165 also differ in one refusal reason. An input under an obligation that the target's program does not declare is refused as `schema_invalid`; every other format says `route_denied`, because no input permission names it. An obligation the program declares but the provision did not grant is `route_denied` in every format.
+Formats 136–169 also differ in one refusal reason. An input under an obligation that the target's program does not declare is refused as `schema_invalid`; every other format says `route_denied`, because no input permission names it. An obligation the program declares but the provision did not grant is `route_denied` in every format.
 
 These formats also log every **input admission**, not only the observation an accepted one creates. A refusal or a fence creates no observation, so in any other format a deleted fence goes unnoticed, and the store would then admit an input under a key it had promised never to admit. Here `Replay` and `Open` fail with `ErrCorrupt`. The record binds the whole admission, including the `Input.Attempt` another store's call carried, and only these formats accept a nonzero attempt. A store that a development build made in 136–145 before this coverage (record tag `alan/admission-record/v1` in `admission_profile`) still opens and replays with the coverage it was created with, and refuses an attempt with `ErrVersion`. No release made such a store.
 
