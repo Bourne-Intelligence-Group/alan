@@ -3,12 +3,15 @@ package httpcall_test
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -237,6 +240,8 @@ func TestLostResponseIsUnknown(t *testing.T) {
 		"status line":  "HTTP/1.1 2",
 		"headers only": "HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n",
 		"half a body":  "HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n{\"booking_id\":",
+		"no framing":   "HTTP/1.1 200 OK\r\n\r\n{\"booking_id\":",
+		"HTTP/1.0":     "HTTP/1.0 200 OK\r\n\r\nbooking-12",
 		"open chunk":   "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -307,9 +312,11 @@ func TestResponseBound(t *testing.T) {
 			}
 		}
 	}
-	_, err := httpcall.Do(keyed(t, attempt(t), p.url(), "{}"), httpcall.Options{MaxResponseBytes: -1})
-	if !httpcall.NotSent(err) {
-		t.Fatalf("negative bound: %v", err)
+	for _, limit := range []int{-1, math.MaxInt} {
+		_, err := httpcall.Do(keyed(t, attempt(t), p.url(), "{}"), httpcall.Options{MaxResponseBytes: limit})
+		if !httpcall.NotSent(err) {
+			t.Fatalf("bound %d: %v", limit, err)
+		}
 	}
 	wantReceived(t, p, 2, 2)
 }
@@ -399,5 +406,26 @@ func TestUnresolvedHostIsNotSent(t *testing.T) {
 	req := keyed(t, attempt(t), "http://provider.invalid/", "{}")
 	if _, err := httpcall.Do(req, httpcall.Options{AllowPlaintext: true}); !httpcall.NotSent(err) {
 		t.Fatalf("NotSent(%v) = false", err)
+	}
+}
+
+// Complete answers that carry no Content-Length are still accepted.
+func TestCompleteWithoutContentLength(t *testing.T) {
+	var zipped bytes.Buffer
+	z := gzip.NewWriter(&zipped)
+	io.WriteString(z, "{}")
+	z.Close()
+	for name, c := range map[string]struct{ method, raw, body string }{
+		"chunked":    {"POST", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n", "{}"},
+		"gzip":       {"POST", fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n%s", zipped.Len(), zipped.String()), "{}"},
+		"no content": {"POST", "HTTP/1.1 204 No Content\r\n\r\n", ""},
+		"HEAD":       {"HEAD", "HTTP/1.1 200 OK\r\n\r\n", ""},
+	} {
+		p := start(t, func(_ *provider, c2 net.Conn, _ int) bool { io.WriteString(c2, c.raw); return false })
+		req, _ := http.NewRequestWithContext(attempt(t), c.method, p.url(), nil)
+		resp, err := httpcall.Do(req, httpcall.Options{})
+		if err != nil || string(resp.Body) != c.body {
+			t.Errorf("%s: %+v %v", name, resp, err)
+		}
 	}
 }

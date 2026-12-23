@@ -29,7 +29,7 @@
 // nothing about what a provider did. Its opposite is not "sent" but "unknown".
 //
 // NotSent is false for a failed TLS handshake or proxy tunnel, a reset, a lost
-// or incomplete response, any end of the context after Do began to connect,
+// or incomplete response, a context that ended after Do began to connect,
 // and any error whose cause this package cannot establish. It is also false
 // once another Do call of the same attempt may have sent something, or while
 // one is running, even for an error that was evidence before.
@@ -40,11 +40,14 @@
 // # Requirements and limits
 //
 //   - Build the request with the context that the tool received, or one derived
-//     from it. The runtime marks that context as one attempt. With any other
-//     context NotSent is always false.
-//   - Requests that the tool sends without this package are invisible to it. If
-//     the tool uses another client in the same call, NotSent is not evidence
-//     about the call.
+//     from it. The runtime marks that context as one attempt. An error from a
+//     call with any other context is never evidence.
+//   - A request that the tool sends with another client, or with another
+//     context, is invisible to the attempt. If the tool sends one, NotSent is
+//     not evidence about the call.
+//   - The provider must say where its response ends, with Content-Length or
+//     chunked encoding. Otherwise a cut-off response would look complete, so Do
+//     returns ErrUnframedResponse.
 //   - A local proxy or sidecar that accepts the connection counts as a peer, so
 //     a refusal behind it is unknown.
 //   - The connection uses HTTP/1.1. A caller cannot supply a client or a
@@ -59,6 +62,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 
 	"github.com/Bourne-Intelligence-Group/alan/adapters/internal/httpguard"
@@ -75,6 +79,10 @@ var (
 	// ErrResponseTooLarge means the provider answered with a body over the
 	// bound. The outcome is unknown.
 	ErrResponseTooLarge = errors.New("httpcall: response body is over MaxResponseBytes")
+	// ErrUnframedResponse means the body had neither a Content-Length nor
+	// chunked encoding, so it ends where the connection ends and a lost part
+	// cannot be noticed. The outcome is unknown.
+	ErrUnframedResponse = errors.New("httpcall: response body does not say where it ends")
 )
 
 // Options configures one call. The zero value is ready to use.
@@ -155,6 +163,10 @@ func Do(req *http.Request, o Options) (resp *Response, err error) {
 		return nil, err
 	}
 	defer r.Body.Close()
+	// A decompressed body has no length either, but gzip carries its own end.
+	if r.ContentLength < 0 && len(r.TransferEncoding) == 0 && !r.Uncompressed && req.Method != http.MethodHead {
+		return nil, ErrUnframedResponse
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, int64(o.MaxResponseBytes)+1))
 	if err != nil {
 		return nil, fmt.Errorf("httpcall: response with status %d is incomplete: %w", r.StatusCode, err)
@@ -173,8 +185,8 @@ func check(ctx context.Context, req *http.Request, o *Options) error {
 	if req.URL == nil || req.URL.Scheme != "http" && req.URL.Scheme != "https" || req.URL.Hostname() == "" {
 		return errors.New("httpcall: the request needs an absolute http or https URL")
 	}
-	if o.MaxResponseBytes < 0 {
-		return errors.New("httpcall: negative MaxResponseBytes")
+	if o.MaxResponseBytes < 0 || o.MaxResponseBytes == math.MaxInt {
+		return errors.New("httpcall: MaxResponseBytes is out of range")
 	}
 	if o.MaxResponseBytes == 0 {
 		o.MaxResponseBytes = DefaultMaxResponseBytes
