@@ -74,7 +74,7 @@ Any other error is a failure of the call. `ErrVersion` means that the store was 
 
 ## New adapters
 
-The new version can request an effect the old one never reached. If the process has no adapter for it, a run with `RunOptions.RequireAdapters`, as `host` uses, stops before its next external call and names it, also when the upgrade commits while the run is active. [Missing adapters](host.md#missing-adapters)
+The new version can request an effect the old one never reached. If the process has no adapter for it, a run with `RunOptions.RequireAdapters` stops before its next external call and names it, also when the upgrade commits while the run is active. [Missing adapters](host.md#missing-adapters)
 
 ## Which stores
 

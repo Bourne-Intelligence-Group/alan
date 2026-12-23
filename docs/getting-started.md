@@ -238,6 +238,8 @@ var app = host.App{
 		}
 		return nil
 	},
+	// Send nothing if an adapter that the program may still need is missing.
+	Options: runtime.RunOptions{RequireAdapters: true},
 }
 ```
 

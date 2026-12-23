@@ -232,7 +232,7 @@ var app = host.App{
 		}
 		return nil
 	},
-	Options: runtime.RunOptions{MaxSteps: 500, MaxDispatch: 64, MaxInFlight: 1},
+	Options: runtime.RunOptions{MaxSteps: 500, MaxDispatch: 64, MaxInFlight: 1, RequireAdapters: true},
 }
 
 func main() { app.Main() }

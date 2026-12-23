@@ -284,7 +284,8 @@ var app = host.App{
 	Adapters:  adapters,
 	Status:    status,
 	Approvals: true,
-	Options:   runtime.RunOptions{MaxSteps: 1000, MaxDispatch: 64},
+	// RequireAdapters: send nothing if a tool the agent may need is missing.
+	Options: runtime.RunOptions{MaxSteps: 1000, MaxDispatch: 64, RequireAdapters: true},
 }
 
 func main() { app.Main() }

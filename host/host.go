@@ -6,8 +6,7 @@
 // commands. The application supplies only what is its own: what to provision,
 // how to parse an input, and which adapters a run may use.
 //
-// The package adds no semantics, except that a run with adapters first checks
-// that none is missing (App.PartialAdapters). Each command opens the store, calls the
+// The package adds no semantics. Each command opens the store, calls the
 // runtime API that the command names, and closes the store. The guarantees
 // and limits are the runtime's: one trusted writer on one host, at most one
 // automatic attempt for each ordinary effect, and outcomes that stay unknown
@@ -60,20 +59,14 @@ type App struct {
 	// store's absolute path and the arguments after STORE. With no hook the
 	// run advances local work only, and requests wait for a later run.
 	Adapters func(store string, args []string) (map[string]effects.Adapter, error)
-	// PartialAdapters says that Adapters leaves some capabilities to another
-	// process on purpose. A run then sends what it can and stops at the first
-	// request it has no adapter for. Without it, a run that has any adapters
-	// checks before its first external call that they serve everything the open
-	// runs can still request, and otherwise sends nothing
-	// (runtime.RunOptions.RequireAdapters).
-	PartialAdapters bool
 	// Status writes the status command's output. With no hook the command
 	// writes Summarize. A hook can call Summarize and add its own lines.
 	Status func(snapshot *runtime.ExecutionSnapshot, out io.Writer) error
 	// Limits bounds the store. A zero value means runtime.DefaultLimits.
 	Limits runtime.Limits
-	// Options bounds each run. Its Adapters field is ignored, and its
-	// RequireAdapters field too unless it is true. Zero MaxSteps
+	// Options bounds each run. Its Adapters field is ignored. Set its
+	// RequireAdapters field to have the run command check, before its first
+	// external call, that no adapter is missing. Zero MaxSteps
 	// and MaxDispatch default to 1000 and 64. Options.Observer, when set,
 	// receives every run's live events (package observe); the run command's
 	// --events flag adds a log observer next to it.
@@ -246,7 +239,6 @@ func (a App) run(ctx context.Context, store string, args []string, events string
 	}
 	options := a.Options
 	options.Adapters = adapters
-	options.RequireAdapters = options.RequireAdapters || len(adapters) > 0 && !a.PartialAdapters
 	if events != "" {
 		w := a.Events
 		if w == nil {
@@ -259,9 +251,15 @@ func (a App) run(ctx context.Context, store string, args []string, events string
 		options.Observer = both(options.Observer, log)
 	}
 	report, err := Run(ctx, store, a.limits(), options)
+	if missing := (*runtime.MissingAdaptersError)(nil); errors.As(err, &missing) &&
+		slices.ContainsFunc(missing.Missing, func(m runtime.MissingAdapter) bool { return m.Registered }) {
+		// An adapter without the function it needs is a mistake in this
+		// process, not work left for another one.
+		return err
+	}
 	if errors.Is(err, runtime.ErrCapabilityUnavailable) {
-		// Every request without an adapter stays committed and unattempted. A
-		// later run with the adapters registered dispatches it.
+		// The request stays committed and unattempted. A later run with the
+		// adapter registered dispatches it.
 		fmt.Fprintf(out, "run: steps=%d dispatched=%d; waiting for an adapter this process did not register (%v)\n",
 			report.Steps, report.Dispatches, err)
 		return nil
