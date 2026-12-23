@@ -65,7 +65,8 @@ type InspectionFeatures struct {
 	RequestAuthority                           bool `json:",omitempty"`
 	Composition, ReceiptReads, ConflictJournal bool
 	DispatchAdmissions                         bool `json:",omitempty"`
-	// AdmissionLog reports a store in an admission-log format (110-119).
+	// AdmissionLog reports a store that keeps an admission log. Test this
+	// field, not StorageVersion: later versions add formats with a log.
 	AdmissionLog bool `json:",omitempty"`
 }
 
@@ -108,7 +109,7 @@ type ExecutionSnapshot struct {
 	Features  InspectionFeatures
 	Namespace string
 	// StorageVersion is the store format number on disk, admission log
-	// included (110-119 for an admission-log store).
+	// included. docs/releases/compatibility.md lists the numbers.
 	StorageVersion     int
 	Runs               []*ExecutionRun
 	Invocations        []*InvocationView
