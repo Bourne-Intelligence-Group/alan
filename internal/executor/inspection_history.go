@@ -11,7 +11,11 @@ import (
 // readWait describes the receive in, which the commit at seq reached.
 func readWait(program Program, in Instruction, p Projection, id RunID, seq int64) *ReceiveWait {
 	m := in.Match
-	w := &ReceiveWait{Kind: m.Kind, Provenance: m.Provenance, anyOperation: program.protocol && m.Kind == "input"}
+	w := &ReceiveWait{
+		Kind: m.Kind, Provenance: m.Provenance,
+		anyGeneration: anyGenerationMatch(program, *m),
+		anyOperation:  program.protocol && m.Kind == "input",
+	}
 	if in.Within != nil {
 		firing := firingFor(id, seq)
 		w.firing = &firing
@@ -34,8 +38,10 @@ func readWait(program Program, in Instruction, p Projection, id RunID, seq int64
 	if w.Source, err = stringOperand(m.Source, p.Data); err != nil {
 		return w
 	}
-	if w.SourceGeneration, err = intOperand(m.Generation, p.Data); err != nil {
-		return w
+	if !w.anyGeneration {
+		if w.SourceGeneration, err = intOperand(m.Generation, p.Data); err != nil {
+			return w
+		}
 	}
 	if w.Obligation, err = stringOperand(m.Obligation, p.Data); err != nil {
 		return w
@@ -56,7 +62,7 @@ func (w *ReceiveWait) matches(o Observation) bool {
 			return false
 		}
 	}
-	return w.Resolved && w.Kind == o.Kind && w.Provenance == o.Provenance && w.Source == o.Source && w.SourceGeneration == o.SourceGeneration && w.Obligation == o.Obligation && (w.anyOperation || w.OperationID == o.Operation)
+	return w.Resolved && w.Kind == o.Kind && w.Provenance == o.Provenance && w.Source == o.Source && (w.anyGeneration || w.SourceGeneration == o.SourceGeneration) && w.Obligation == o.Obligation && (w.anyOperation || w.OperationID == o.Operation)
 }
 
 func (b *inspectionBuilder) buildHistory() error {
@@ -256,6 +262,9 @@ func (b *inspectionBuilder) checkSelections() error {
 				continue
 			}
 			v, ok := o.Payload[field]
+			if field == SourceGenerationBinding {
+				v, ok = Int(o.SourceGeneration), true
+			}
 			bound, present := next.Data[dst]
 			if !ok || !present || !bound.Equal(v) {
 				return corrupt("selected observation binding %+v", step.ReductionRef)

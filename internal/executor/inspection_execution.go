@@ -40,6 +40,7 @@ const MaxHistoryPage = 1000
 
 // ReceiveWait identifies the exact receive contract at the current instruction.
 // Resolved is false when a dynamic operand cannot be read from the retained data.
+// SourceGeneration is zero when the receive matches any generation of Source.
 // Kind is "timer" for a sleep, which only its own timeout ends.
 type ReceiveWait struct {
 	Kind, Provenance, Source string
@@ -53,6 +54,10 @@ type ReceiveWait struct {
 
 	where  map[string]Value // payload fields a message must have to match
 	firing *Observation     // the one timeout that can end this wait
+
+	// anyGeneration marks a message receive of a program that follows
+	// generations and names none.
+	anyGeneration bool
 
 	// anyOperation marks a protocol store's receive, which matches an input
 	// under any operation.
