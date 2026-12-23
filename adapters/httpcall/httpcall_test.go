@@ -393,3 +393,11 @@ func TestFailingBodyIsUnknown(t *testing.T) {
 type failingReader struct{}
 
 func (failingReader) Read([]byte) (int, error) { return 0, errors.New("disk error") }
+
+// RFC 6761 reserves .invalid, so the name never resolves.
+func TestUnresolvedHostIsNotSent(t *testing.T) {
+	req := keyed(t, attempt(t), "http://provider.invalid/", "{}")
+	if _, err := httpcall.Do(req, httpcall.Options{AllowPlaintext: true}); !httpcall.NotSent(err) {
+		t.Fatalf("NotSent(%v) = false", err)
+	}
+}
