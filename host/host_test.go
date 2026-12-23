@@ -186,3 +186,51 @@ func TestCustomStatusReplacesSummary(t *testing.T) {
 		t.Fatalf("status: %q", out)
 	}
 }
+
+// twoCalls books and then emails, through two capabilities.
+func twoCalls(t *testing.T, calls *[]string, registered ...string) host.App {
+	t.Helper()
+	call := func(name string) []author.Step {
+		return []author.Step{author.Request(name+"_req", name, nil, nil), author.Await(name, name+"_req", nil)}
+	}
+	program, err := author.Compile(author.Definition{Name: "two", Effects: map[string]author.Effect{"book": {Capability: "book"}, "email": {Capability: "email"}},
+		Steps: append(append(call("book"), call("email")...), author.Success())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host.App{
+		Name: "two",
+		Provision: func([]string) (runtime.Provision, error) {
+			return author.Application{"agent": {Artifact: program}}.Provision()
+		},
+		Adapters: func(string, []string) (map[string]effects.Adapter, error) {
+			out := map[string]effects.Adapter{}
+			for _, name := range registered {
+				out[name] = effects.Func("test/"+name, map[string]effects.ToolFunc{name: func(context.Context, effects.Request) (map[string]schema.Value, error) {
+					*calls = append(*calls, name)
+					return map[string]schema.Value{}, nil
+				}})
+			}
+			return out, nil
+		},
+	}
+}
+
+func TestRunSendsNothingWhenAnAdapterIsMissing(t *testing.T) {
+	var calls []string
+	store := filepath.Join(t.TempDir(), "s.sqlite")
+	execute(t, twoCalls(t, &calls), "init", store)
+	// Not an error, as before: the store waits for a process with the adapter.
+	if out := execute(t, twoCalls(t, &calls, "book"), "run", store); !strings.Contains(out, "dispatched=0; waiting for an adapter this process did not register") || !strings.Contains(out, `no adapter "email" for effect "email"`) || len(calls) != 0 {
+		t.Fatalf("%q, calls %v", out, calls)
+	}
+	partial := twoCalls(t, &calls, "book")
+	partial.PartialAdapters = true
+	if out := execute(t, partial, "run", store); !strings.Contains(out, "waiting for an adapter") || len(calls) != 1 {
+		t.Fatalf("%q, calls %v", out, calls)
+	}
+	// book is behind the run, so email alone is enough now.
+	if out := execute(t, twoCalls(t, &calls, "email"), "run", store); !strings.Contains(out, "open=0") || len(calls) != 2 {
+		t.Fatalf("%q, calls %v", out, calls)
+	}
+}

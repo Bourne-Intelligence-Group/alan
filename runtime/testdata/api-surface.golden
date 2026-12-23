@@ -57,6 +57,8 @@ runtime.InvocationView = executor.InvocationView
 runtime.LifecycleRequest = executor.LifecycleRequest
 runtime.LifecycleResult = executor.LifecycleResult
 runtime.Limits = runtime.Limits
+runtime.MissingAdapter = executor.MissingAdapter
+runtime.MissingAdaptersError = executor.MissingAdaptersError
 runtime.Observation = executor.Observation
 runtime.ObservationView = executor.ObservationView
 runtime.PeerAdoption = executor.PeerAdoption
@@ -524,6 +526,17 @@ executor.LifecycleResult: struct
 	field Successor int64
 	field Before *executor.TargetState
 	field After *executor.TargetState
+
+executor.MissingAdapter: struct
+	field Capability string
+	field Effect string
+	field Run executor.RunID
+	field Registered bool
+
+executor.MissingAdaptersError: struct
+	field Missing []executor.MissingAdapter
+	method (*) Error func() (string)
+	method (*) Is func(error) (bool)
 
 executor.Observation: struct
 	field ID string
@@ -1003,6 +1016,7 @@ runtime.Provision: struct
 
 runtime.RunOptions: struct
 	field Adapters map[string]effects.Adapter
+	field RequireAdapters bool
 	field MaxSteps int
 	field MaxDispatch int
 	field MaxInFlight int
