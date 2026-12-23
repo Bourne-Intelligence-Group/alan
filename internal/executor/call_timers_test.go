@@ -367,7 +367,12 @@ func TestReleaseOfACallWithADeadline(t *testing.T) {
 // The deadline of a call passes while the call is in flight: the run goes on
 // without it, and its result is retained as late.
 func TestCallTimesOutInFlight(t *testing.T) {
-	f := &timedFixture{T: t, path: filepath.Join(t.TempDir(), "calls.sqlite"), ctx: withAdmissionOrderForTest(t.Context())}
+	// The clock stands still until the call is in flight, so a slow machine
+	// cannot reach the deadline before the call is sent.
+	var now atomic.Int64
+	now.Store(1000)
+	ctx := storeclock.With(withAdmissionOrderForTest(t.Context()), now.Load)
+	f := &timedFixture{T: t, path: filepath.Join(t.TempDir(), "calls.sqlite"), ctx: ctx}
 	code := oneCall()
 	code[2].Within = waitOf(20)
 	var err error
@@ -375,7 +380,7 @@ func TestCallTimesOutInFlight(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { f.s.Close() }()
-	r := f.run(RunOptions{MaxSteps: 50, MaxDispatch: 50, ExternalTimeout: 10 * time.Second, Adapters: map[string]effects.Adapter{"model": untilFired{f.s}}})
+	r := f.run(RunOptions{MaxSteps: 50, MaxDispatch: 50, ExternalTimeout: 10 * time.Second, Adapters: map[string]effects.Adapter{"model": untilFired{f.s, func() { now.Store(1020) }}}})
 	f.ends("sent.a", recordschema.Bool(true))
 	if !r.Quiescent {
 		t.Fatalf("%+v", r)
@@ -386,13 +391,17 @@ func TestCallTimesOutInFlight(t *testing.T) {
 	f.valid()
 }
 
-// untilFired answers once the store holds a timeout.
-type untilFired struct{ s *Store }
+// untilFired answers once the store holds a timeout. It calls sent first.
+type untilFired struct {
+	s    *Store
+	sent func()
+}
 
 func (a untilFired) Prepare(r effects.Request) (effects.Prepared, error) {
 	return releaseAdapter{}.Prepare(r)
 }
 func (a untilFired) Execute(ctx context.Context, p effects.Prepared) effects.Candidate {
+	a.sent()
 	for ctx.Err() == nil {
 		a.s.mu.Lock()
 		fired, err := waitFired(ctx, a.s.conn, RunID{"r", 1}, 2)
@@ -429,7 +438,7 @@ func TestSilentServerSeesOneRequest(t *testing.T) {
 		return nil, errors.Join(errors.New("unexpected answer"), response.Body.Close())
 	}})
 	f := newCall(t, oneCall(ask("b"), await("b", 500, 6)))
-	options := RunOptions{MaxSteps: 50, MaxDispatch: 50, ExternalTimeout: 200 * time.Millisecond, Adapters: map[string]effects.Adapter{"model": adapter}}
+	options := RunOptions{MaxSteps: 50, MaxDispatch: 50, ExternalTimeout: time.Second, Adapters: map[string]effects.Adapter{"model": adapter}}
 	if r := f.run(options); !r.Quiescent || !r.NextDeadline.Equal(time.UnixMilli(1500)) {
 		t.Fatalf("%+v", r)
 	}
