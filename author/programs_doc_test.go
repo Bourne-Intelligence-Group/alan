@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Bourne-Intelligence-Group/alan/adapters/httpcall"
 	"github.com/Bourne-Intelligence-Group/alan/alantest"
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
@@ -73,7 +75,7 @@ var bookSeat = author.Definition{
 // doc:end program
 
 // doc:begin tool
-func book(client *http.Client, url string) effects.ToolFunc {
+func book(url string) effects.ToolFunc {
 	return func(ctx context.Context, r effects.Request) (map[string]schema.Value, error) {
 		body := strings.NewReader(r.Payload["event"].Text)
 		req, err := http.NewRequestWithContext(ctx, "POST", url, body)
@@ -81,11 +83,13 @@ func book(client *http.Client, url string) effects.ToolFunc {
 			return nil, effects.Known("bad_request") // nothing was sent
 		}
 		req.Header.Set("Idempotency-Key", r.Key)
-		resp, err := client.Do(req)
+		resp, err := httpcall.Do(req, httpcall.Options{})
+		if httpcall.NotSent(err) {
+			return nil, effects.Known("connect_failed") // no connection was made
+		}
 		if err != nil {
 			return nil, err // unknown: the service may have booked the seat
 		}
-		defer resp.Body.Close()
 		switch resp.StatusCode {
 		case http.StatusOK:
 			seat := resp.Header.Get("Seat")
@@ -96,7 +100,7 @@ func book(client *http.Client, url string) effects.ToolFunc {
 		case http.StatusConflict:
 			return nil, effects.Known("sold_out") // the service said no
 		}
-		return nil, errors.New(resp.Status) // unknown
+		return nil, fmt.Errorf("status %d", resp.StatusCode) // unknown
 	}
 }
 
@@ -123,7 +127,7 @@ var bookingOrder = runtime.Input{
 
 func bookingAdapters(url string, mails *int) map[string]effects.Adapter {
 	return map[string]effects.Adapter{
-		"booking": effects.Func("doc/booking/v1", map[string]effects.ToolFunc{"book": book(http.DefaultClient, url)}),
+		"booking": effects.Func("doc/booking/v1", map[string]effects.ToolFunc{"book": book(url)}),
 		"mail": effects.Func("doc/mail/v1", map[string]effects.ToolFunc{
 			"confirm": func(context.Context, effects.Request) (map[string]schema.Value, error) {
 				if mails != nil {
