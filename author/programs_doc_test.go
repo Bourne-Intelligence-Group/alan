@@ -88,7 +88,11 @@ func book(client *http.Client, url string) effects.ToolFunc {
 		defer resp.Body.Close()
 		switch resp.StatusCode {
 		case http.StatusOK:
-			return map[string]schema.Value{"seat": schema.Text(resp.Header.Get("Seat"))}, nil
+			seat := resp.Header.Get("Seat")
+			if seat == "" {
+				return nil, errors.New("200 without a seat") // unknown: not evidence of a booking
+			}
+			return map[string]schema.Value{"seat": schema.Text(seat)}, nil
 		case http.StatusConflict:
 			return nil, effects.Known("sold_out") // the service said no
 		}
@@ -219,6 +223,32 @@ func TestProgramsDocShutdown(t *testing.T) {
 	checkBooking(t, snap, "failed", "booking not confirmed")
 	if booked != 1 || mails != 0 {
 		t.Fatalf("booked %d, mails %d", booked, mails)
+	}
+}
+
+// TestProgramsDocEmptyAnswer: a 200 that names no seat is not a booking. The
+// call stays unresolved and no confirmation is sent.
+func TestProgramsDocEmptyAnswer(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "store.sqlite")
+	limits := runtime.DefaultLimits()
+	s, err := runtime.Create(t.Context(), path, bookingProvision(t), limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := host.Admit(t.Context(), path, limits, bookingOrder); err != nil {
+		t.Fatal(err)
+	}
+	mails := 0
+	report, err := host.Run(t.Context(), path, limits, runtime.RunOptions{Adapters: bookingAdapters(server.URL, &mails)})
+	if err != nil || len(report.UnknownAdapters) != 1 || mails != 0 {
+		t.Fatalf("%+v %v, mails %d", report, err, mails)
 	}
 }
 
