@@ -485,6 +485,16 @@ func (c *causalCut) readAdmissions() error {
 			o.Origin = timerKind
 		}
 	}
+	for _, row := range c.tables["withdrawn_calls"] {
+		// A withdrawal is explained by its row and by the timeout of its wait.
+		operation := inspectText(row, "intent_id")
+		id := inspectText(row, "observation_id")
+		o := c.observations[id]
+		if o == nil || o.Kind != "adapter" || o.Operation != operation || id != withdrawalObservationID(operation) || len(o.Admissions) != 0 {
+			return corrupt("withdrawal observation %s", id)
+		}
+		o.Origin, o.SourceOperationID = "withdrawal", operation
+	}
 	for _, row := range c.tables["observation_readings"] {
 		o := c.observations[inspectText(row, "observation_id")]
 		if o == nil {
@@ -497,7 +507,7 @@ func (c *causalCut) readAdmissions() error {
 		if (o.Provenance == timerProvenance) != (o.Origin == timerKind) && hasTimers(c.snap.StorageVersion) {
 			return corrupt("timeout %s has no wait", o.ID)
 		}
-		if o.Origin == "release" || o.Origin == "peer_adoption" || o.Origin == "template_admission" {
+		if o.Origin == "release" || o.Origin == "peer_adoption" || o.Origin == "template_admission" || o.Origin == "withdrawal" {
 			continue
 		}
 		switch o.Provenance {

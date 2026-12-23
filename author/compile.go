@@ -147,17 +147,22 @@ func Compile(d Definition) (Artifact, error) {
 			m.Invocations[name] = executor.InvocationDeclaration{Dynamic: true, Input: input, Output: output}
 		}
 	}
-	usesTimers, err := definitionHasTimers(d)
+	usesTimers, timesCalls, err := definitionHasTimers(d)
 	if err != nil {
 		return Artifact{}, err
 	}
 	if usesTimers {
 		if len(d.Invocations) > 0 || len(d.DynamicInvocations) > 0 || len(d.Admissions) > 0 {
-			return Artifact{}, fmt.Errorf("Sleep, ReceiveWithin, Matching and Token cannot be used in a definition with invocations or admissions: stores with sub-agents do not support timers yet")
+			return Artifact{}, fmt.Errorf("Sleep, ReceiveWithin, AwaitWithin, Matching and Token cannot be used in a definition with invocations or admissions: stores with sub-agents do not support timers yet")
 		}
 		// TimedSemanticVersion extends GenerationSemanticVersion.
 		c.program.Semantics = executor.TimedSemanticVersion
 		m.Compiler = executor.TimedCompilerVersion
+		if timesCalls {
+			// CallTimerSemanticVersion extends TimedSemanticVersion.
+			c.program.Semantics = executor.CallTimerSemanticVersion
+			m.Compiler = executor.CallTimerCompilerVersion
+		}
 	}
 	if len(d.Collections) > 0 {
 		m.Collections = map[string]schema.Field{}
@@ -266,9 +271,12 @@ func (c *compiler) expand(steps []Step, path string, scopes []map[string]string,
 		if s.matching != nil && s.kind != "receive" && s.kind != "receive-within" {
 			return fmt.Errorf("%s: only Receive and ReceiveWithin can use Matching", name)
 		}
+		if s.hasSent && s.kind != "await-within" {
+			return fmt.Errorf("%s: only AwaitWithin can use Sent", name)
+		}
 		switch s.kind {
-		case "receive-within":
-			if err := c.receiveWithin(s, name, scopes, depth); err != nil {
+		case "receive-within", "await-within":
+			if err := c.waitWithin(s, name, scopes, depth); err != nil {
 				return err
 			}
 		case "label":
@@ -820,6 +828,9 @@ func (c *compiler) validate() error {
 				for _, dst := range bodyIn.Bind {
 					forgetWritten(dst)
 				}
+				if bodyIn.Sent != "" {
+					forgetWritten(bodyIn.Sent)
+				}
 				if bodyIn.Op == "emit" {
 					for dst := range bodyIn.Updates {
 						forgetWritten(dst)
@@ -1115,8 +1126,17 @@ func (c *compiler) validate() error {
 			edgeConst := nextConst
 			edgeState := next
 			if in.Within != nil && target == in.Otherwise {
-				// A timeout binds nothing.
+				// A timeout binds nothing except whether the call was sent.
 				edgeFields, edgeConst, edgeState = maps.Clone(fstate), cstate, state
+				if in.Sent != "" {
+					edgeState, edgeConst = maps.Clone(state), maps.Clone(cstate)
+					next = edgeState
+					if err := write(in.Sent, "bool"); err != nil {
+						return err
+					}
+					delete(edgeConst, in.Sent)
+					delete(edgeFields, in.Sent)
+				}
 			}
 			if in.Op == "foreach" && target == in.Otherwise {
 				// A zero-iteration path retains the incoming values.

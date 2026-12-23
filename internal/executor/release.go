@@ -100,9 +100,16 @@ func releaseObservation(a AdapterAttempt) Observation {
 
 // recordDispatchGate retains the epoch of the owner that admits an allowed
 // adapter gate, in the gate's own transaction.
-func recordDispatchGate(ctx context.Context, tx *sql.Tx, id string, epoch int64) error {
+// reading is the clock at the gate when the run waits for the call until a
+// deadline, and nil otherwise.
+func recordDispatchGate(ctx context.Context, tx *sql.Tx, id string, epoch int64, reading *int64) error {
 	if _, err := tx.ExecContext(ctx, "INSERT INTO dispatch_gates VALUES(?,?)", id, epoch); err != nil {
 		return err
+	}
+	if reading != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO gate_readings VALUES(?,?)", id, *reading); err != nil {
+			return err
+		}
 	}
 	return appendAdmission(ctx, tx, "gate", admissionRef(id))
 }
@@ -110,7 +117,8 @@ func recordDispatchGate(ctx context.Context, tx *sql.Tx, id string, epoch int64)
 // fencedDuplicate reports whether intent repeats a released operation of its
 // own run byte for byte (R4): same effect, capability and typed parameters,
 // committed after the release. It reads only retained rows, so Replay
-// recomputes the same answer.
+// recomputes the same answer. A store with deadlines on calls also refuses a
+// repeat of a call that timed out (repeatsTimedOutCall).
 func fencedDuplicate(ctx context.Context, q queryer, intent Intent) (bool, error) {
 	releases, err := readReleases(ctx, q)
 	if err != nil {
@@ -136,7 +144,7 @@ func fencedDuplicate(ctx context.Context, q queryer, intent Intent) (bool, error
 			return true, nil
 		}
 	}
-	return false, nil
+	return repeatsTimedOutCall(ctx, q, intent, payload)
 }
 
 type retainedRelease struct {
@@ -201,6 +209,15 @@ func supersededByRelease(released map[string]string, o Observation) bool {
 	}
 	id, ok := released[o.Operation]
 	return ok && id != o.ID
+}
+
+// supersededIn is supersededByRelease for one observation of a store.
+func supersededIn(ctx context.Context, q queryer, o Observation) (bool, error) {
+	if o.Kind != "adapter" {
+		return false, nil
+	}
+	released, err := releasedOperations(ctx, q)
+	return supersededByRelease(released, o), err
 }
 
 // UnknownBasis reads the release basis for one gated adapter operation. It
@@ -293,6 +310,13 @@ func (s *Store) ReleaseUnknown(ctx context.Context, basis ReleaseBasis, reason s
 	}
 	if err = insertObservation(ctx, tx, o, s.limits); err != nil {
 		return UnknownRelease{}, err
+	}
+	// The timeout may have been recorded before, or just now because it was
+	// due. It ends the wait, so the release would be left behind.
+	if timedOut, err := waitFired(ctx, tx, run.ID, run.Sequence); err != nil {
+		return UnknownRelease{}, err
+	} else if timedOut {
+		return refuse("timed_out")
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO unknown_releases VALUES(?,?,?,?)", basis.Operation, decision, raw, o.ID); err != nil {
 		return UnknownRelease{}, err

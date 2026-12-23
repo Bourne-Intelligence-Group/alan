@@ -203,6 +203,8 @@ type Step struct {
 	count                                         int
 	generation                                    bool // a holds a generation operand
 	matching                                      map[string]Expr
+	sent                                          string
+	hasSent                                       bool
 }
 
 // Value freezes a literal, including a bounded list used with a declared collection.

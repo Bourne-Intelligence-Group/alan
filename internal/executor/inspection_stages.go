@@ -26,6 +26,7 @@ const (
 	EffectReservedUnknown      EffectStage = "reserved_unknown"
 	EffectResultUnsettled      EffectStage = "result_unsettled"
 	EffectSettled              EffectStage = "settled"
+	EffectWithdrawn            EffectStage = "withdrawn"
 )
 
 // ExternalConsequence summarizes retained evidence concerning the original external operation.

@@ -18,17 +18,20 @@ type timerLedger struct {
 	readings map[string]int64
 	reachedN int
 	firings  map[string]bool // firings of waits the history reached
+	closed   map[RunID]bool  // runs that are closed today
+	calls    *callLedger     // deadlines on calls, or nil
+	callsN   int
 }
 
 type retainedWait struct{ reading, deadline int64 }
 
 // readTimerLedger returns nil for a format without timers.
-func readTimerLedger(ctx context.Context, q queryer, order *selectionOrder) (*timerLedger, error) {
+func readTimerLedger(ctx context.Context, q queryer, order *selectionOrder, limits Limits) (*timerLedger, error) {
 	stored, err := physicalSchemaNumber(ctx, q)
 	if err != nil || !hasTimers(stored) {
 		return nil, err
 	}
-	t := &timerLedger{order: order, waits: map[ReductionRef]retainedWait{}, readings: map[string]int64{}, firings: map[string]bool{}}
+	t := &timerLedger{order: order, waits: map[ReductionRef]retainedWait{}, readings: map[string]int64{}, firings: map[string]bool{}, closed: map[RunID]bool{}}
 	rows, err := q.QueryContext(ctx, "SELECT subject,generation,sequence,reading,deadline FROM timed_waits")
 	if err != nil {
 		return nil, err
@@ -57,7 +60,10 @@ func readTimerLedger(ctx context.Context, q queryer, order *selectionOrder) (*ti
 		}
 		t.readings[id] = reading
 	}
-	return t, errors.Join(rows.Err(), rows.Close())
+	if err = errors.Join(rows.Err(), rows.Close()); err == nil && hasCallTimers(stored) {
+		t.calls, err = readCallLedger(ctx, q, order, limits)
+	}
+	return t, err
 }
 
 // reached checks the commit at seq, whose recomputed result is given, after
@@ -65,6 +71,7 @@ func readTimerLedger(ctx context.Context, q queryer, order *selectionOrder) (*ti
 // is open today.
 func (t *timerLedger) reached(p Program, id RunID, seq int64, result Reduction, open bool, limits Limits) error {
 	ref := ReductionRef{id, seq}
+	t.closed[id] = !open
 	wait, ok := t.waits[ref]
 	if ok != (result.Within != nil) {
 		return corrupt("commit %+v sequence %d: timed wait and retained deadline disagree", id, seq)
@@ -81,8 +88,22 @@ func (t *timerLedger) reached(p Program, id RunID, seq int64, result Reduction, 
 	if wait.deadline < wait.reading || wait.deadline-wait.reading != *result.Within {
 		return corrupt("the deadline of %+v sequence %d is not its reading plus %d ms", id, seq, *result.Within)
 	}
+	if t.calls != nil {
+		if err := t.calls.reached(p, ref, result.Projection); err != nil {
+			return err
+		}
+		if _, ok := t.calls.waits[ref]; ok {
+			t.callsN++
+		}
+	}
 	expected := firingFor(id, seq)
 	firing, fired := t.order.observations[expected.ID]
+	if fired && t.calls != nil {
+		var err error
+		if expected, err = t.calls.fired(ref, t.order.position(expected.ID)); err != nil {
+			return err
+		}
+	}
 	if fired {
 		t.firings[expected.ID] = true
 		reading, ok := t.readings[expected.ID]
@@ -98,7 +119,7 @@ func (t *timerLedger) reached(p Program, id RunID, seq int64, result Reduction, 
 	// The first pending observation that can end the wait decides it.
 	for _, candidate := range t.order.pending[id] {
 		o := t.order.observations[candidate]
-		if passedOver(p, result.Projection, o.Observation, id, seq+1, limits) {
+		if t.order.passedOver(p, result.Projection, candidate, id, seq+1, limits) {
 			continue
 		}
 		if fired && candidate != expected.ID {
@@ -133,16 +154,39 @@ func (t *timerLedger) finish(ctx context.Context, q queryer) error {
 		}
 		byRef[admissionRef(id)] = id
 	}
-	rows, err := q.QueryContext(ctx, "SELECT kind,ref FROM admission_log WHERE kind IN ('observation','commit','wait') ORDER BY position")
+	rows, err := q.QueryContext(ctx, "SELECT kind,ref FROM admission_log WHERE kind IN ('observation','commit','wait','gate') ORDER BY position")
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	waiting := map[RunID]bool{}
+	reached := map[RunID]int64{} // the latest commit of each run
 	for rows.Next() {
 		var kind, ref string
 		if err = rows.Scan(&kind, &ref); err != nil {
 			return err
+		}
+		if kind == "gate" {
+			if t.calls == nil {
+				return corrupt("dispatch gate record in a store without them")
+			}
+			var id string
+			if err = json.Unmarshal([]byte(ref), &[]any{&id}); err != nil || t.calls.calls[id] == nil {
+				return corrupt("admission %s ref %s", kind, ref)
+			}
+			run := t.calls.calls[id].intent.Run
+			var wait *ReductionRef
+			if waiting[run] {
+				wait = &ReductionRef{run, reached[run]}
+			}
+			var deadline int64
+			if wait != nil {
+				deadline = t.waits[*wait].deadline
+			}
+			if err = t.calls.gated(id, wait, deadline, t.closed[run]); err != nil {
+				return err
+			}
+			continue
 		}
 		if kind != "observation" {
 			var run RunID
@@ -150,7 +194,7 @@ func (t *timerLedger) finish(ctx context.Context, q queryer) error {
 			if err = json.Unmarshal([]byte(ref), &[]any{&run.Subject, &run.Generation, &seq}); err != nil {
 				return corrupt("admission %s ref %s", kind, ref)
 			}
-			waiting[run] = kind == "wait"
+			waiting[run], reached[run] = kind == "wait", seq
 			continue
 		}
 		id := byRef[ref]
@@ -165,6 +209,9 @@ func (t *timerLedger) finish(ctx context.Context, q queryer) error {
 	}
 	if err = rows.Err(); err != nil {
 		return fmt.Errorf("admission order: %w", err)
+	}
+	if t.calls != nil {
+		return t.calls.finish(t.callsN)
 	}
 	return nil
 }

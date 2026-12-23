@@ -44,6 +44,10 @@ const (
 	// admissionRecordTagV4 marks a log that covers what the second tag does
 	// and run transitions as well. Formats 166-169 use it.
 	admissionRecordTagV4 = "alan/admission-record/v4"
+	// admissionRecordTagV5 marks a log that covers what the third tag does, and
+	// the call a timed wait is for, the clock readings of dispatch gates and
+	// withdrawn calls as well. Formats 170-173 use it.
+	admissionRecordTagV5 = "alan/admission-record/v5"
 	admissionChainTag    = "alan/admission-chain/v1"
 	admissionSeedTag     = "alan/admission-seed/v1"
 )
@@ -231,6 +235,9 @@ var errAdmissionRowMissing = errors.New("covered row is missing")
 
 // admissionTagFor is the record tag a new store of a format starts with.
 func admissionTagFor(stored int) string {
+	if hasCallTimers(stored) {
+		return admissionRecordTagV5
+	}
 	if hasTimers(stored) {
 		return admissionRecordTagV3
 	}
@@ -243,6 +250,12 @@ func admissionTagFor(stored int) string {
 	return admissionRecordTag
 }
 
+// coversTimers reports whether a log with this record tag covers timed waits
+// and readings.
+func coversTimers(tag string) bool {
+	return tag == admissionRecordTagV3 || tag == admissionRecordTagV5
+}
+
 // logsAdmissions reports whether a store's log covers its input admissions.
 func logsAdmissions(ctx context.Context, q queryer) (bool, error) {
 	stored, err := physicalSchemaNumber(ctx, q)
@@ -251,7 +264,7 @@ func logsAdmissions(ctx context.Context, q queryer) (bool, error) {
 	}
 	var tag string
 	err = q.QueryRowContext(ctx, "SELECT record_tag FROM admission_profile WHERE singleton=1").Scan(&tag)
-	return tag == admissionRecordTagV2 || tag == admissionRecordTagV3 || tag == admissionRecordTagV4, err
+	return tag == admissionRecordTagV2 || coversTimers(tag) || tag == admissionRecordTagV4, err
 }
 
 // recordsAttempts reports whether a store can record the attempt that
@@ -314,6 +327,13 @@ func admissionDigest(ctx context.Context, q queryer, tag, kind, ref string, crea
 		}
 		if !found {
 			return nil, errAdmissionRowMissing
+		}
+		if kind == "gate" && tag == admissionRecordTagV5 {
+			reading, err := nestedRow(ctx, q, "gate_readings", "SELECT reading FROM gate_readings WHERE intent_id=?", operation)
+			if err != nil {
+				return nil, err
+			}
+			row = append(row, reading)
 		}
 		return admissionHash(encodeAdmission(append(head, row...)...)), nil
 	}
@@ -403,7 +423,7 @@ func admissionDigest(ctx context.Context, q queryer, tag, kind, ref string, crea
 		if !found {
 			return nil, errAdmissionRowMissing
 		}
-		if tag == admissionRecordTagV3 {
+		if coversTimers(tag) {
 			reading, err := nestedRow(ctx, q, "observation_readings", "SELECT reading FROM observation_readings WHERE observation_id=?", id)
 			if err != nil {
 				return nil, err
@@ -415,7 +435,7 @@ func admissionDigest(ctx context.Context, q queryer, tag, kind, ref string, crea
 		subject, ok1 := str(0)
 		generation, ok2 := num(1)
 		sequence, ok3 := num(2)
-		if !ok1 || !ok2 || !ok3 || len(key) != 3 || tag != admissionRecordTagV3 {
+		if !ok1 || !ok2 || !ok3 || len(key) != 3 || !coversTimers(tag) {
 			return nil, corrupt("admission wait ref %s", ref)
 		}
 		row, found, err := admissionRow(ctx, q, "SELECT subject,generation,sequence,reading,deadline FROM timed_waits WHERE subject=? AND generation=? AND sequence=?", subject, generation, sequence)
@@ -424,6 +444,13 @@ func admissionDigest(ctx context.Context, q queryer, tag, kind, ref string, crea
 		}
 		if !found {
 			return nil, errAdmissionRowMissing
+		}
+		if tag == admissionRecordTagV5 {
+			call, err := nestedRow(ctx, q, "call_waits", "SELECT call FROM call_waits WHERE subject=? AND generation=? AND sequence=?", subject, generation, sequence)
+			if err != nil {
+				return nil, err
+			}
+			row = append(row, call)
 		}
 		fields = row
 	case "upgrade":
@@ -609,6 +636,13 @@ func admissionGate(ctx context.Context, q queryer) error {
 		if found, err := tableExists(ctx, q, table); err != nil {
 			return err
 		} else if found != hasTimers(stored) {
+			return fmt.Errorf("format %d and its table %s disagree: %w", stored, table, ErrVersion)
+		}
+	}
+	for _, table := range callTimerTables {
+		if found, err := tableExists(ctx, q, table); err != nil {
+			return err
+		} else if found != hasCallTimers(stored) {
 			return fmt.Errorf("format %d and its table %s disagree: %w", stored, table, ErrVersion)
 		}
 	}
@@ -801,7 +835,7 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 			columns     int
 		}{"binding", "SELECT id,0,0 FROM composition_bindings", 1})
 	}
-	if recordTag == admissionRecordTagV3 {
+	if coversTimers(recordTag) {
 		covered = append(covered, struct {
 			kind, query string
 			columns     int

@@ -30,10 +30,12 @@
 //		}
 //	}
 //
-// Deadlines (author.ReceiveWithin, author.Sleep) run on a test clock that
+// Deadlines (author.ReceiveWithin, author.AwaitWithin, author.Sleep) run on a test clock that
 // starts at [Start] and moves only when the agent has nothing left to do: it
 // then jumps to the next deadline or the next of [Agent].Arrivals, whichever
-// comes first, so an agent that waits 48 hours is tested in milliseconds.
+// comes first, so an agent that waits 48 hours is tested in milliseconds. A
+// call takes no time on it: [NoAnswer] and [Agent].Unsent give a call that is
+// still open at its deadline.
 //
 // What CheckRestarts covers: a clean stop of the owner between any two
 // commits, followed by a new owner. It does not kill a process while an
@@ -60,6 +62,7 @@ import (
 
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/callhold"
 	"github.com/Bourne-Intelligence-Group/alan/internal/storeclock"
 	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
@@ -80,6 +83,10 @@ type Agent struct {
 	// calls it once for each of its two stores and keeps the same set across
 	// every reopen of that store.
 	Adapters func() map[string]effects.Adapter
+	// Unsent names capabilities whose calls are never sent, as when nothing
+	// runs the agent before their deadline. A wait for one with a deadline
+	// (author.AwaitWithin, author.Tool.Timeout) withdraws the call.
+	Unsent []string
 	// Options are the run options. Adapters in them are ignored. Zero
 	// MaxSteps and MaxDispatch mean 10000.
 	Options runtime.RunOptions
@@ -210,6 +217,9 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 	t.Helper()
 	line := newTimeline(a.Arrivals)
 	ctx := storeclock.With(context.Background(), line.read)
+	if len(a.Unsent) > 0 {
+		ctx = callhold.With(ctx, func(capability string) bool { return slices.Contains(a.Unsent, capability) })
+	}
 	path := filepath.Join(t.TempDir(), "agent.sqlite")
 	limits := runtime.DefaultLimits()
 	if a.Limits != nil {

@@ -54,6 +54,9 @@ type ReceiveWait struct {
 
 	where  map[string]Value // payload fields a message must have to match
 	firing *Observation     // the one timeout that can end this wait
+	// firingAt is the position of the commit that reached the wait, from
+	// which its timeout is derived.
+	firingAt int64
 
 	// anyGeneration marks a message receive of a program that follows
 	// generations and names none.
@@ -303,9 +306,7 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 		AdmissionLog:       hasAdmissionLog(s.StorageVersion),
 	}
 	tables := protocolTables(s.body)
-	if hasTimers(s.StorageVersion) {
-		tables = append(tables, timedTables...)
-	}
+	tables = append(tables, timedTablesOf(s.StorageVersion)...)
 	if hasUpgrades(s.StorageVersion) {
 		tables = append(tables, upgradeTables...)
 	}

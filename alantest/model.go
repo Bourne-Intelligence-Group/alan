@@ -2,6 +2,7 @@ package alantest
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/Bourne-Intelligence-Group/alan/author"
@@ -17,6 +18,10 @@ type Proposal struct {
 	Tool string
 	Text string
 	Args map[string]schema.Value
+	// Unanswered is how many requests for this turn get no answer first, as
+	// when a provider hangs. A loop with a ModelTimeout asks again; any other
+	// loop waits forever.
+	Unanswered int
 }
 
 // Call proposes tool with the given arguments.
@@ -61,6 +66,21 @@ func (m *ScriptedModel) Requests() []effects.Request {
 	return effects.Copy(m.seen)
 }
 
+var errNoAnswer = errors.New("alantest: no answer")
+
+// NoAnswer returns a, except that its calls never give a result: each one is
+// made, and its outcome is then unknown. A wait for one lasts until its
+// deadline (author.AwaitWithin, author.Tool.Timeout), and the program is told
+// that the call had been sent. Agent.Unsent tests the other case.
+func NoAnswer(a effects.Adapter) effects.Adapter { return noAnswer{a} }
+
+type noAnswer struct{ effects.Adapter }
+
+func (a noAnswer) Execute(ctx context.Context, p effects.Prepared) effects.Candidate {
+	a.Adapter.Execute(ctx, p)
+	return effects.Candidate{ID: p.Request.ID, Key: p.Request.Key, Disposition: "unknown"}
+}
+
 func (m *ScriptedModel) propose(_ context.Context, r effects.Request) (map[string]schema.Value, error) {
 	m.mu.Lock()
 	m.seen = append(m.seen, effects.Copy(r))
@@ -76,6 +96,9 @@ func (m *ScriptedModel) propose(_ context.Context, r effects.Request) (map[strin
 		return nil, effects.Known(ExhaustedDisposition)
 	}
 	p := m.script[turn]
+	if attempt := max(r.Payload["attempt"].Number, 1); attempt <= int64(p.Unanswered) {
+		return nil, errNoAnswer
+	}
 	out := map[string]schema.Value{}
 	for name, f := range r.Output.Record {
 		switch name {

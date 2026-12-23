@@ -302,6 +302,9 @@ const (
 	EffectResultUnsettled = executor.EffectResultUnsettled
 	// EffectSettled means the result was delivered to the run.
 	EffectSettled = executor.EffectSettled
+	// EffectWithdrawn means the deadline of the run's wait for the call passed
+	// before the call was sent. It is never sent, and the run is told so.
+	EffectWithdrawn = executor.EffectWithdrawn
 )
 
 // ExternalConsequence summarizes retained evidence concerning the original external operation.

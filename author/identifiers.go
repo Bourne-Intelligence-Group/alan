@@ -19,8 +19,11 @@ func checkStepIdentifiers(s Step) error {
 		required = append(required, s.declaration)
 	case "request", "invoke":
 		required = append(required, s.destination, s.declaration)
-	case "await", "await-invocation":
+	case "await", "await-within", "await-invocation":
 		required = append(required, s.declaration, s.request)
+	}
+	if s.hasSent {
+		required = append(required, s.sent)
 	}
 	for _, name := range required {
 		if err := schema.CheckIdentifier(name); err != nil {

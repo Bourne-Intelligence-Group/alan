@@ -90,6 +90,15 @@ agent.Arrivals = []alantest.Arrival{
 An input that arrives at or after a deadline is too late for it. The clock
 moves only this way: a test cannot set it back, or make it jump during a run.
 
+A call takes no time on this clock. To test what an agent does when a
+[deadline on a call](deadlines.md#deadlines-on-calls) passes, keep the call open:
+
+| The call | Use | The timeout says |
+| --- | --- | --- |
+| is sent and never answered | `alantest.NoAnswer(adapter)` in place of the adapter | sent |
+| is not sent in time | its capability in `Agent.Unsent` | not sent |
+| is a scripted model request | `Proposal.Unanswered`, the number of requests for that turn that get no answer first | sent |
+
 ### Tool calls that need approval
 
 When a tool loop waits for a person to approve a call

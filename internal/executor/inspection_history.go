@@ -18,7 +18,7 @@ func readWait(program Program, in Instruction, p Projection, id RunID, seq int64
 	}
 	if in.Within != nil {
 		firing := firingFor(id, seq)
-		w.firing = &firing
+		w.firing, w.firingAt = &firing, seq
 	}
 	if m.Kind == timerKind {
 		w.Source, w.SourceGeneration, w.OperationID, w.Resolved = id.Subject, id.Generation, w.firing.Operation, true
@@ -55,7 +55,7 @@ func readWait(program Program, in Instruction, p Projection, id RunID, seq int64
 
 func (w *ReceiveWait) matches(o Observation) bool {
 	if o.Kind == timerKind {
-		return w.firing != nil && reflect.DeepEqual(o, *w.firing)
+		return w.firing != nil && reflect.DeepEqual(o, firingLike(o, w.Kind, w.firing.Run, w.firingAt))
 	}
 	for field, want := range w.where {
 		if got, ok := o.Payload[field]; !ok || !got.Equal(want) {
@@ -255,7 +255,10 @@ func (b *inspectionBuilder) checkSelections() error {
 			if next.PC != in.Otherwise {
 				return corrupt("timeout position %+v", step.ReductionRef)
 			}
-			continue // a timeout binds nothing
+			if in.Sent != "" && !next.Data[in.Sent].Equal(o.Payload["sent"]) {
+				return corrupt("timeout binding %+v", step.ReductionRef)
+			}
+			continue // a timeout binds nothing else
 		}
 		for field, dst := range in.Bind {
 			if in.Match.Kind == "invocation" && strings.HasPrefix(field, "response.") && !o.Payload["response_present"].Flag {

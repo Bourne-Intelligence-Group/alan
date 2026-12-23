@@ -10,7 +10,7 @@ Everything the agent needs to continue is in the SQLite store:
 - every admitted input, including inputs that arrived while no process was running;
 - every effect request, its authorization, its attempt and its result, if one was retained;
 - operator approvals and the resource charges they spent;
-- the deadline of every [sleep and timed receive](deadlines.md).
+- the deadline of every [sleep and timed wait](deadlines.md).
 
 Nothing else survives: Go variables, adapter state, open connections, in-process timers. A call that was in flight when a process died has no retained result. It stays unresolved and is never sent again automatically. [Interrupts and crashes](host.md#interrupts-and-crashes)
 
@@ -41,9 +41,9 @@ Bounds:
 
 - **The count is fixed.** `Repeat` takes a compile-time count, and `author` has no backward jump. After the last iteration the program ends and the store refuses further input with `target_closed`. To keep serving, create a new store (Pattern 3).
 - **The record is bounded.** A retained collection has a `MaxItems` and a `MaxBytes`, and a run's data must also fit `runtime.Limits.MaxDataBytes` (1 MiB by default). Keep only what later steps need, and keep the rest in your own system through an adapter.
-- **An unresolved call stops the loop.** If an adapter call ends with no known result, `Await` cannot proceed and the later requests wait behind it. Decide in the adapter what is known: a validated result or a known rejection lets the program continue. The runtime will not guess.
+- **An unresolved call stops the loop.** If an adapter call ends with no known result, `Await` cannot proceed and the later requests wait behind it. Decide in the adapter what is known: a validated result or a known rejection lets the program continue. The runtime will not guess. `author.AwaitWithin` lets the program go on after a deadline, with the outcome still unknown.
 
-To act when nobody writes, for example to send a reminder or stop waiting after two days, use `author.Sleep` or `author.ReceiveWithin`. The deadline survives restarts, and `run` prints when to run next. [Sleeps and message deadlines](deadlines.md)
+To act when nobody writes, for example to send a reminder or stop waiting after two days, use `author.Sleep` or `author.ReceiveWithin`. The deadline survives restarts, and `run` prints when to run next. [Sleeps and deadlines](deadlines.md)
 
 To change the instructions for requests that have not come yet, upgrade the run. [Upgrading a running agent](agent-upgrades.md)
 
@@ -77,6 +77,6 @@ A run that hits `MaxSteps` or `MaxDispatch` stops with its state committed, and 
 
 - One trusted writer owns a store at a time, on one host. While one process runs, a second `run` fails with `store already active`. `status` and `replay` still work.
 - A program cannot create new agents at run time, except by invoking templates declared when the store was created.
-- An outcome that may have happened and was not retained stays unknown. ALAN does not resend it, and a loop waiting on it does not continue on its own. In a store created with `Provision.UnknownRelease`, a later owner can release the wait, and the program then sees `released_unknown`. [Dispatch and uncertainty](dispatch-admissions.md) · [Releasing an unknown call](tool-loop.md#releasing-an-unknown-call)
+- An outcome that may have happened and was not retained stays unknown. ALAN does not resend it, and a loop waiting on it does not continue on its own unless the wait has a [deadline](deadlines.md#deadlines-on-calls). In a store created with `Provision.UnknownRelease`, a later owner can release the wait, and the program then sees `released_unknown`. [Dispatch and uncertainty](dispatch-admissions.md) · [Releasing an unknown call](tool-loop.md#releasing-an-unknown-call)
 - Every committed step keeps the run's whole projection, so a run's retained bytes grow as steps × projection size, and a run whose projection grows each step (a tool loop's transcript) grows quadratically. `Open` and `Replay` re-run every step of every run, so their time grows the same way. ALAN never truncates or summarizes committed history to save space; bound a run with `Repeat`, `Turns` and collection limits, and use Pattern 3 for work without a natural end. [Tool loop limits](tool-loop.md#limits)
 - The v0.1.0 limits on out-of-band edits to a store still apply. [Release notes](releases/v0.1.0.md)

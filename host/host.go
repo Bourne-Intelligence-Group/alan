@@ -460,7 +460,14 @@ func Summarize(snapshot *runtime.ExecutionSnapshot, out io.Writer) {
 		if name, ok := names[e.Source]; ok {
 			where = " (in " + name + ")"
 		}
+		if e.TimedOut && e.ResultDisposition == "" {
+			// The run no longer waits for it, or waits for it again.
+			fmt.Fprintf(out, "  %s %s: timed out after it was sent; its outcome is unknown and it is never sent again%s\n", e.Capability, e.Name, where)
+			continue
+		}
 		switch e.State {
+		case runtime.EffectWithdrawn:
+			fmt.Fprintf(out, "  %s %s: timed out before it was sent; it is never sent%s\n", e.Capability, e.Name, where)
 		case runtime.EffectCommitted, runtime.EffectAuthorized:
 			fmt.Fprintf(out, "  %s %s: requested, not yet sent%s\n", e.Capability, e.Name, where)
 		case runtime.EffectReservedUnknown:

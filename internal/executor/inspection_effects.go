@@ -60,6 +60,10 @@ type ExecutionEffect struct {
 	Kind, Capability, Name   string
 	State                    EffectStage
 	ResultDisposition        string
+	// TimedOut reports that the run waited for this call until a deadline, and
+	// that the deadline passed after the call had been sent. The call stays
+	// where State says: a timeout settles nothing.
+	TimedOut bool `json:",omitempty"`
 	// Consequence separates the first local outcome from evidence about application.
 	// Values are no_dispatch, unresolved, receipt_retained, conflicting_receipts
 	// and read_only (the controlled receipt lookup protocol). A retained receipt
@@ -139,6 +143,20 @@ func (b *inspectionBuilder) buildEffects() error {
 	}
 	if err := c.readAdditionalReceipts(); err != nil {
 		return err
+	}
+	for _, row := range c.tables["withdrawn_calls"] {
+		x := c.effects[inspectText(row, "intent_id")]
+		if x == nil || x.AdapterAttempt != nil {
+			return corrupt("withdrawal of a call that was attempted or never requested")
+		}
+		x.State, x.ResultDisposition = EffectWithdrawn, withdrawnDisposition
+	}
+	for _, row := range c.tables["call_waits"] {
+		if o := c.observations[firingFor(inspectionRun(row), inspectInt(row, "sequence")).ID]; o != nil && o.Payload["sent"].Flag {
+			if x := c.effects[inspectText(row, "call")]; x != nil {
+				x.TimedOut = true
+			}
+		}
 	}
 	adopted := map[string]bool{}
 	for _, row := range c.tables["peer_adoptions"] {
@@ -281,6 +299,19 @@ func (c *effectCut) readReservations() error {
 	return nil
 }
 
+// repeatsEarlierCall reports whether the run had made the same request before,
+// which a refusal as a duplicate needs. Whether that call was released or had
+// timed out when this one was refused is Replay's to check.
+func (c *effectCut) repeatsEarlierCall(i Intent) bool {
+	for _, prior := range c.intents {
+		if prior.Run == i.Run && prior.Sequence < i.Sequence && prior.Kind == i.Kind && prior.Target == i.Target &&
+			prior.Obligation == i.Obligation && reflect.DeepEqual(prior.Payload, i.Payload) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *effectCut) reservation(x *ExecutionEffect, i Intent, authID string, allowed bool, reason string, record any) error {
 	a := x.Authorization
 	if a == nil || a.ID != authID || !reflect.DeepEqual(c.intents[x.OperationID].Intent, i) {
@@ -317,6 +348,9 @@ func (c *effectCut) reservation(x *ExecutionEffect, i Intent, authID string, all
 		}
 	} else if i.Authority != nil || w != nil {
 		return ErrVersion
+	}
+	if base && !allowed && reason == duplicateDisposition && c.repeatsEarlierCall(i) {
+		base, baseReason = false, duplicateDisposition
 	}
 	res, scoped := c.reservations[x.OperationID]
 	if scoped != (c.membership[x.Source] != "") {

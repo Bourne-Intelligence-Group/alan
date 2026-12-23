@@ -116,10 +116,14 @@ Constants are in `internal/executor` at the commit that adds this file.
 | 167 | 166 with conflicting receipt evidence retained | `ordinaryUpgradeConflictSchema` | unscoped | Not used |
 | 168 | Asset-scoped 166 | `scopedOrdinaryUpgradeSchema` | scoped | Not used |
 | 169 | Asset-scoped 167 | `scopedOrdinaryUpgradeConflictSchema` | scoped | Not used |
+| 170 | 146 with timed waits, also on adapter calls (a program with `alan/1n/v1`, or `alan/1m/v1` with `Provision.UnknownRelease`) | `callTimerSchema` (`timed_formats.go`) | unscoped | Not used |
+| 171 | 170 with conflicting receipt evidence retained | `callTimerConflictSchema` | unscoped | Not used |
+| 172 | Asset-scoped 170 | `scopedCallTimerSchema` | scoped | Not used |
+| 173 | Asset-scoped 171 | `scopedCallTimerConflictSchema` | scoped | Not used |
 
 The scoped band, expanded: 17←3, 18←4, 19←5, 20←6, 21←7, 22←8, 23←9, 24←10, 25←11, 26←12, 27←13, 28←14, 29←15, 30←16.
 
-**61 is the first unreserved number.** Numbers 61–99 and from 170 up are free. 166–169 were assigned on 2026-12-23 for agent upgrades (ALN-151); see "Agent upgrades" below. 162–165 were assigned on 2026-12-22 for timed waits (ALN-146); see "Timed waits" below. 158–161 were assigned on 2026-12-22 for protocol stores (ALN-139); see "Protocol stores" below. 146–157 were assigned on 2026-12-22 for settlement (ALN-137); see "Settlement" below. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
+**61 is the first unreserved number.** Numbers 61–99 and from 174 up are free. 170–173 were assigned on 2026-12-23 for deadlines on calls (ALN-154); see "Deadlines on calls" below. 166–169 were assigned on 2026-12-23 for agent upgrades (ALN-151); see "Agent upgrades" below. 162–165 were assigned on 2026-12-22 for timed waits (ALN-146); see "Timed waits" below. 158–161 were assigned on 2026-12-22 for protocol stores (ALN-139); see "Protocol stores" below. 146–157 were assigned on 2026-12-22 for settlement (ALN-137); see "Settlement" below. 136–145 were assigned on 2026-12-22 for admission order (ALN-136); see "Admission order" below. 126–135 were assigned on 2026-12-15 for list segments (ALN-104); see "List segments" below. 51–54 were assigned on 2026-12-14 for peer settlement (ALN-83, ALN-84) and 124–125 recorded; see "Phase 4I peer settlement" below. 110–119 were assigned on 2026-12-13 for the admission log (ALN-81); see "Admission log" below. 57–60 were assigned on 2026-12-12 for template admission (ALN-63); see "Phase 4F template admission" below. 47–56 were reserved and 120–121 recorded on 2026-12-11 for Phase 4E (ALN-55), and 47–50 assigned the same day by the port (ALN-56); see "Phase 4E release" below. 39–46 were assigned on 2026-12-11 for ALN-52; request authority (13–16) has no v2 line because it admits no templates and so has no descendant to drain. Take a new number from them only by adding a row here and in the research half first.
 
 ## Admission log (110–119), assigned 2026-12-13 (ALN-81)
 
@@ -156,15 +160,15 @@ From [alan #112](https://github.com/Bourne-Intelligence-Group/alan/issues/112), 
 
 ## Timed waits (162–165), assigned 2026-12-22 (ALN-146)
 
-From alan-research's Phase 5B [production design](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase5b/02-production-design.md), approved by the maintainer on 2026-12-22. Recorded in alan-research's registry in the same block. Each number is a row of `admissionLines`, added by `timed_formats.go` from its twin in `timedTwins`, with the twin's lineage plus `/timers-v1` (before any `+receipt-conflict`). [Sleeps and message deadlines](../deadlines.md)
+From alan-research's Phase 5B [production design](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase5b/02-production-design.md), approved by the maintainer on 2026-12-22. Recorded in alan-research's registry in the same block. Each number is a row of `admissionLines`, added by `timed_formats.go` from its twin in `timedTwins`, with the twin's lineage plus `/timers-v1` (before any `+receipt-conflict`). [Sleeps and deadlines](../deadlines.md)
 
 - **Twins and body.** 162→136, 163→139, 164→142, 165→143. The rules of 136–157 for admission order, refusal reasons, input admissions, attempts and program text apply. The first tag `alan/admission-record/v1` is refused here.
 - **What they add.** The tables `timed_waits` (run, position, reading, deadline) and `observation_readings`, which exist exactly on these numbers; the log record kind `wait`; and the reading in every `observation` record. The record tag is `alan/admission-record/v3`.
 - **A new observation.** Kind `timer`, provenance `runtime-timer`, with an ID derived from the run and the position of its wait. No transport admits it, and nothing else may have that provenance in a store with these numbers.
-- **Program semantics.** `alan/1m/v1` (`alan/author/v8`) is `alan/1j/v1` plus `Within`, `Where` and the opcode `token`. It is valid only in 162–165; every other number refuses it with `ErrVersion`.
+- **Program semantics.** `alan/1m/v1` (`alan/author/v8`) is `alan/1j/v1` plus `Within`, `Where` and the opcode `token`. It is valid only in 162–165 and 170–173; every other number refuses it with `ErrVersion`.
 - **Promotion.** 162→163, 164→165.
-- **Creation.** `Create` makes 162 or 164 exactly when a provisioned program has `alan/1m/v1`. Any option that would leave the ordinary line, its log, its segments or its admission order is `ErrVersion`. There is no migration into or out of these numbers.
-- **Lines without a timed form.** All others: composition, reconciliation, template admission, release and peer settlement.
+- **Creation.** `Create` makes 162 or 164 exactly when a provisioned program has `alan/1m/v1`, none has `alan/1n/v1` and `Provision.UnknownRelease` is not set. Any option that would leave the ordinary line, its log, its segments or its admission order is `ErrVersion`. There is no migration into or out of these numbers.
+- **Lines without a timed form.** All others: composition, reconciliation, template admission and peer settlement. The release line has 170–173.
 
 ## Agent upgrades (166–169), assigned 2026-12-23 (ALN-151)
 
@@ -178,6 +182,20 @@ From alan-research's Phase 5A [production design](https://github.com/Bourne-Inte
 - **Promotion.** 166→167, 168→169.
 - **Creation.** `Create` makes 166 or 168 exactly when `Provision.Upgrades` is set. Any option that would leave the ordinary line, its log, its segments or its admission order is `ErrVersion`. There is no migration into or out of these numbers.
 - **Lines without an upgrade form.** All others: composition, reconciliation, release, peer settlement, template admission, protocol stores and timed waits.
+
+## Deadlines on calls (170–173), assigned 2026-12-23 (ALN-154)
+
+From alan-research's Phase 5B [design for calls](https://github.com/Bourne-Intelligence-Group/alan-research/blob/main/docs/foundational/phase5b/03-call-deadlines-design.md), approved by the maintainer on 2026-12-23. Recorded in alan-research's registry in the same block. Each number is a row of `admissionLines` and of `settlementLines`, added by `timed_formats.go` from its twin in `timedTwins`, with the twin's lineage plus `/call-timers-v1` (before any `+receipt-conflict`). [Deadlines on calls](../deadlines.md#deadlines-on-calls)
+
+- **Twins and body.** 170→146, 171→147, 172→148, 173→149. All rules of the twin apply, and all of 162–165 above: the tables `timed_waits` and `observation_readings`, the record kind `wait` and the observation of kind `timer`.
+- **What they add.** Three tables, which exist exactly on these numbers: `call_waits` (the call each wait for a call is for), `gate_readings` (the clock when a call was sent under a deadline) and `withdrawn_calls` (a call that a timeout withdrew, that wait, and the call's known result). The `wait` record also covers the call, the `gate` record its reading, and `withdraw` is a new record kind. The record tag is `alan/admission-record/v5`.
+- **A timeout of a wait for a call** has the payload `sent`. If the call had not been sent, the log continues with the observation of its known result (`valid=false`, disposition `withdrawn`, typed defaults) and its `withdraw` record, in the same transaction. An adapter's own answer `withdrawn` is recorded as `protocol_invalid` here, and only here.
+- **One commit.** A result is retained with its observation, and a refused attempt with its result and observation. In every other format they are two commits.
+- **Repeats.** `unresolved_duplicate` also refuses a byte-identical request that the run committed after it had consumed a timeout with `sent` true and before it had read a result of that call.
+- **Program semantics.** `alan/1n/v1` (`alan/author/v9`) is `alan/1m/v1` plus `Within` and `Sent` on a receive of an adapter result. It is valid only on these numbers.
+- **Release.** `ReleaseUnknown` is permitted on all of them, and refused with `timed_out` for a wait that has timed out or is due to.
+- **Promotion.** 170→171, 172→173.
+- **Creation.** `Create` makes 170 or 172 exactly when a provisioned program has `alan/1n/v1`, or has `alan/1m/v1` and `Provision.UnknownRelease` is set. Any option that would leave the release line, its log, its segments or its admission order is `ErrVersion`. There is no migration into or out of these numbers.
 
 ## Settlement (146–157), assigned 2026-12-22 (ALN-137)
 

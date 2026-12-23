@@ -157,7 +157,14 @@ func checkAdmissionOrder(ctx context.Context, tx *sql.Tx, p Program, r RunState,
 		if err != nil {
 			return err
 		}
-		if !passedOver(p, r.Projection, o.Observation, r.ID, r.Sequence+1, limits) {
+		if passedOver(p, r.Projection, o.Observation, r.ID, r.Sequence+1, limits) {
+			continue
+		}
+		superseded, err := supersededIn(ctx, tx, o.Observation)
+		if err != nil {
+			return err
+		}
+		if !superseded {
 			return fmt.Errorf("observation %q was admitted before %q and is still pending: %w", id, selected, ErrIneligible)
 		}
 	}
@@ -187,6 +194,7 @@ type selectionOrder struct {
 	positions    map[string]int64 // log position by kind and ref
 	observations map[string]retainedObservation
 	pending      map[RunID][]string // in admission order, not yet consumed by the replayed prefix
+	released     map[string]string  // releasedOperations: a late result of these is never eligible
 }
 
 // readSelectionOrder returns nil for a format without the admission-order rule.
@@ -196,7 +204,7 @@ func readSelectionOrder(ctx context.Context, q queryer, observations map[string]
 	if err != nil || !consumesInAdmissionOrder(stored) {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, "SELECT kind,ref,position FROM admission_log WHERE kind IN ('observation','commit','wait','run','upgrade')")
+	rows, err := q.QueryContext(ctx, "SELECT kind,ref,position FROM admission_log WHERE kind IN ('observation','commit','wait','run','upgrade','gate','withdraw','late')")
 	if err != nil {
 		return nil, err
 	}
@@ -219,11 +227,19 @@ func readSelectionOrder(ctx context.Context, q queryer, observations map[string]
 	for _, ids := range x.pending {
 		slices.SortFunc(ids, func(a, b string) int { return cmp.Compare(x.position(a), x.position(b)) })
 	}
-	return x, nil
+	x.released, err = releasedOperations(ctx, q)
+	return x, err
 }
 
 func (x *selectionOrder) position(observation string) int64 {
 	return x.positions["observation"+admissionRef(observation)]
+}
+
+// passedOver reports whether the receive at projection may leave the candidate
+// pending.
+func (x *selectionOrder) passedOver(p Program, projection Projection, candidate string, id RunID, seq int64, limits Limits) bool {
+	o := x.observations[candidate].Observation
+	return passedOver(p, projection, o, id, seq, limits) || supersededByRelease(x.released, o)
 }
 
 // consume checks that the commit at seq consumed the earliest eligible
@@ -238,7 +254,7 @@ func (x *selectionOrder) consume(p Program, projection Projection, id RunID, seq
 			x.pending[id] = slices.Delete(pending, i, i+1)
 			return nil
 		}
-		if !passedOver(p, projection, x.observations[candidate].Observation, id, seq, limits) {
+		if !x.passedOver(p, projection, candidate, id, seq, limits) {
 			return corrupt("%+v sequence %d consumed observation %s, but %s was admitted earlier and was eligible", id, seq, selected, candidate)
 		}
 	}

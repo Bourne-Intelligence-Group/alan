@@ -15,7 +15,7 @@ package executor
 //
 // A firing says that no answer was admitted in time. It never says that
 // nobody answered, and it neither settles nor withdraws anything that was
-// sent.
+// sent. call_timers.go adds what a deadline on an adapter call needs.
 
 import (
 	"context"
@@ -66,7 +66,7 @@ func firingFor(id RunID, seq int64) Observation {
 // commit at seq would end. A receive is one instruction, so that wait was
 // reached by the commit before it.
 func endsTimedWait(in Instruction, o Observation, id RunID, seq int64) bool {
-	return in.Within != nil && o.Kind == timerKind && reflect.DeepEqual(o, firingFor(id, seq-1))
+	return in.Within != nil && o.Kind == timerKind && reflect.DeepEqual(o, firingLike(o, in.Match.Kind, id, seq-1))
 }
 
 // waitDuration returns the duration in milliseconds of the timed wait that
@@ -82,17 +82,28 @@ func waitDuration(p Program, projection Projection) (*int64, error) {
 	if ms < 0 || ms > MaxWait.Milliseconds() {
 		return nil, fmt.Errorf("wait at pc %d: %d ms is outside 0 to 3650 days: %w", projection.PC, ms, ErrLimit)
 	}
+	if _, _, err = callAwaited(p, projection); err != nil {
+		return nil, fmt.Errorf("wait at pc %d: %w", projection.PC, err)
+	}
 	return &ms, nil
 }
 
-// armWait retains the deadline of the wait that the commit at seq reached.
-func armWait(ctx context.Context, tx *sql.Tx, id RunID, seq, duration int64) error {
+// armWait retains the deadline of the wait that the latest commit of r reached.
+func armWait(ctx context.Context, tx *sql.Tx, p Program, r RunState, duration int64) error {
+	id, seq := r.ID, r.Sequence
 	reading := storeclock.Read(ctx)
 	if reading > math.MaxInt64-duration {
 		return fmt.Errorf("deadline: %w", ErrLimit)
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO timed_waits VALUES(?,?,?,?,?)", id.Subject, id.Generation, seq, reading, reading+duration); err != nil {
 		return err
+	}
+	if call, ok, err := callAwaited(p, r.Projection); err != nil {
+		return err
+	} else if ok {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO call_waits VALUES(?,?,?,?)", id.Subject, id.Generation, seq, call); err != nil {
+			return err
+		}
 	}
 	return appendAdmission(ctx, tx, "wait", admissionRef(id.Subject, id.Generation, seq))
 }
@@ -167,7 +178,14 @@ func undecided(ctx context.Context, q queryer, w openWait, limits Limits) (bool,
 		if err != nil {
 			return false, err
 		}
-		if !passedOver(p, r.Projection, o.Observation, r.ID, r.Sequence+1, limits) {
+		if passedOver(p, r.Projection, o.Observation, r.ID, r.Sequence+1, limits) {
+			continue
+		}
+		superseded, err := supersededIn(ctx, q, o.Observation)
+		if err != nil {
+			return false, err
+		}
+		if !superseded {
 			return false, nil
 		}
 	}
@@ -175,14 +193,25 @@ func undecided(ctx context.Context, q queryer, w openWait, limits Limits) (bool,
 }
 
 // fire adds the firing of a due, undecided wait. reading is the evidence that
-// it was due.
-func fire(ctx context.Context, tx *sql.Tx, w openWait, reading int64) error {
+// it was due. If the wait is for a call that was never sent, the call is
+// withdrawn with it.
+func fire(ctx context.Context, tx *sql.Tx, w openWait, reading int64, limits Limits) error {
 	o := firingFor(w.run, w.seq)
+	call, state, err := awaitedCall(ctx, tx, w)
+	if err != nil {
+		return err
+	}
+	if state != notACall {
+		o = callFiring(w.run, w.seq, state == callSent)
+	}
 	descriptor, err := json.Marshal(o)
 	if err != nil {
 		return err
 	}
-	return retainObservation(ctx, tx, o, descriptor, &reading)
+	if err = retainObservation(ctx, tx, o, descriptor, &reading); err != nil || state != callUnsent {
+		return err
+	}
+	return withdraw(ctx, tx, call, w, limits)
 }
 
 // beforeAdmission is called for every new observation, before it is retained.
@@ -205,7 +234,7 @@ func beforeAdmission(ctx context.Context, tx *sql.Tx, run RunID, limits Limits) 
 			return nil, err
 		}
 		if due {
-			return nil, fire(ctx, tx, waits[0], reading)
+			return nil, fire(ctx, tx, waits[0], reading, limits)
 		}
 	}
 	return &reading, nil
@@ -263,7 +292,7 @@ func (s *Store) fireOne(ctx context.Context, w openWait) (bool, error) {
 	if reading < w.deadline {
 		return false, nil
 	}
-	if err = fire(ctx, tx, w, reading); err != nil {
+	if err = fire(ctx, tx, w, reading, s.limits); err != nil {
 		return false, err
 	}
 	return true, s.commitOwnedTx(ctx, tx)

@@ -127,6 +127,7 @@ func (c *compiler) immutableBoolGuards() map[string]bool {
 			}
 		}
 		writes[in.Dst]++
+		writes[in.Sent]++
 		if in.Op == "emit" {
 			for dst := range in.Updates {
 				writes[dst]++
@@ -156,6 +157,7 @@ func (c *compiler) singleRowBoolBindings() map[string]bool {
 		if in.Dst != "" {
 			writes[in.Dst]++
 		}
+		writes[in.Sent]++
 		for name := range in.Updates {
 			writes[name]++
 		}

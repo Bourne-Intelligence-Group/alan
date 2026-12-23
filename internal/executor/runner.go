@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/callhold"
 	"github.com/Bourne-Intelligence-Group/alan/internal/storeclock"
 	"github.com/Bourne-Intelligence-Group/alan/observe"
 	"sort"
@@ -213,6 +214,11 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			d := &pending[i]
 			if d.kind == "external" || d.kind == "adapter" {
 				if external == nil && !attempted[d.intent] {
+					if held, e := s.heldCall(ctx, d.intent); e != nil {
+						return report, e
+					} else if held {
+						continue
+					}
 					root, limit, e := s.deliveryRoot(ctx, d.intent)
 					if e != nil {
 						return report, e
@@ -382,6 +388,18 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 			s.observeCall(ctx, obs, result, started)
 		}
 	}
+}
+
+// heldCall reports whether a test keeps the call from being sent.
+func (s *Store) heldCall(ctx context.Context, id string) (bool, error) {
+	held := callhold.From(ctx)
+	if held == nil {
+		return false, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i, err := loadIntent(ctx, s.conn, id)
+	return err == nil && held(i.Target), err
 }
 func (s *Store) deliverOrdinary(ctx context.Context, delivery pendingDelivery) (err error) {
 	if delivery.kind == "admission" {
@@ -619,7 +637,10 @@ func pendingDeliveries(ctx context.Context, q queryer) ([]pendingDelivery, error
 }
 func pendingDeliveriesOf(ctx context.Context, q queryer, kinds map[string]string) ([]pendingDelivery, error) {
 	pending := []pendingDelivery{}
-	var err error
+	withdrawn, err := withdrawnCalls(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	for id, kind := range kinds {
 		if kind == "admission" {
 			var n int
@@ -648,6 +669,9 @@ func pendingDeliveriesOf(ctx context.Context, q queryer, kinds map[string]string
 			continue
 		}
 		if kind == "adapter" {
+			if _, ok := withdrawn[id]; ok {
+				continue // never sent, and its outcome is known
+			}
 			var count int
 			if err = q.QueryRowContext(ctx, "SELECT count(*) FROM settlements WHERE id=?", identity("adapter-outcome", id)).Scan(&count); err != nil {
 				return nil, err
@@ -755,7 +779,14 @@ func (s *Store) finishRun(ctx context.Context, report RunReport, quiescent bool,
 	if err != nil {
 		return report, errors.Join(runErr, err)
 	}
+	withdrawn, err := withdrawnCalls(ctx, s.conn)
+	if err != nil {
+		return report, errors.Join(runErr, err)
+	}
 	for id, intent := range intents {
+		if _, ok := withdrawn[id]; ok {
+			continue
+		}
 		var count int
 		if err = s.conn.QueryRowContext(ctx, "SELECT count(*) FROM message_acknowledgments WHERE intent_id=?", id).Scan(&count); err != nil {
 			return report, errors.Join(runErr, err)

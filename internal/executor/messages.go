@@ -981,6 +981,13 @@ func validateMessaging(ctx context.Context, q queryer, limits Limits) error {
 	for _, id := range released {
 		explained[id] = true
 	}
+	withdrawn, err := withdrawnCalls(ctx, q)
+	if err != nil {
+		return err
+	}
+	for _, w := range withdrawn {
+		explained[w.observation] = true
+	}
 	for id, o := range observations {
 		switch o.Provenance {
 		case "local-input", "ordinary-message", "runtime-terminal", "runtime-lifecycle", "resource-receipt", "runtime-adapter":

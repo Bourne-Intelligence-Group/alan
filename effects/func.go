@@ -47,7 +47,8 @@ func (e *KnownError) Error() string { return "effects: known outcome " + e.Dispo
 // The disposition must be valid UTF-8, at most 128 bytes, and must not be
 // empty, "validated" or "unknown"; otherwise the adapter treats the error as
 // unknown. The runtime assigns "grant_denied", "unresolved_duplicate",
-// "released_unknown" and "peer_not_applied" itself: a call that reports one of
+// "released_unknown" and "peer_not_applied" itself, and "withdrawn" in a store
+// with deadlines on calls (author.AwaitWithin): a call that reports one of
 // them is retained as "protocol_invalid".
 func Known(disposition string) error { return &KnownError{Disposition: disposition} }
 

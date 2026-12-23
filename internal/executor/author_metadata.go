@@ -50,10 +50,18 @@ const AdmissionCompilerVersion = "alan/author/v7"
 // receive may carry a duration (Instruction.Within) and continue at Otherwise
 // when it passes, a receive may require field values (Instruction.Where), and
 // the token instruction stores an identifier of the step. A program with it
-// needs a timed store (formats 162-165). It is a registry entry: never change
+// needs a timed store (formats 162-165, or 170-173 with releases). It is a registry entry: never change
 // what it accepts.
 const TimedSemanticVersion = "alan/1m/v1"
 const TimedCompilerVersion = "alan/author/v8"
+
+// CallTimerSemanticVersion is TimedSemanticVersion plus deadlines on adapter
+// calls: a receive of an adapter result may carry a duration, and its timeout
+// can store whether the call had been sent (Instruction.Sent). A program with
+// it needs a call-deadline store (formats 170-173). It is a registry entry:
+// never change what it accepts.
+const CallTimerSemanticVersion = "alan/1n/v1"
+const CallTimerCompilerVersion = "alan/author/v9"
 
 // AdmissionTarget is the fixed target of every admission intent and the
 // source of every admission decision observation.
@@ -62,7 +70,7 @@ const AdmissionTarget = "template-admission"
 // generationSemantics reports whether a semantics string includes the
 // generation-following rules of GenerationSemanticVersion.
 func generationSemantics(s string) bool {
-	return s == GenerationSemanticVersion || s == AdmissionSemanticVersion || s == TimedSemanticVersion
+	return s == GenerationSemanticVersion || s == AdmissionSemanticVersion || timedSemantics(s)
 }
 
 // supervisionProfile reports whether a semantics string includes the
@@ -126,7 +134,7 @@ type PortDeclaration struct {
 }
 
 func supportedSemantics(s string) bool {
-	return s == SemanticVersion || s == AuthorSemanticVersion || s == CollectionSemanticVersion || s == SupervisionSemanticVersion || s == GenerationSemanticVersion || s == AdmissionSemanticVersion || s == TimedSemanticVersion
+	return s == SemanticVersion || s == AuthorSemanticVersion || s == CollectionSemanticVersion || s == SupervisionSemanticVersion || s == GenerationSemanticVersion || s == AdmissionSemanticVersion || timedSemantics(s)
 }
 func validateMetadata(p Program) error {
 	if p.Semantics == SemanticVersion {
@@ -140,7 +148,8 @@ func validateMetadata(p Program) error {
 		p.Semantics == SupervisionSemanticVersion && m.Compiler != SupervisionCompilerVersion ||
 		p.Semantics == GenerationSemanticVersion && m.Compiler != GenerationCompilerVersion ||
 		p.Semantics == AdmissionSemanticVersion && m.Compiler != AdmissionCompilerVersion ||
-		p.Semantics == TimedSemanticVersion && m.Compiler != TimedCompilerVersion {
+		p.Semantics == TimedSemanticVersion && m.Compiler != TimedCompilerVersion ||
+		p.Semantics == CallTimerSemanticVersion && m.Compiler != CallTimerCompilerVersion {
 		return ErrVersion
 	}
 	if len(m.Admissions) > 0 && p.Semantics != AdmissionSemanticVersion {

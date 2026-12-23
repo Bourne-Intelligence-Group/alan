@@ -80,8 +80,8 @@ func Inspect(ctx context.Context, path string, limits Limits) (snapshot Inspecti
 	tables := protocolTables(stored)
 	if physical, err := physicalSchemaNumber(ctx, tx); err != nil {
 		return snapshot, err
-	} else if hasTimers(physical) {
-		tables = append(tables, timedTables...)
+	} else if timed := timedTablesOf(physical); timed != nil {
+		tables = append(tables, timed...)
 	} else if hasUpgrades(physical) {
 		tables = append(tables, upgradeTables...)
 	}

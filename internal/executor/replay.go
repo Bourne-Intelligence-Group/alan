@@ -198,7 +198,7 @@ func validateOrdinaryLedger(ctx context.Context, q queryer, limits Limits) (Repl
 	if err != nil {
 		return report, err
 	}
-	timers, err := readTimerLedger(ctx, q, order)
+	timers, err := readTimerLedger(ctx, q, order, limits)
 	if err != nil {
 		return report, err
 	}

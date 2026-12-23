@@ -95,7 +95,7 @@ func (b *inspectionBuilder) finishInspection() error {
 		if e.Consequence == "unresolved" || e.Consequence == "conflicting_receipts" {
 			r.UnresolvedConsequences = append(r.UnresolvedConsequences, id)
 		}
-		if e.State != "settled" {
+		if e.State != EffectSettled && e.State != EffectWithdrawn {
 			s.Pending = append(s.Pending, PendingObligation{Kind: "effect_" + string(e.State), Run: e.Source, OperationID: id, DependsOn: id})
 		}
 		if root := roots[b.membership[e.Source]]; root != nil && e.ResultDisposition == "" {

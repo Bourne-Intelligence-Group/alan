@@ -739,7 +739,6 @@ func TestTimedFormats(t *testing.T) {
 		"composition": func(p *Provision) {
 			p.Composition = &CompositionProvision{Version: compositionDrainProtocolVersion, Roots: []ResourceRoot{{Run: run, Members: []RunID{run}, Limits: ResourceLimits{MaxInvocations: 1, MaxCreatedRuns: 1, MaxDepth: 1, MaxEffects: 1, MaxInFlight: 1}}}}
 		},
-		"release":          func(p *Provision) { p.UnknownRelease = true },
 		"peer settlement":  func(p *Provision) { p.PeerSettlement = true },
 		"no admission log": func(p *Provision) { p.WithoutAdmissionLog = true },
 		"no list segments": func(p *Provision) { p.WithoutListSegments = true },

@@ -62,9 +62,12 @@ type Instruction struct {
 	// Within makes a receive a timed wait: its duration in milliseconds. When
 	// it passes, the run continues at Otherwise. Where lists payload fields a
 	// message must carry with these values to be eligible. Both need
-	// TimedSemanticVersion.
+	// TimedSemanticVersion. Sent, for a timed wait on an adapter call
+	// (CallTimerSemanticVersion), is where a timeout stores whether the call
+	// had been sent.
 	Within *Operand           `json:",omitempty"`
 	Where  map[string]Operand `json:",omitempty"`
+	Sent   string             `json:",omitempty"`
 }
 type Match struct {
 	Kind, Provenance                          string
@@ -230,17 +233,17 @@ func validateProgram(p Program) error {
 }
 
 // validateTimed checks the parts of an instruction that only
-// TimedSemanticVersion has.
+// TimedSemanticVersion and CallTimerSemanticVersion have.
 func validateTimed(p Program, i int, in Instruction) error {
 	timer := in.Match != nil && in.Match.Kind == timerKind
-	if in.Op != "token" && in.Within == nil && in.Where == nil && !timer {
+	if in.Op != "token" && in.Within == nil && in.Where == nil && in.Sent == "" && !timer {
 		return nil
 	}
-	if p.Semantics != TimedSemanticVersion {
+	if !timedSemantics(p.Semantics) {
 		return ErrVersion
 	}
 	if in.Op == "token" {
-		if in.Within != nil || in.Where != nil || timer {
+		if in.Within != nil || in.Where != nil || in.Sent != "" || timer {
 			return fmt.Errorf("instruction %d: a token takes no wait", i)
 		}
 		return nil
@@ -248,7 +251,16 @@ func validateTimed(p Program, i int, in Instruction) error {
 	if in.Op != "receive" || in.Match == nil {
 		return fmt.Errorf("instruction %d: only a receive can wait", i)
 	}
-	if !timer && in.Match.Kind != "message" && in.Match.Kind != "input" {
+	if in.Match.Kind == "adapter" {
+		if p.Semantics != CallTimerSemanticVersion {
+			return ErrVersion
+		}
+		if in.Within == nil || in.Where != nil {
+			return fmt.Errorf("instruction %d: invalid timed wait for a call", i)
+		}
+	} else if in.Sent != "" {
+		return fmt.Errorf("instruction %d: only a timed wait for a call says whether it was sent", i)
+	} else if !timer && in.Match.Kind != "message" && in.Match.Kind != "input" {
 		return fmt.Errorf("instruction %d: only a message can have a deadline or required values", i)
 	}
 	if timer && (in.Match.Provenance != timerProvenance || in.Within == nil || in.Where != nil || len(in.Bind) != 0) {
@@ -483,6 +495,9 @@ func reduceInstruction(p Program, s Projection, o *Observation, id RunID, seq in
 		}
 		if endsTimedWait(in, *o, id, seq) {
 			next.PC = in.Otherwise
+			if in.Sent != "" {
+				next.Data[in.Sent] = o.Payload["sent"].Clone()
+			}
 			break
 		}
 		if p.protocol {

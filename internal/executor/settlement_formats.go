@@ -91,6 +91,9 @@ func isSettlementLogFormat(physical int) bool {
 // settlementCreationFormat is the settlement format a new store starts with.
 func settlementCreationFormat(release, statements, scoped bool) int {
 	for n, line := range settlementLines {
+		if hasTimers(n) {
+			continue // only a timed program selects these
+		}
 		if line.release == release && line.statements == statements && line.promoted != 0 && hasAssetScopeFormat(line.body) == scoped {
 			return n
 		}
@@ -236,6 +239,8 @@ var settlementRecords = map[string]settlementRecord{
 	"late":     {"SELECT l.intent_id,r.descriptor FROM late_results l JOIN adapter_results r ON r.intent_id=l.intent_id WHERE l.intent_id=?", "SELECT intent_id,0,0 FROM late_results"},
 	"adoption": {"SELECT intent_id,decision,descriptor,observation_id FROM peer_adoptions WHERE intent_id=?", "SELECT intent_id,0,0 FROM peer_adoptions"},
 	"conflict": {"SELECT position,intent_id,descriptor FROM peer_adoption_conflicts WHERE intent_id=? AND position=?", "SELECT intent_id,position,0 FROM peer_adoption_conflicts"},
+	// A call that its deadline withdrew before it was sent (170-173).
+	"withdraw": {"SELECT intent_id,subject,generation,sequence,observation_id FROM withdrawn_calls WHERE intent_id=?", "SELECT intent_id,0,0 FROM withdrawn_calls"},
 	// A late result of an adopted call.
 	"peer-late": {"SELECT l.intent_id,r.descriptor FROM peer_late_results l JOIN adapter_results r ON r.intent_id=l.intent_id WHERE l.intent_id=?", "SELECT intent_id,0,0 FROM peer_late_results"},
 }
@@ -248,6 +253,9 @@ func settlementRecordKinds(physical int) []string {
 		return nil
 	case line.statements:
 		return []string{"gate", "release", "late", "adoption", "conflict", "peer-late"}
+	}
+	if hasCallTimers(physical) {
+		return []string{"gate", "release", "late", "withdraw"}
 	}
 	return []string{"gate", "release", "late"}
 }

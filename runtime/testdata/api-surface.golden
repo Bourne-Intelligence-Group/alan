@@ -363,6 +363,7 @@ executor.ExecutionEffect: struct
 	field Name string
 	field State executor.EffectStage
 	field ResultDisposition string
+	field TimedOut bool `json:",omitempty"`
 	field Consequence executor.ExternalConsequence
 	field Authorization *executor.Authorization
 	field AdapterAttempt *executor.AdapterAttempt

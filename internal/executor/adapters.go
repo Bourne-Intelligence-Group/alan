@@ -272,6 +272,9 @@ func (s *Store) prepareAdapterWork(ctx context.Context, id string, registry map[
 		return nil, e
 	}
 	a, epoch, e := s.reserveAdapterAttempt(ctx, id, intent, request, p, withheld, auth)
+	if errors.Is(e, errCallWithdrawn) {
+		return nil, nil // its deadline passed before it could be sent
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -312,6 +315,21 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 	}
 	if slot, guarded := s.continuationSlot(intent.Run); guarded {
 		if e = checkContinuationPreparation(ctx, tx, slot, intent, p); e != nil {
+			return AdapterAttempt{}, 0, e
+		}
+	}
+	var reading *int64
+	if s.callTimers {
+		// This transaction is the point of no return: a call is not sent at or
+		// after the deadline of the wait for it.
+		var withdrawn bool
+		if withdrawn, reading, e = cutOffDispatch(ctx, tx, intent, s.limits); e != nil {
+			return AdapterAttempt{}, 0, e
+		}
+		if withdrawn {
+			if e = s.commitOwnedTx(ctx, tx); e == nil {
+				e = errCallWithdrawn
+			}
 			return AdapterAttempt{}, 0, e
 		}
 	}
@@ -379,10 +397,15 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 		e = tx.QueryRowContext(ctx, "SELECT epoch FROM runs WHERE subject=? AND generation=?", intent.Run.Subject, intent.Run.Generation).Scan(&epoch)
 	}
 	if e == nil && a.Allowed && s.release {
-		e = recordDispatchGate(ctx, tx, id, epoch)
+		e = recordDispatchGate(ctx, tx, id, epoch, reading)
 	}
 	if e == nil {
 		e = recordCompositionReservation(ctx, tx, intent.Intent, a.Allowed, a.Reason, a)
+	}
+	if e == nil && !a.Allowed && s.callTimers {
+		// A refusal and its observation are this one commit, so the log shows
+		// whether it preceded a timeout.
+		e = s.retainRefusal(ctx, tx, a)
 	}
 	if e == nil {
 		e = s.commitOwnedTx(ctx, tx, executionDelta{run: intent.Run})
@@ -601,6 +624,9 @@ func checkCandidateMetadata(c effects.Candidate) error {
 // The other reserved names stay an adapter's to use: "validated" is checked
 // against the output schema, and "schema_invalid" and "protocol_invalid" are
 // how an adapter reports output it could not accept.
+//
+// A store with deadlines on calls also reserves "withdrawn". In any other store
+// that word is an adapter's to use, as it always was.
 func runtimeDisposition(d string) bool {
 	switch d {
 	case "grant_denied", duplicateDisposition, releasedDisposition, peerNotAppliedDisposition:
@@ -663,27 +689,7 @@ func (s *Store) recordAdapterResult(ctx context.Context, a AdapterAttempt, c eff
 	if e = checkCandidateMetadata(c); e != nil {
 		return r, e
 	}
-	if a.Allowed && runtimeDisposition(c.Disposition) {
-		c.Disposition = "protocol_invalid"
-	}
-	c = s.limits.protocol.boundCandidate(c)
-	values, d := effects.Result(a.Prepared.Request.Output.Record, c)
-	// Build the retained copy using the same JSON representation as historical
-	// results. Invalid RawMessage or other unencodable response data must surface
-	// at the adapter boundary, before a receipt or its digest can be retained.
-	candidateBytes, e := json.Marshal(c)
-	if e != nil {
-		return r, fmt.Errorf("%w: encode candidate: %v", ErrAdapterOutput, e)
-	}
-	r = AdapterResult{Values: values, Disposition: d}
-	if e = json.Unmarshal(candidateBytes, &r.Candidate); e != nil {
-		return r, fmt.Errorf("%w: decode candidate: %v", ErrAdapterOutput, e)
-	}
-	r.Digest = adapterResultDigest(r)
-	if e = checkAdapterResult(a, r, s.limits, ErrAdapterOutput); e != nil {
-		return r, e
-	}
-	b, e := json.Marshal(r)
+	r, b, e := s.newAdapterResult(a, c)
 	if e != nil {
 		return r, e
 	}
@@ -713,16 +719,66 @@ func (s *Store) recordAdapterResult(ctx context.Context, a AdapterAttempt, c eff
 	if !errors.Is(e, sql.ErrNoRows) {
 		return r, e
 	}
-	if _, e = tx.ExecContext(ctx, "INSERT INTO adapter_results VALUES(?,?)", a.Intent.ID, b); e != nil {
-		return r, e
-	}
-	if e = recordLateResult(ctx, tx, a.Intent.ID); e != nil {
+	if e = s.retainAdapterResult(ctx, tx, a, r, b); e != nil {
 		return r, e
 	}
 	if e = s.recordCompositionSource(ctx, tx, compositionExternalResultFact, a.Intent.ID); e != nil {
 		return r, e
 	}
 	return r, s.commitOwnedTx(ctx, tx, executionDelta{run: a.Intent.Run})
+}
+
+// newAdapterResult builds and checks the result of a from what its adapter
+// returned, with its encoding.
+func (s *Store) newAdapterResult(a AdapterAttempt, c effects.Candidate) (AdapterResult, []byte, error) {
+	limits := s.limits
+	if a.Allowed && (runtimeDisposition(c.Disposition) || s.callTimers && c.Disposition == withdrawnDisposition) {
+		c.Disposition = "protocol_invalid"
+	}
+	c = limits.protocol.boundCandidate(c)
+	values, d := effects.Result(a.Prepared.Request.Output.Record, c)
+	// Build the retained copy using the same JSON representation as historical
+	// results. Invalid RawMessage or other unencodable response data must surface
+	// at the adapter boundary, before a receipt or its digest can be retained.
+	candidateBytes, e := json.Marshal(c)
+	if e != nil {
+		return AdapterResult{}, nil, fmt.Errorf("%w: encode candidate: %v", ErrAdapterOutput, e)
+	}
+	r := AdapterResult{Values: values, Disposition: d}
+	if e = json.Unmarshal(candidateBytes, &r.Candidate); e != nil {
+		return r, nil, fmt.Errorf("%w: decode candidate: %v", ErrAdapterOutput, e)
+	}
+	r.Digest = adapterResultDigest(r)
+	if e = checkAdapterResult(a, r, limits, ErrAdapterOutput); e != nil {
+		return r, nil, e
+	}
+	b, e := json.Marshal(r)
+	return r, b, e
+}
+
+// retainAdapterResult writes a's first result. In a store with deadlines on
+// calls it also admits the result's observation, in the same transaction.
+// Otherwise a result recorded in time could lose to its deadline when the
+// process ends before settleAdapter.
+func (s *Store) retainAdapterResult(ctx context.Context, tx *sql.Tx, a AdapterAttempt, r AdapterResult, b []byte) error {
+	if _, e := tx.ExecContext(ctx, "INSERT INTO adapter_results VALUES(?,?)", a.Intent.ID, b); e != nil {
+		return e
+	}
+	if s.callTimers {
+		if _, e := s.admitAdapterResult(ctx, tx, a, r); e != nil {
+			return e
+		}
+	}
+	return recordLateResult(ctx, tx, a.Intent.ID)
+}
+
+// retainRefusal writes the known result of an attempt that was not allowed.
+func (s *Store) retainRefusal(ctx context.Context, tx *sql.Tx, a AdapterAttempt) error {
+	r, b, e := s.newAdapterResult(a, effects.Candidate{ID: a.Intent.ID, Key: a.Prepared.Request.Key, Disposition: deniedDisposition(a)})
+	if e != nil {
+		return e
+	}
+	return s.retainAdapterResult(ctx, tx, a, r, b)
 }
 func adapterDescriptor(a AdapterAttempt, r AdapterResult) AdmissionDescriptor {
 	i := a.Intent
@@ -768,33 +824,44 @@ func (s *Store) settleAdapterLocked(ctx context.Context, a AdapterAttempt, r Ada
 	if !errors.Is(e, sql.ErrNoRows) {
 		return e
 	}
+	id, e := s.admitAdapterResult(ctx, tx, a, r)
+	if e != nil {
+		return e
+	}
+	return s.commitOwnedTx(ctx, tx, executionDelta{run: a.Intent.Run, observations: []string{id}, settled: a.Intent.ID})
+}
+
+// admitAdapterResult writes the observation, admission and settlement of a's
+// result, and returns the observation's ID.
+func (s *Store) admitAdapterResult(ctx context.Context, tx *sql.Tx, a AdapterAttempt, r AdapterResult) (string, error) {
+	d := adapterDescriptor(a, r)
 	bound := a.Intent.Run
 	o := s.limits.protocol.observationFor(d, bound)
-	if e = insertObservation(ctx, tx, o, s.limits); e != nil {
-		return e
+	if e := insertObservation(ctx, tx, o, s.limits); e != nil {
+		return "", e
 	}
 	result := AdmissionResult{TransportID: d.TransportID, Accepted: true, Reason: "settled", Bound: &bound, ObservationID: o.ID}
 	// An unencodable descriptor, admission or result must surface here. Writing
 	// a nil blob would instead fail the NOT NULL column with an opaque error.
 	raw, e := json.Marshal(d)
 	if e != nil {
-		return e
+		return "", e
 	}
 	rr, e := json.Marshal(result)
 	if e != nil {
-		return e
+		return "", e
 	}
 	if _, e = tx.ExecContext(ctx, "INSERT INTO admissions VALUES(?,?,?,?,?,?)", admissionKey("adapter", d.TransportID), "adapter", d.TransportID, raw, rr, o.ID); e != nil {
-		return e
+		return "", e
 	}
 	raw, e = json.Marshal(r)
 	if e != nil {
-		return e
+		return "", e
 	}
 	if _, e = tx.ExecContext(ctx, "INSERT INTO settlements VALUES(?,?,?,?)", identity("adapter-outcome", a.Intent.ID), a.Intent.ID, raw, o.ID); e != nil {
-		return e
+		return "", e
 	}
-	return s.commitOwnedTx(ctx, tx, executionDelta{run: a.Intent.Run, observations: []string{o.ID}, settled: a.Intent.ID})
+	return o.ID, nil
 }
 func validateAdapterAttempt(ctx context.Context, q queryer, a AdapterAttempt, namespace string, l Limits) error {
 	r, i, e := adapterRequest(ctx, q, a.Intent.ID, namespace, l)
@@ -1060,6 +1127,13 @@ func validateAdapterEdges(ctx context.Context, q queryer, l Limits) error {
 	}
 	for _, id := range released {
 		verifiedObservations[id]++
+	}
+	withdrawn, e := withdrawnCalls(ctx, q)
+	if e != nil {
+		return e
+	}
+	for _, w := range withdrawn {
+		verifiedObservations[w.observation]++
 	}
 	for id, observation := range observations {
 		if observation.Provenance == "runtime-adapter" && verifiedObservations[id] != 1 {

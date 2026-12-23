@@ -57,7 +57,9 @@ func PendingToolCall(snapshot *runtime.ExecutionSnapshot, run runtime.RunID) (To
 // and retains the proposal, so these name exactly one proposed call with its
 // arguments. The run takes the next decision admitted for it; one naming
 // another turn or tool is used up without a call and recorded as
-// ToolLoopApprovalMismatch, and the model chooses again. The input's
+// ToolLoopApprovalMismatch, and the model chooses again. (In a loop with a
+// Tool.ApprovalTimeout it is passed over, and so is one that comes after the
+// timeout.) The input's
 // transport and logical IDs are derived from Proposal, the identity of the
 // model request, which exists only once the proposal is retained: take the
 // ToolCall from PendingToolCall rather than writing one. The first decision

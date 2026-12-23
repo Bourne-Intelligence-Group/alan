@@ -55,7 +55,7 @@ retained:
 | The function returns | The store retains |
 | --- | --- |
 | fields and a nil error | a validated result, after the runtime checks the fields against the declared output (`schema_invalid` otherwise) |
-| `effects.Known("d")`, possibly wrapped | the known disposition `d`, with `valid=false`. Use it only when the function knows what happened. The names the runtime assigns itself (`grant_denied`, `unresolved_duplicate`, `released_unknown`, `peer_not_applied`) are retained as `protocol_invalid`. |
+| `effects.Known("d")`, possibly wrapped | the known disposition `d`, with `valid=false`. Use it only when the function knows what happened. The names the runtime assigns itself (`grant_denied`, `unresolved_duplicate`, `released_unknown`, `peer_not_applied`, and `withdrawn` in a loop with timeouts) are retained as `protocol_invalid`. |
 | any other error, including a context error | an unknown outcome: the function may have acted, so the call is never sent again and the loop waits for a release |
 | (not called, because the context had already ended) | the known disposition `not_called` |
 
@@ -184,6 +184,8 @@ tools := map[string]author.Tool{
   [Releasing an unknown call](#releasing-an-unknown-call)). Otherwise the run
   stays open. The same holds for the model call itself: a model request that
   may have been sent and has no result stays unresolved until it is released.
+  A [timeout](#timeouts) lets the loop go on instead, with the outcome still
+  unknown.
 - **A refused connection is known, not unknown.** Since v0.2.0 the Claude and
   OpenAI adapters report `connect_failed` when the dial to the endpoint (or to
   the proxy) never connected, because then no request byte left the host. The
@@ -213,7 +215,7 @@ tools := map[string]author.Tool{
   default.** Each model request carries the transcript and the
   `history_<name>` and `result_<name>` lists so far, so the requests of one run
   total up to `Turns` times their combined bounds. Since v0.5 a new store keeps
-  each list once, in list segments (formats 136–169), so retained bytes grow
+  each list once, in list segments (formats 136–173), so retained bytes grow
   about linearly with the turns ([list segments](list-segments.md)). A store
   created with `Provision.WithoutListSegments`, without the admission log, on
   a line without a log form, or before v0.5 keeps a copy of the whole
@@ -266,7 +268,8 @@ What a decision approves:
   run proposes once per turn and retains the proposal, so the pair names one
   call with its arguments. The run uses the next decision it is given; one
   for another turn or tool is used up without any call and recorded as
-  `approval_mismatch`, and the model chooses again. A decision can therefore
+  `approval_mismatch`, and the model chooses again. (With an
+  [`ApprovalTimeout`](#timeouts) it is passed over instead.) A decision can therefore
   never make a call it did not name.
 - **The first decision is final.** The input's transport ID is derived from
   `Proposal`, so repeating a decision is a duplicate and admitting a different
@@ -283,6 +286,49 @@ What a decision approves:
 A loop without a gated tool compiles to the same program as before, and a
 gated loop needs no new store format: the decision is an ordinary retained
 input, and `Replay` checks it like any other.
+
+## Timeouts
+
+By default the loop waits as long as it takes for its model, its tools and an
+operator. Three options bound the waits:
+
+```go
+o.ModelTimeout, o.ModelAttempts = time.Minute, 2
+o.Tools["search"] = author.Tool{Capability: "corpus", Input: query, Output: result, Timeout: 30 * time.Second}
+o.Tools["refund"] = author.Tool{Capability: "payments", Input: order, Output: result, Approval: true, ApprovalTimeout: 48 * time.Hour}
+```
+
+| Option | When it passes |
+| --- | --- |
+| `Tool.Timeout` | The result row says `timed_out` if the call had been sent, or `withdrawn` if it had not and never will be. The model chooses again |
+| `ToolLoopOptions.ModelTimeout` | The loop asks the model again, up to `ModelAttempts` requests per turn (default 1), and then fails the run |
+| `Tool.ApprovalTimeout` | The call is not made, and the row says `approval_timed_out` |
+
+- **`timed_out` does not mean that the call failed.** It may have taken effect,
+  or may still do so. Say this in `Instructions`, because a model that reads it
+  as a failure will try something else that has the same effect. For example:
+  "`timed_out` means that the outcome is unknown. Do not repeat the action.
+  Tell the user that it needs to be checked."
+- **An exact repeat is refused.** If the model proposes the same call again
+  after `timed_out`, it is not sent and the row says `unresolved_duplicate`. A
+  call with any different argument is sent.
+- **The model never sees a late result.** It is retained, and
+  [inspection](inspection.md) shows it.
+- **Both model requests may be charged for.** The first can still be answered
+  after the loop has asked again. To make the second a request of its own, a
+  loop with a `ModelTimeout` adds an integer field `attempt` to the model's
+  input, counted from 1.
+- **A late decision decides nothing.** In a loop where any tool has an
+  `ApprovalTimeout`, a decision counts only for the turn and tool it names, so
+  one that comes too late stays unused instead of giving `approval_mismatch` on
+  a later call. Between the deadline and the next run, `host approve` still
+  accepts a decision, but it is too late.
+- **Something has to run the agent** when a deadline passes, and timeouts are
+  measured by the host's clock. [Sleeps and deadlines](deadlines.md)
+- **Not with sub-agents.** A loop with an `Agent` tool, or built by
+  `ToolLoopAgent`, refuses these options.
+
+A loop without them compiles to the same program as before.
 
 ## Handing a task to a sub-agent
 
@@ -388,6 +434,9 @@ release, err := owner.ReleaseUnknown(ctx, bases[0], "search timed out; the query
 - **The fence.** Later in the same run, a call identical to the released one
   (same capability, obligation and arguments) is refused before any send with
   the disposition `unresolved_duplicate`, which the model also sees.
+- **Deadlines.** A loop with a `Timeout` or `ModelTimeout` runs in a store that
+  allows releases (format 170 or 172). Once such a wait has timed out, or is
+  due to, a release of its call is refused with the reason `timed_out`.
 - Replay and Inspect check every release against its gate. Repeating a
   committed release with the same basis and reason returns the original
   release.
@@ -475,7 +524,7 @@ adoption, err := a.AdoptStatement(ctx, basis, statement)
   restored B can fence a key it had already admitted. ALAN cannot check
   either. Fences and adoptions are kept for the life of their stores.
 
-B needs a store in formats 136–169 (the default since v0.5) to record the
+B needs a store in formats 136–173 (the default since v0.5) to record the
 attempt; an older B refuses one with `ErrVersion`, and its admissions cannot be
 adopted by statement. Stores created with `PeerSettlement` by v0.3 or v0.4
 (formats 51–54) keep working as they were: they adopt an answer with

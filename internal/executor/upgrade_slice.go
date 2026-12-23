@@ -104,7 +104,7 @@ func readsOf(p Program, pc int) []string {
 // upgradableProgram returns why a program is outside what the upgrade check
 // covers, or "".
 func upgradableProgram(p Program) string {
-	if p.Semantics == TimedSemanticVersion {
+	if timedSemantics(p.Semantics) {
 		return "it waits on time"
 	}
 	if len(p.Author.Supervises) != 0 {

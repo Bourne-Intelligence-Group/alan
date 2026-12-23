@@ -170,7 +170,7 @@ func (s *Store) UpgradeRun(ctx context.Context, id RunID, program Artifact) (Run
 		return RunState{}, fmt.Errorf("program: %w", err)
 	}
 	// Refuse these before retaining a program this store line cannot hold.
-	if to.Semantics == TimedSemanticVersion || programHasInvocations(to) || programUsesAdmission(to) {
+	if timedSemantics(to.Semantics) || programHasInvocations(to) || programUsesAdmission(to) {
 		return RunState{}, refuseUpgrade(UpgradeUnsupportedProgram, "the new version waits on time or starts agents from templates")
 	}
 	if err = insertArtifact(ctx, tx, program, s.limits); err != nil {

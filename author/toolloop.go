@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
@@ -39,11 +40,31 @@ const ToolLoopFinish = "finish"
 // "rejected"). A child that stays open keeps the loop waiting at that call,
 // as an unknown tool outcome does. ToolLoopAgent builds a template from
 // another tool loop.
+//
+// Timeout bounds the wait for each call of this tool (AwaitWithin). When it
+// passes, the row says ToolLoopTimedOut if the call had been sent, and
+// ToolLoopWithdrawn if it had not and never will be. A timed-out call may have
+// taken effect, or may still do so: Instructions should tell the model that
+// ToolLoopTimedOut is not a failure. If the model proposes the same call
+// again, it is refused with the disposition "unresolved_duplicate". A result
+// that arrives later is retained, but the model never sees it.
+//
+// ApprovalTimeout bounds the wait for an operator's decision. When it passes,
+// the call is not made and the row says ToolLoopApprovalTimedOut. In a loop
+// where any tool has one, a decision for another turn or tool is passed over
+// instead of giving ToolLoopApprovalMismatch, so a late decision cannot
+// decide a later call.
+//
+// Zero means no limit. Timeouts are a whole number of milliseconds, start
+// when the run reaches the wait, and work as docs/deadlines.md describes. A
+// loop with agent tools cannot have them, and neither can a ToolLoopAgent.
 type Tool struct {
 	Capability    string
 	Input, Output schema.Record
 	Approval      bool
 	Agent         Template
+
+	Timeout, ApprovalTimeout time.Duration
 }
 
 // isAgent reports whether the tool invokes a template.
@@ -102,6 +123,12 @@ func sameRecord(a, b schema.Record) bool {
 // bound that the transcript's worst case always fits. A smaller bound is
 // refused: the model writes the rows, so a transcript that can overflow lets
 // a model stop the run's progress for good. Every other bound must be positive.
+//
+// ModelTimeout bounds the wait for each model request; zero means no limit.
+// When it passes, the loop asks again, up to ModelAttempts requests per turn
+// (0 means 1), and then fails the run. The model's input then has an integer
+// field "attempt", counted from 1, so that asking again is a new request. The
+// provider may answer, and charge for, both.
 type ToolLoopOptions struct {
 	Name            string
 	Turns           int
@@ -112,6 +139,8 @@ type ToolLoopOptions struct {
 	AnswerBytes     int
 	TextBytes       int
 	TranscriptBytes int
+	ModelTimeout    time.Duration
+	ModelAttempts   int
 }
 
 // Variable names the generated program uses. Argument fields bind to "arg_" + name.
@@ -136,6 +165,16 @@ const (
 	ToolLoopApprovalDenied   = "approval_denied"
 	ToolLoopApprovalMismatch = "approval_mismatch"
 	toolLoopApprovalPort     = "approval"
+	// ToolLoopApprovalTimedOut is the result row of a call that was not made
+	// because no decision on it came within Tool.ApprovalTimeout.
+	ToolLoopApprovalTimedOut = "approval_timed_out"
+	// ToolLoopTimedOut is the result row of a call that had been sent when
+	// Tool.Timeout passed. Its outcome is unknown.
+	ToolLoopTimedOut = "timed_out"
+	// ToolLoopWithdrawn is the result row of a call that had not been sent
+	// when Tool.Timeout passed, and never will be.
+	ToolLoopWithdrawn = "withdrawn"
+	toolLoopAttempt   = "attempt"
 )
 
 // ToolLoopTranscript returns the declared transcript list. Each turn appends a
@@ -288,8 +327,23 @@ func toolLoopFields(o ToolLoopOptions) (args, results schema.Record, err error) 
 	if o.Instructions == "" || o.ModelCapability == "" || len(o.Tools) == 0 {
 		return fail("instructions, model capability and at least one tool required")
 	}
+	if o.ModelTimeout < 0 || o.ModelTimeout%time.Millisecond != 0 {
+		return fail("ModelTimeout must be a positive whole number of milliseconds, or 0 for no limit")
+	}
+	if o.ModelAttempts < 0 || o.ModelAttempts > 0 && o.ModelTimeout == 0 {
+		return fail("ModelAttempts must be positive and needs ModelTimeout")
+	}
 	args = schema.Record{}
 	for name, tool := range o.Tools {
+		if tool.Timeout < 0 || tool.Timeout%time.Millisecond != 0 || tool.ApprovalTimeout < 0 || tool.ApprovalTimeout%time.Millisecond != 0 {
+			return fail("tool %q: a timeout must be a positive whole number of milliseconds, or 0 for no limit", name)
+		}
+		if tool.ApprovalTimeout > 0 && !tool.Approval {
+			return fail("tool %q: ApprovalTimeout needs Approval", name)
+		}
+		if tool.isAgent() && toolLoopTimed(o) {
+			return fail("tool %q: a loop with an agent tool cannot have timeouts: stores with sub-agents do not support timers yet", name)
+		}
 		if err := schema.CheckIdentifier(name); err != nil {
 			return fail("tool %q: %v", name, err)
 		}
@@ -365,6 +419,19 @@ func toolLoopGated(o ToolLoopOptions) bool {
 	return false
 }
 
+// toolLoopTimed reports whether the loop has any timeout.
+func toolLoopTimed(o ToolLoopOptions) bool {
+	if o.ModelTimeout > 0 {
+		return true
+	}
+	for _, tool := range o.Tools {
+		if tool.Timeout > 0 || tool.ApprovalTimeout > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // toolLoopApprovalRecord is the operator's decision on one call: the turn
 // and tool it answers, the decision and a note.
 func toolLoopApprovalRecord(o ToolLoopOptions) schema.Record {
@@ -418,7 +485,8 @@ func sameField(a, b schema.Field) bool {
 // or if Turns pass without a finish proposal. A tool's known rejection,
 // including a refused authorization, is appended as its disposition, so the
 // model sees it and can choose again. An unknown tool outcome is not a value:
-// the run stays open at that tool's result and the model is not asked again.
+// the run stays open at that tool's result and the model is not asked again,
+// unless the tool has a Timeout.
 //
 // Compile the result with Compile and provision it like any other definition.
 func ToolLoop(o ToolLoopOptions) (Definition, error) {
@@ -442,6 +510,9 @@ const ToolLoopAgentPort = "task"
 func ToolLoopAgent(o ToolLoopOptions) (Template, error) {
 	if toolLoopGated(o) {
 		return Template{}, fmt.Errorf("tool loop agent: Approval needs an operator port, which a template does not have")
+	}
+	if toolLoopTimed(o) {
+		return Template{}, fmt.Errorf("tool loop agent: timeouts are not available: stores with sub-agents do not support timers yet")
 	}
 	d, err := toolLoop(o, true)
 	if err != nil {
@@ -478,6 +549,9 @@ func toolLoop(o ToolLoopOptions, invocable bool) (Definition, error) {
 	modelValues := map[string]Expr{"instructions": String(o.Instructions), "task": Var("task"), toolLoopList: Var(toolLoopList)}
 	outputs := schema.Record{"answer": {Kind: "string", MaxBytes: o.AnswerBytes}, toolLoopList: transcript}
 	collections := map[string]schema.Field{toolLoopList: transcript}
+	if o.ModelTimeout > 0 {
+		modelInput[toolLoopAttempt] = schema.Field{Kind: "int"}
+	}
 	for name, f := range histories {
 		modelInput[name], modelValues[name], outputs[name], collections[name] = f, Var(name), f, f
 	}
@@ -564,6 +638,10 @@ func toolLoop(o ToolLoopOptions, invocable bool) (Definition, error) {
 			toolNames = append(toolNames, name)
 		}
 	}
+	matchApprovals := false
+	for _, tool := range o.Tools {
+		matchApprovals = matchApprovals || tool.ApprovalTimeout > 0
+	}
 	dispatch := []Step{Failure()}
 	for i := len(toolNames) - 1; i >= 0; i-- {
 		name := toolNames[i]
@@ -580,6 +658,14 @@ func toolLoop(o ToolLoopOptions, invocable bool) (Definition, error) {
 		call := []Step{
 			Request("call", name, values, nil),
 			Await(name, "call", bindings),
+		}
+		if d := o.Tools[name].Timeout; d > 0 {
+			call[1] = AwaitWithin(name, "call", For(d), bindings, nil, []Step{
+				Set("result_valid", Boolean(false)),
+				IfEqual(Var("call_sent"), Boolean(true),
+					[]Step{Set("result_disposition", String(ToolLoopTimedOut)), Set("result", String(ToolLoopTimedOut))},
+					[]Step{Set("result_disposition", String(ToolLoopWithdrawn)), Set("result", String(ToolLoopWithdrawn))}),
+			}).Sent("call_sent")
 		}
 		if o.Tools[name].isAgent() {
 			call = toolLoopInvoke(name, values, bindings)
@@ -602,7 +688,7 @@ func toolLoop(o ToolLoopOptions, invocable bool) (Definition, error) {
 			call = append(call, ForEach(Var("out_"+field), bind, Append(ToolLoopResultPrefix+field, rowValues)))
 		}
 		if o.Tools[name].Approval {
-			call = toolLoopApproval(name, call)
+			call = toolLoopApproval(name, call, o.Tools[name].ApprovalTimeout, matchApprovals)
 		}
 		dispatch = []Step{IfEqual(Var("tool"), String(name), call, dispatch)}
 	}
@@ -610,9 +696,8 @@ func toolLoop(o ToolLoopOptions, invocable bool) (Definition, error) {
 	if invocable {
 		finish = []Step{Set("answer", Var("draft")), Send(ToolLoopAgentPort, map[string]Expr{"text": Var("draft")}), Success()}
 	}
-	turn := append(reset,
-		Request("proposal", toolLoopModelEffect, modelValues, nil),
-		Await(toolLoopModelEffect, "proposal", proposalBindings),
+	turn := append(reset, toolLoopAsk(o, modelValues, proposalBindings)...)
+	turn = append(turn,
 		IfEqual(Var("proposal_valid"), Boolean(false), []Step{Failure()}, nil),
 		row("proposal", Var("draft")),
 	)
@@ -651,18 +736,49 @@ func toolLoop(o ToolLoopOptions, invocable bool) (Definition, error) {
 	return d, nil
 }
 
+// toolLoopAsk requests a proposal and waits for it. With a ModelTimeout it
+// asks again after each one, and fails after the last.
+func toolLoopAsk(o ToolLoopOptions, values map[string]Expr, bindings map[string]string) []Step {
+	if o.ModelTimeout == 0 {
+		return []Step{
+			Request("proposal", toolLoopModelEffect, values, nil),
+			Await(toolLoopModelEffect, "proposal", bindings),
+		}
+	}
+	var steps []Step
+	for attempt := 1; attempt <= max(o.ModelAttempts, 1); attempt++ {
+		numbered := maps.Clone(values)
+		numbered[toolLoopAttempt] = Integer(int64(attempt))
+		steps = append(steps,
+			Request("proposal", toolLoopModelEffect, numbered, nil),
+			AwaitWithin(toolLoopModelEffect, "proposal", For(o.ModelTimeout), bindings, []Step{Goto("proposed")}, nil))
+	}
+	return append(steps, Failure(), Label("proposed"))
+}
+
 // toolLoopApproval wraps a gated tool's call steps: wait for an operator's
 // decision and make the call only if the decision names this turn and this
 // tool and approves it. A run proposes once per turn, so the turn and tool
 // name one retained proposal. Otherwise the call is not made and the result
 // row says why. The note goes into the row's approval_note column either way.
-func toolLoopApproval(name string, call []Step) []Step {
+// With match, the wait passes over a decision for another turn or tool, and
+// timeout, if any, bounds it.
+func toolLoopApproval(name string, call []Step, timeout time.Duration, match bool) []Step {
 	notMade := func(disposition string) []Step {
 		return []Step{
 			Set("result", String(disposition)),
 			Set("result_valid", Boolean(false)),
 			Set("result_disposition", String(disposition)),
 		}
+	}
+	if match {
+		bindings := map[string]string{"approved": "approval_approved", "note": "out_" + ToolLoopApprovalNote}
+		decision := []Step{IfEqual(Var("approval_approved"), Boolean(true), call, notMade(ToolLoopApprovalDenied))}
+		this := map[string]Expr{"turn": Var("turn"), "tool": String(name)}
+		if timeout == 0 {
+			return append([]Step{Receive(toolLoopApprovalPort, bindings).Matching(this)}, decision...)
+		}
+		return []Step{ReceiveWithin(toolLoopApprovalPort, For(timeout), bindings, decision, notMade(ToolLoopApprovalTimedOut)).Matching(this)}
 	}
 	return []Step{
 		Receive(toolLoopApprovalPort, map[string]string{"turn": "approval_turn", "tool": "approval_tool", "approved": "approval_approved", "note": "out_" + ToolLoopApprovalNote}),

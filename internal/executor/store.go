@@ -64,7 +64,7 @@ type Provision struct {
 	Subjects    []Subject
 	Runs        []InitialRun
 	Permissions []Permission
-	// UnknownRelease creates a release store (formats 146 and 148): the
+	// UnknownRelease creates a release store (formats 146 and 148, or 170 and 172 with timers): the
 	// ordinary line plus operator release of settled unknown adapter awaits
 	// (Store.ReleaseUnknown). It cannot be combined with composition or
 	// reconciliation.
@@ -219,7 +219,8 @@ type Store struct {
 	execution          *staticExecution
 	intentKinds        *intentKindCache // protected by mu; see intent_kinds.go
 	admissionOrder     bool             // receives consume in admission order (formats 136-169)
-	timers             bool             // retains timed waits (formats 162-165)
+	timers             bool             // retains timed waits (formats 162-165, 170-173)
+	callTimers         bool             // also retains deadlines on adapter calls (formats 170-173)
 	segments           segmentCache     // list-segment writer cache, protected by mu; nil unless 126-145
 	executionFallbacks uint64
 	dispatchAdmissions bool // scoped ordinary adapter admissions are journaled in this format
@@ -675,7 +676,8 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			}
 		}
 	}
-	if p.UnknownRelease || p.PeerSettlement {
+	timed, callTimers := timedPrograms(p)
+	if p.UnknownRelease || p.PeerSettlement || callTimers {
 		if composition != nil || p.Reconciliation != nil {
 			return ErrVersion
 		}
@@ -714,11 +716,18 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 	if ordered := orderedFormatFor(version); ordered != 0 && admissionOrderDefault(ctx) {
 		version = ordered
 	}
-	if timedPrograms(p) {
-		// Only the ordinary line has a timed form, with its log, list
-		// segments and admission order.
+	if timed {
+		// Only the ordinary and the release line have a timed form, with the
+		// log, list segments and admission order. The release line's allows an
+		// operator release whether or not UnknownRelease is set.
+		if s.release {
+			version = 0
+			if !p.PeerSettlement && p.Protocol == "" && admissionLogRequested(ctx, p) && (p.ListSegments || listSegmentsDefault(ctx, p)) && admissionOrderDefault(ctx) {
+				version = settlementCreationFormat(true, false, scoped)
+			}
+		}
 		if version = timedFormatFor(version); version == 0 {
-			return fmt.Errorf("a program with timed waits needs a store without composition, reconciliation, release or peer settlement, with an admission log and list segments: %w", ErrVersion)
+			return fmt.Errorf("a program with timed waits needs a store without composition, reconciliation or peer settlement, with an admission log and list segments: %w", ErrVersion)
 		}
 	}
 	if p.Upgrades {
@@ -729,7 +738,9 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return err
 		}
 	}
-	if s.release && admissionLogRequested(ctx, p) && (p.ListSegments || listSegmentsDefault(ctx, p)) && admissionOrderDefault(ctx) {
+	if hasTimers(version) {
+		// chosen above
+	} else if s.release && admissionLogRequested(ctx, p) && (p.ListSegments || listSegmentsDefault(ctx, p)) && admissionOrderDefault(ctx) {
 		// These lines have no log form without list segments and admission order.
 		version = settlementCreationFormat(p.UnknownRelease, p.PeerSettlement, scoped)
 		s.permitsRelease = p.UnknownRelease
@@ -777,6 +788,12 @@ func provisionInitialLedger(ctx context.Context, tx *sql.Tx, s *Store, p Provisi
 			return err
 		}
 		s.timers = true
+	}
+	if hasCallTimers(version) {
+		if _, err = tx.ExecContext(ctx, callTimerSchemaDDL); err != nil {
+			return err
+		}
+		s.callTimers = true
 	}
 	if hasUpgrades(version) {
 		if _, err = tx.ExecContext(ctx, upgradeSchema); err != nil {
@@ -1128,6 +1145,7 @@ func openStore(ctx context.Context, path string, limits Limits, composition bool
 	}
 	s.admissionOrder = consumesInAdmissionOrder(physical)
 	s.timers = hasTimers(physical)
+	s.callTimers = hasCallTimers(physical)
 	s.permitsRelease = s.release && permitsRelease(physical)
 	s.statements = adoptsStatements(physical)
 	s.namespace = report.Namespace
@@ -1475,7 +1493,7 @@ func (s *Store) Commit(ctx context.Context, a Authority, selected string) (RunSt
 		return RunState{}, err
 	}
 	if reduction.Within != nil {
-		if err = armWait(ctx, tx, r.ID, r.Sequence, *reduction.Within); err != nil {
+		if err = armWait(ctx, tx, p, r, *reduction.Within); err != nil {
 			return RunState{}, err
 		}
 	}

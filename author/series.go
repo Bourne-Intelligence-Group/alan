@@ -300,7 +300,7 @@ func seriesObservation(steps []Step, p executor.Program) error {
 	var walk func([]Step, bool) error
 	walk = func(steps []Step, repeated bool) error {
 		for _, s := range steps {
-			if repeated && (s.kind == "request" || s.kind == "await") {
+			if repeated && (s.kind == "request" || s.kind == "await" || s.kind == "await-within") {
 				return fmt.Errorf("request/await inside repetition")
 			}
 			for _, body := range [][]Step{s.yes, s.no} {
@@ -325,6 +325,9 @@ func seriesObservation(steps []Step, p executor.Program) error {
 		case "receive":
 			if in.Match == nil || in.Match.Kind != "adapter" {
 				return fmt.Errorf("extra input")
+			}
+			if in.Within != nil {
+				return fmt.Errorf("wait with a deadline")
 			}
 			awaits++
 		}
