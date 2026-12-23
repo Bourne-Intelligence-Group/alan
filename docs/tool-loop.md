@@ -63,12 +63,14 @@ A panic in the function is contained by the runtime and leaves the call
 unknown. Write the function so that an error after a side effect is a plain
 error, not `Known`: the [research agent's notebook](../examples/research-agent/main.go)
 returns the file error as unknown because the note may already be written.
+[Writing an adapter](writing-adapters.md) shows how to check a provider's
+answer and why a success status, a refused connection or a failed lookup is not
+always evidence.
 
 A tool that calls an HTTP service should send the request with
 [`adapters/httpcall`](http-tools.md). An ordinary Go client repeats a request
 that carries an `Idempotency-Key` by itself when a reused connection breaks, so
-its "connection refused" does not show that nothing was sent. The same page
-says how to check the provider's answer.
+its "connection refused" does not show that nothing was sent.
 
 An adapter that needs its own wire bytes, endpoint or token usage, such as a model
 adapter, implements `effects.Adapter` directly.
