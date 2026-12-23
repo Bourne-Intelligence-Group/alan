@@ -25,3 +25,11 @@ func Read(ctx context.Context) int64 {
 	}
 	return time.Now().UnixMilli()
 }
+
+// Hold takes a reading and returns a context under which every reading is that
+// one. A transaction that asks for the time more than once needs it, or a
+// deadline could pass between two of its decisions.
+func Hold(ctx context.Context) context.Context {
+	now := Read(ctx)
+	return With(ctx, func() int64 { return now })
+}

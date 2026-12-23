@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Bourne-Intelligence-Group/alan/effects"
+	"github.com/Bourne-Intelligence-Group/alan/internal/storeclock"
 	recordschema "github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
@@ -249,6 +250,63 @@ func (f *timedFixture) refusedToSend(a effects.Adapter) {
 // After a timeout of a sent call, the same request is refused until the run
 // has read the first result. A result that arrived but was not read does not
 // help, and neither does another wait that times out.
+// The transaction that refuses a call asks for the time twice: to see whether
+// the call may still be sent, and to admit the refusal. If the deadline fell
+// between the two, the log had a timeout of a call that was neither sent nor
+// withdrawn, and the store could not be opened again.
+func TestRefusalAcrossTheDeadline(t *testing.T) {
+	noGrant := func(p *Provision) { p.Permissions = p.Permissions[1:] }
+	for name, c := range map[string]struct {
+		code     []Instruction
+		adjust   func(*Provision)
+		reach    func(*timedFixture) string // to the wait of the call it returns
+		deadline int64
+		result   string
+	}{
+		"no grant": {oneCall(), noGrant, func(f *timedFixture) string {
+			f.commit(2)
+			return callID
+		}, 1500, "grant_denied"},
+		"identical repeat": {oneCall(ask("b"), await("b", 500, 6)), func(*Provision) {}, func(f *timedFixture) string {
+			f.commit(2)
+			gateWith(t, f.ctx, f.s, callID, "validated")
+			f.clock.now = 1500
+			if _, _, err := f.s.fireDue(f.ctx); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				r, err := f.s.selectReady(f.ctx, nil)
+				if err != nil || r == nil {
+					t.Fatal(r, err)
+				}
+				if _, err = f.s.Commit(f.ctx, r.authority, r.observation); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return current(t, f.s, "r").Projection.Data["b"].Text
+		}, 2000, duplicateDisposition},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCall(t, c.code, c.adjust)
+			id := c.reach(f)
+			now := c.deadline - 2
+			ctx := storeclock.With(f.ctx, func() int64 { now++; return now })
+			if _, err := f.s.prepareAdapterWork(ctx, id, map[string]effects.Adapter{"model": releaseAdapter{"validated"}}, time.Second); err != nil {
+				t.Fatal(err)
+			}
+			f.valid()
+			if got := f.effect(id).ResultDisposition; got != c.result {
+				t.Fatalf("result %q, want %q", got, c.result)
+			}
+			f.s.Close()
+			var err error
+			if f.s, err = Open(f.ctx, f.path, DefaultLimits()); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestTimedOutCallIsNotRepeated(t *testing.T) {
 	repeat := []Instruction{ask("b"), await("b", -1, 0)}
 	readFirst := append([]Instruction{await("a", -1, 0)}, repeat...)

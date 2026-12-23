@@ -16,6 +16,7 @@ import (
 
 	"github.com/Bourne-Intelligence-Group/alan/effects"
 	"github.com/Bourne-Intelligence-Group/alan/internal/boundary"
+	"github.com/Bourne-Intelligence-Group/alan/internal/storeclock"
 	publicschema "github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
@@ -321,7 +322,9 @@ func (s *Store) reserveAdapterAttempt(ctx context.Context, id string, intent ret
 	var reading *int64
 	if s.callTimers {
 		// This transaction is the point of no return: a call is not sent at or
-		// after the deadline of the wait for it.
+		// after the deadline of the wait for it. A refusal below is judged at
+		// the same moment.
+		ctx = storeclock.Hold(ctx)
 		var withdrawn bool
 		if withdrawn, reading, e = cutOffDispatch(ctx, tx, intent, s.limits); e != nil {
 			return AdapterAttempt{}, 0, e
