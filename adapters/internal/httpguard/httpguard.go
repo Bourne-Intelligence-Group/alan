@@ -9,6 +9,7 @@
 package httpguard
 
 import (
+	"crypto/tls"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -130,10 +131,14 @@ func CheckCredentialHeader(name string, own ...string) error {
 // Options are the parts of Client a caller may vary. EnvironmentProxy keeps a
 // proxy from the environment for https endpoints, where the TLS session runs
 // end to end through a CONNECT tunnel. Lookup replaces name resolution for
-// plaintext endpoints (tests only).
+// plaintext endpoints (tests only). The model adapters leave the other two
+// unset: TLS is the client's TLS configuration, which Client copies, and
+// AllowPlaintext lets an http endpoint be on another host.
 type Options struct {
 	EnvironmentProxy bool
 	Lookup           sendproof.Lookup
+	TLS              *tls.Config
+	AllowPlaintext   bool
 }
 
 // Client builds the one-shot client for one request to endpoint:
@@ -143,18 +148,24 @@ type Options struct {
 //     Location header can never carry the request, its body or its
 //     credential to another scheme, host or port;
 //   - for an http endpoint, no proxy at all and a loopback-only dialer, so the
-//     plaintext request reaches a loopback address or is not sent;
-//   - for https, a proxy only when o.EnvironmentProxy is set.
+//     plaintext request reaches a loopback address or is not sent
+//     (o.AllowPlaintext lifts the loopback rule, never the proxy rule);
+//   - for https, a proxy only when o.EnvironmentProxy is set;
+//   - HTTP/1.1 only, because net/http's HTTP/2 client retries by itself.
 //
 // There is no caller-supplied client or transport: the adapters build this
 // one per request, so a caller cannot weaken these rules.
 func Client(endpoint string, o Options) (*http.Client, *sendproof.Dialer) {
 	plaintext := strings.HasPrefix(endpoint, "http://")
 	dialer := sendproof.New()
-	if plaintext {
+	if plaintext && !o.AllowPlaintext {
 		dialer = sendproof.NewLoopback(o.Lookup)
 	}
 	transport := &http.Transport{DialContext: dialer.DialContext, DisableKeepAlives: true, TLSHandshakeTimeout: 10 * time.Second}
+	if o.TLS != nil {
+		transport.TLSClientConfig = o.TLS.Clone()
+		transport.TLSClientConfig.NextProtos = nil
+	}
 	if o.EnvironmentProxy && !plaintext {
 		transport.Proxy = func(r *http.Request) (*url.URL, error) {
 			if r.URL.Scheme != "https" {
