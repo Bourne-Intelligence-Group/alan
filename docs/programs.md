@@ -89,7 +89,7 @@ So `valid=false` does not always mean "it did not happen". The program above tre
 ## Call an HTTP service
 
 ```go
-func book(client *http.Client, url string) effects.ToolFunc {
+func book(url string) effects.ToolFunc {
 	return func(ctx context.Context, r effects.Request) (map[string]schema.Value, error) {
 		body := strings.NewReader(r.Payload["event"].Text)
 		req, err := http.NewRequestWithContext(ctx, "POST", url, body)
@@ -97,23 +97,33 @@ func book(client *http.Client, url string) effects.ToolFunc {
 			return nil, effects.Known("bad_request") // nothing was sent
 		}
 		req.Header.Set("Idempotency-Key", r.Key)
-		resp, err := client.Do(req)
+		resp, err := httpcall.Do(req, httpcall.Options{})
+		if httpcall.NotSent(err) {
+			return nil, effects.Known("connect_failed") // no connection was made
+		}
 		if err != nil {
 			return nil, err // unknown: the service may have booked the seat
 		}
-		defer resp.Body.Close()
 		switch resp.StatusCode {
 		case http.StatusOK:
-			return map[string]schema.Value{"seat": schema.Text(resp.Header.Get("Seat"))}, nil
+			seat := resp.Header.Get("Seat")
+			if seat == "" {
+				return nil, errors.New("200 without a seat") // unknown: not evidence of a booking
+			}
+			return map[string]schema.Value{"seat": schema.Text(seat)}, nil
 		case http.StatusConflict:
 			return nil, effects.Known("sold_out") // the service said no
 		}
-		return nil, errors.New(resp.Status) // unknown
+		return nil, fmt.Errorf("status %d", resp.StatusCode) // unknown
 	}
 }
 ```
 
 Return `effects.Known` only when the service told you that nothing happened, or when nothing was sent. A timeout, a dropped connection or a `500` is an ordinary error, because the service may have acted. `r.Key` names this one request; whether a service refuses a second request with the same key is up to the service.
+
+**Send with `httpcall`.** [`adapters/httpcall`](http-tools.md) (new in v0.5) sends at most one request for each call to `Do`. An ordinary Go client can repeat a request that carries an `Idempotency-Key` by itself, so its answer or its "connection refused" may be about the second copy.
+
+**Check the answer, not only the status.** A `200` without the fields that show what happened is not evidence of success. `valid` compares types and sizes, and an empty string fits both, so without the check above the program would confirm a booking with no seat.
 
 **Set the timeout.** `RunOptions.ExternalTimeout` ends a call's `ctx`. It is two seconds unless you set it, for example in `host.App.Options`. A call it cuts off is unresolved.
 

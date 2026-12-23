@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Bourne-Intelligence-Group/alan/adapters/httpcall"
 	"github.com/Bourne-Intelligence-Group/alan/alantest"
 	"github.com/Bourne-Intelligence-Group/alan/author"
 	"github.com/Bourne-Intelligence-Group/alan/effects"
@@ -73,7 +75,7 @@ var bookSeat = author.Definition{
 // doc:end program
 
 // doc:begin tool
-func book(client *http.Client, url string) effects.ToolFunc {
+func book(url string) effects.ToolFunc {
 	return func(ctx context.Context, r effects.Request) (map[string]schema.Value, error) {
 		body := strings.NewReader(r.Payload["event"].Text)
 		req, err := http.NewRequestWithContext(ctx, "POST", url, body)
@@ -81,18 +83,24 @@ func book(client *http.Client, url string) effects.ToolFunc {
 			return nil, effects.Known("bad_request") // nothing was sent
 		}
 		req.Header.Set("Idempotency-Key", r.Key)
-		resp, err := client.Do(req)
+		resp, err := httpcall.Do(req, httpcall.Options{})
+		if httpcall.NotSent(err) {
+			return nil, effects.Known("connect_failed") // no connection was made
+		}
 		if err != nil {
 			return nil, err // unknown: the service may have booked the seat
 		}
-		defer resp.Body.Close()
 		switch resp.StatusCode {
 		case http.StatusOK:
-			return map[string]schema.Value{"seat": schema.Text(resp.Header.Get("Seat"))}, nil
+			seat := resp.Header.Get("Seat")
+			if seat == "" {
+				return nil, errors.New("200 without a seat") // unknown: not evidence of a booking
+			}
+			return map[string]schema.Value{"seat": schema.Text(seat)}, nil
 		case http.StatusConflict:
 			return nil, effects.Known("sold_out") // the service said no
 		}
-		return nil, errors.New(resp.Status) // unknown
+		return nil, fmt.Errorf("status %d", resp.StatusCode) // unknown
 	}
 }
 
@@ -119,7 +127,7 @@ var bookingOrder = runtime.Input{
 
 func bookingAdapters(url string, mails *int) map[string]effects.Adapter {
 	return map[string]effects.Adapter{
-		"booking": effects.Func("doc/booking/v1", map[string]effects.ToolFunc{"book": book(http.DefaultClient, url)}),
+		"booking": effects.Func("doc/booking/v1", map[string]effects.ToolFunc{"book": book(url)}),
 		"mail": effects.Func("doc/mail/v1", map[string]effects.ToolFunc{
 			"confirm": func(context.Context, effects.Request) (map[string]schema.Value, error) {
 				if mails != nil {
@@ -219,6 +227,32 @@ func TestProgramsDocShutdown(t *testing.T) {
 	checkBooking(t, snap, "failed", "booking not confirmed")
 	if booked != 1 || mails != 0 {
 		t.Fatalf("booked %d, mails %d", booked, mails)
+	}
+}
+
+// TestProgramsDocEmptyAnswer: a 200 that names no seat is not a booking. The
+// call stays unresolved and no confirmation is sent.
+func TestProgramsDocEmptyAnswer(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "store.sqlite")
+	limits := runtime.DefaultLimits()
+	s, err := runtime.Create(t.Context(), path, bookingProvision(t), limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := host.Admit(t.Context(), path, limits, bookingOrder); err != nil {
+		t.Fatal(err)
+	}
+	mails := 0
+	report, err := host.Run(t.Context(), path, limits, runtime.RunOptions{Adapters: bookingAdapters(server.URL, &mails)})
+	if err != nil || len(report.UnknownAdapters) != 1 || mails != 0 {
+		t.Fatalf("%+v %v, mails %d", report, err, mails)
 	}
 }
 
