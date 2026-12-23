@@ -82,6 +82,12 @@ type ExecutionRun struct {
 	Instruction                                                      string
 	Wait                                                             *ReceiveWait
 	OperationIDs, InvocationIDs, EffectIDs                           []string
+	// Upgrades lists the run's changes of version in order (Store.UpgradeRun).
+	// ProgramID is the version in force; the first upgrade's FromProgramID is
+	// the one the run started with.
+	Upgrades []RunUpgrade `json:",omitempty"`
+
+	firstProgramID string
 }
 
 // PendingObligation is a retained dependency or outstanding local delivery.
@@ -228,6 +234,7 @@ type inspectionBuilder struct {
 	runs               map[RunID]*ExecutionRun
 	programs           map[string]Program
 	resolved           map[RunID]Program
+	upgrades           map[RunID][]runTransition
 	intents            map[string]retainedIntent
 	steps              map[ReductionRef]*ExecutionStep
 	before, after      map[ReductionRef]Projection
@@ -295,6 +302,9 @@ func InspectExecution(ctx context.Context, path string, limits Limits) (snapshot
 	tables := protocolTables(s.body)
 	if hasTimers(s.StorageVersion) {
 		tables = append(tables, timedTables...)
+	}
+	if hasUpgrades(s.StorageVersion) {
+		tables = append(tables, upgradeTables...)
 	}
 	if err := checkProtocolTables(ctx, tx, s.body); err != nil {
 		return nil, err
@@ -458,6 +468,9 @@ func (b *inspectionBuilder) buildRuns() error {
 		}
 		b.programs[id] = p
 	}
+	if err := b.readUpgrades(); err != nil {
+		return err
+	}
 	for _, r := range b.tables["runs"] {
 		id := inspectionRun(r)
 		subject, ok := subjects[id.Subject]
@@ -480,10 +493,18 @@ func (b *inspectionBuilder) buildRuns() error {
 		if err = validateAuthorInitial(p, initial); err != nil {
 			return corrupt("invalid authored initial data for %+v: %v", id, err)
 		}
+		first, epoch, sequence := pid, inspectInt(r, "epoch"), inspectInt(r, "sequence")
+		if pid, err = b.checkUpgrades(id, first, sequence, epoch); err != nil {
+			return err
+		}
+		p = b.programs[pid]
 		if err = validateProjection(current, p, b.limits); err != nil {
 			return fmt.Errorf("current projection: %w", errors.Join(ErrCorrupt, err))
 		}
-		run := &ExecutionRun{RunState: RunState{ID: id, ProgramID: pid, Epoch: inspectInt(r, "epoch"), Sequence: inspectInt(r, "sequence"), Revision: subject.Revision, Projection: current}, Initial: initial, Subject: subject, Semantics: p.Semantics}
+		run := &ExecutionRun{RunState: RunState{ID: id, ProgramID: pid, Epoch: epoch, Sequence: sequence, Revision: subject.Revision, Projection: current}, Initial: initial, Subject: subject, Semantics: p.Semantics, firstProgramID: first}
+		for _, t := range b.upgrades[id] {
+			run.Upgrades = append(run.Upgrades, RunUpgrade{After: t.after, FromProgramID: t.from, ToProgramID: t.to})
+		}
 		if run.Epoch < 1 || run.Sequence < 0 || initial.Status != "open" {
 			return corrupt("invalid run activation %+v", id)
 		}

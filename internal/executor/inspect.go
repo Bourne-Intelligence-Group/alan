@@ -82,6 +82,8 @@ func Inspect(ctx context.Context, path string, limits Limits) (snapshot Inspecti
 		return snapshot, err
 	} else if hasTimers(physical) {
 		tables = append(tables, timedTables...)
+	} else if hasUpgrades(physical) {
+		tables = append(tables, upgradeTables...)
 	}
 	var evidence []ReceiptEvidence
 	if isCompositionSchema(schemaVersion) {

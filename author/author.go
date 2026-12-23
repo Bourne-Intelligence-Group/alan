@@ -24,6 +24,7 @@ package author
 import (
 	"encoding/json"
 	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 	"github.com/Bourne-Intelligence-Group/alan/schema"
 )
 
@@ -314,6 +315,13 @@ func (a Artifact) ID() string { return a.id }
 
 // Bytes returns a copy of the encoded program.
 func (a Artifact) Bytes() []byte { return []byte(a.raw) }
+
+// Program returns the compiled program as a store retains it, for
+// runtime.Store.UpgradeRun. Application.Provision does this for the programs a
+// store starts with.
+func (a Artifact) Program() runtime.Artifact {
+	return runtime.Artifact{ID: a.id, Semantics: artifactSemantics(a), Bytes: a.Bytes()}
+}
 
 // Metadata is the authoring view of a compiled program: its declarations
 // and positions, as Artifact.Metadata returns them.

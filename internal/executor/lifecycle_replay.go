@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 )
 
 type retainedClosure struct {
@@ -156,13 +157,13 @@ func validateLifecycle(ctx context.Context, q queryer) error {
 			if e != nil {
 				return e
 			}
-			if before.Owner != subject.Owner || before.Revision != subject.Revision || before.Retired != subject.Retired || before.RetryCancelled != subject.RetryCancelled || before.ProgramID != roots[subject.ID].ProgramID || before.Sequence < last[before.Run].Sequence || before.Epoch < last[before.Run].Epoch {
+			if before.Owner != subject.Owner || before.Revision != subject.Revision || before.Retired != subject.Retired || before.RetryCancelled != subject.RetryCancelled || before.Sequence < last[before.Run].Sequence || before.Epoch < last[before.Run].Epoch {
 				return corrupt("lifecycle before-state authority")
 			}
 			if e := validateWitnessEpoch(ctx, q, run, before.Sequence, before.Epoch); e != nil {
 				return e
 			}
-			projected, e := projectionAt(ctx, q, before.Run, before.Sequence)
+			states, e := statesAt(ctx, q, before.Run, before.Sequence)
 			if e != nil {
 				return e
 			}
@@ -170,9 +171,13 @@ func validateLifecycle(ctx context.Context, q queryer) error {
 				if before.Sequence != closure.sequence {
 					return corrupt("execution advanced after authority closure")
 				}
-				projected = closure.projection
+				states = []versionState{{run.ProgramID, closure.projection}}
 			}
-			if !reflect.DeepEqual(before.Projection, projected) || projected.Status != "open" && before.Epoch != run.Epoch {
+			// The decision saw the run in one of these states. An upgrade changes
+			// neither the epoch nor the sequence.
+			if !slices.ContainsFunc(states, func(s versionState) bool {
+				return s.program == before.ProgramID && reflect.DeepEqual(before.Projection, s.projection)
+			}) || before.Projection.Status != "open" && before.Epoch != run.Epoch {
 				return corrupt("lifecycle before-state projection")
 			}
 			last[before.Run] = Authority{Sequence: before.Sequence, Epoch: before.Epoch}
@@ -281,7 +286,20 @@ func validateLifecycle(ctx context.Context, q queryer) error {
 		if err = q.QueryRowContext(ctx, "SELECT initial FROM runs WHERE subject=? AND generation=?", id.Subject, id.Generation).Scan(&initial); err != nil {
 			return err
 		}
-		if string(raw) != string(rootBytes[id.Subject]) || run.ProgramID != root.ProgramID || !sameJSON(initial, root.Initial) {
+		first, e := firstVersion(ctx, q, id)
+		if e != nil {
+			return e
+		}
+		origin := rootBytes[id.Subject]
+		if result := results[operation.String]; kind == "retry" && result.Before != nil && result.Before.ProgramID != root.ProgramID {
+			// The predecessor was upgraded, so this run starts with its last
+			// version (lifecycle.go).
+			root.ProgramID = result.Before.ProgramID
+			if origin, e = json.Marshal(root); e != nil {
+				return e
+			}
+		}
+		if string(raw) != string(origin) || first != root.ProgramID || !sameJSON(initial, root.Initial) {
 			return corrupt("run changed immutable original artifact/initial state")
 		}
 		switch kind {

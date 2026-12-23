@@ -113,7 +113,7 @@ type Provision struct {
 	// by alan v0.2 or earlier. Stores of every other line have no log form
 	// and are unaffected. See docs/admission-log.md.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments requires the list-segment form (formats 136-165) of the
+	// ListSegments requires the list-segment form (formats 136-169) of the
 	// admission-log store. Since v0.5, Create makes that form by default
 	// wherever it makes an admission-log store, so set this only to make
 	// Create fail with ErrVersion when the form is unavailable: with
@@ -141,6 +141,14 @@ type Provision struct {
 	// Reconciliation, TemplateAdmission, assets, WithoutAdmissionLog and
 	// WithoutListSegments return ErrVersion.
 	Protocol string `json:",omitempty"`
+	// Upgrades creates a store whose open runs can move to another version of
+	// their program with Store.UpgradeRun (formats 166 and 168). An existing
+	// store cannot be converted. It is a form of the default ordinary store:
+	// Composition, Reconciliation, UnknownRelease, PeerSettlement, Protocol,
+	// WithoutAdmissionLog, WithoutListSegments and programs with timed waits
+	// return ErrVersion. alan v0.4 and earlier cannot open these stores. See
+	// docs/agent-upgrades.md.
+	Upgrades bool `json:",omitempty"`
 }
 
 // Subject is a retained agent identity. Generation, Owner and Revision identify

@@ -41,6 +41,9 @@ const (
 	// admissionRecordTagV3 marks a log that covers timed waits and the clock
 	// readings of observations as well. Formats 162-165 use it.
 	admissionRecordTagV3 = "alan/admission-record/v3"
+	// admissionRecordTagV4 marks a log that covers what the second tag does
+	// and run transitions as well. Formats 166-169 use it.
+	admissionRecordTagV4 = "alan/admission-record/v4"
 	admissionChainTag    = "alan/admission-chain/v1"
 	admissionSeedTag     = "alan/admission-seed/v1"
 )
@@ -231,6 +234,9 @@ func admissionTagFor(stored int) string {
 	if hasTimers(stored) {
 		return admissionRecordTagV3
 	}
+	if hasUpgrades(stored) {
+		return admissionRecordTagV4
+	}
 	if consumesInAdmissionOrder(stored) {
 		return admissionRecordTagV2
 	}
@@ -245,7 +251,7 @@ func logsAdmissions(ctx context.Context, q queryer) (bool, error) {
 	}
 	var tag string
 	err = q.QueryRowContext(ctx, "SELECT record_tag FROM admission_profile WHERE singleton=1").Scan(&tag)
-	return tag == admissionRecordTagV2 || tag == admissionRecordTagV3, err
+	return tag == admissionRecordTagV2 || tag == admissionRecordTagV3 || tag == admissionRecordTagV4, err
 }
 
 // recordsAttempts reports whether a store can record the attempt that
@@ -420,6 +426,22 @@ func admissionDigest(ctx context.Context, q queryer, tag, kind, ref string, crea
 			return nil, errAdmissionRowMissing
 		}
 		fields = row
+	case "upgrade":
+		subject, ok1 := str(0)
+		generation, ok2 := num(1)
+		after, ok3 := num(2)
+		ordinal, ok4 := num(3)
+		if !ok1 || !ok2 || !ok3 || !ok4 || len(key) != 4 || tag != admissionRecordTagV4 {
+			return nil, corrupt("admission upgrade ref %s", ref)
+		}
+		row, found, err := admissionRow(ctx, q, "SELECT subject,generation,after,ordinal,from_program,to_program,epoch,carried,guard,successor FROM run_transitions WHERE subject=? AND generation=? AND after=? AND ordinal=?", subject, generation, after, ordinal)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, errAdmissionRowMissing
+		}
+		fields = row
 	case "admission":
 		transport, ok := str(0)
 		if !ok || len(key) != 1 || tag == admissionRecordTag {
@@ -530,6 +552,9 @@ func createAdmissionTables(ctx context.Context, tx *sql.Tx, stored int) error {
 		if hasTimers(stored) {
 			kinds += ",'wait'"
 		}
+		if hasUpgrades(stored) {
+			kinds += ",'upgrade'"
+		}
 		ddl = strings.Replace(ddl, "'format'))", kinds+"))", 1)
 	}
 	if _, err := tx.ExecContext(ctx, ddl); err != nil {
@@ -584,6 +609,13 @@ func admissionGate(ctx context.Context, q queryer) error {
 		if found, err := tableExists(ctx, q, table); err != nil {
 			return err
 		} else if found != hasTimers(stored) {
+			return fmt.Errorf("format %d and its table %s disagree: %w", stored, table, ErrVersion)
+		}
+	}
+	for _, table := range upgradeTables {
+		if found, err := tableExists(ctx, q, table); err != nil {
+			return err
+		} else if found != hasUpgrades(stored) {
 			return fmt.Errorf("format %d and its table %s disagree: %w", stored, table, ErrVersion)
 		}
 	}
@@ -643,9 +675,10 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 	if err = q.QueryRowContext(ctx, "SELECT algorithm,record_tag,chain_tag,seed,migration_boundary FROM admission_profile WHERE singleton=1").Scan(&algorithm, &recordTag, &chainTag, &seed, &boundary); err != nil {
 		return nil, corrupt("admission profile: %v", err)
 	}
-	// A timed store always covers its readings; other formats may carry the
-	// first tag from development builds.
-	if algorithm != "sha-256" || recordTag != admissionTagFor(stored) && (recordTag != admissionRecordTag || hasTimers(stored)) || chainTag != admissionChainTag {
+	// A timed store always covers its readings and an upgrade store its
+	// transitions; other formats may carry the first tag from development
+	// builds.
+	if algorithm != "sha-256" || recordTag != admissionTagFor(stored) && (recordTag != admissionRecordTag || hasTimers(stored) || hasUpgrades(stored)) || chainTag != admissionChainTag {
 		return nil, corrupt("admission profile tags %q %q %q are not recognised", algorithm, recordTag, chainTag)
 	}
 	rows, err := q.QueryContext(ctx, "SELECT position,kind,ref,digest,previous,chain,origin FROM admission_log ORDER BY position")
@@ -810,6 +843,17 @@ func validateAdmissionLog(ctx context.Context, q queryer, namespace string) (*Ad
 		}
 		if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 			return nil, err
+		}
+	}
+	if recordTag == admissionRecordTagV4 {
+		refs, err := transitionRefs(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, ref := range refs {
+			if !seen["upgrade "+ref] {
+				return nil, corrupt("admission log has no record for upgrade %s", ref)
+			}
 		}
 	}
 	report := &AdmissionLogReport{Length: int64(len(log)), MigrationBoundary: b}

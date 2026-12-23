@@ -111,10 +111,12 @@ var publicTypes = map[string]reflect.Type{
 	"RunProgress":           reflect.TypeFor[RunProgress](),
 	"RunReport":             reflect.TypeFor[RunReport](),
 	"RunState":              reflect.TypeFor[RunState](),
+	"RunUpgrade":            reflect.TypeFor[RunUpgrade](),
 	"Store":                 reflect.TypeFor[Store](),
 	"Subject":               reflect.TypeFor[Subject](),
 	"TargetState":           reflect.TypeFor[TargetState](),
 	"TerminalDestination":   reflect.TypeFor[TerminalDestination](),
+	"UpgradeRefusal":        reflect.TypeFor[UpgradeRefusal](),
 	"Value":                 reflect.TypeFor[Value](),
 }
 

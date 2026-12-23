@@ -63,8 +63,20 @@ func (c *causalCut) checkLifecycleAuthority(ordered []LifecycleResult) error {
 			states[s.ID] = s
 		}
 	}
+	decisions := map[string]LifecycleResult{}
+	for _, r := range ordered {
+		decisions[r.Request.Intent.ID] = r
+	}
 	for _, row := range c.tables["run_origins"] {
-		if row["kind"] == "retry" && row["descriptor"] != compositionJSON(origins[inspectionRun(row).Subject]) {
+		if row["kind"] != "retry" {
+			continue
+		}
+		// A retry starts with the version its predecessor ran last.
+		origin := origins[inspectionRun(row).Subject]
+		if d := decisions[inspectText(row, "operation_id")]; d.Before != nil {
+			origin.ProgramID = d.Before.ProgramID
+		}
+		if row["descriptor"] != compositionJSON(origin) {
 			return corrupt("retry changed original subject, artifact or initial projection")
 		}
 	}
@@ -110,20 +122,22 @@ func (c *causalCut) checkLifecycleAuthority(ordered []LifecycleResult) error {
 		}
 		if w != nil {
 			if w.Run != (RunID{s.ID, s.Generation}) || w.Owner != s.Owner || w.Revision != s.Revision || w.Retired != s.Retired || w.RetryCancelled != s.RetryCancelled ||
-				w.ProgramID != origin.ProgramID || !c.epochAt(w.Run, w.Sequence, w.Epoch) || w.Sequence < last[w.Run].Sequence || w.Epoch < last[w.Run].Epoch {
+				!c.epochAt(w.Run, w.Sequence, w.Epoch) || w.Sequence < last[w.Run].Sequence || w.Epoch < last[w.Run].Epoch {
 				return corrupt("lifecycle target authority witness")
 			}
 			proj := origin.Initial
 			if w.Sequence > 0 {
 				proj = c.after[ReductionRef{w.Run, w.Sequence}]
 			}
+			run := c.runs[w.Run]
+			seen := c.witnessed(run, w.Sequence, w.ProgramID, w.Projection, proj)
 			if closure, ok := closed[w.Run]; ok {
 				if closure.sequence != w.Sequence {
 					return corrupt("lifecycle witness advanced after closure")
 				}
-				proj = closure.projection
+				seen = w.ProgramID == run.ProgramID && reflect.DeepEqual(closure.projection, w.Projection)
 			}
-			if !reflect.DeepEqual(proj, w.Projection) || proj.Status != "open" && w.Epoch != c.runs[w.Run].Epoch {
+			if !seen || w.Projection.Status != "open" && w.Epoch != run.Epoch {
 				return corrupt("lifecycle target projection witness")
 			}
 			if srcOrder != 0 && c.membership[w.Run] != "" {

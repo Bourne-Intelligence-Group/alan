@@ -79,7 +79,6 @@ type quiescentSubject struct {
 	current RunState
 	open    bool
 	program Program
-	root    Program
 	// queued counts unconsumed messages for the current run and messages
 	// committed to it but not yet admitted.
 	queued map[waitKey]int64
@@ -164,16 +163,8 @@ func loadQuiescence(ctx context.Context, q queryer, limits Limits) (*quiescence,
 		if err != nil {
 			return nil, err
 		}
-		// A retry starts from the root program of generation 1.
-		var rootID string
-		if err = q.QueryRowContext(ctx, "SELECT program_id FROM runs WHERE subject=? AND generation=(SELECT min(generation) FROM runs WHERE subject=?)", r.id, r.id).Scan(&rootID); err != nil {
-			return nil, err
-		}
-		root, err := loadProgram(ctx, q, rootID, limits)
-		if err != nil {
-			return nil, err
-		}
-		s := &quiescentSubject{id: r.id, current: run, open: run.Projection.Status == "open" && !r.retired, program: p, root: root, queued: map[waitKey]int64{}, terminalQueued: map[string]bool{}}
+		// A retry starts with the version in force.
+		s := &quiescentSubject{id: r.id, current: run, open: run.Projection.Status == "open" && !r.retired, program: p, queued: map[waitKey]int64{}, terminalQueued: map[string]bool{}}
 		x.subjects[r.id] = s
 		x.order = append(x.order, r.id)
 	}
@@ -319,7 +310,7 @@ func (x *quiescence) solve() []BlockedRun {
 		for _, id := range x.order {
 			s := x.subjects[id]
 			if r := b.retries[id]; r != 0 {
-				sends, retries := x.walk(b, s, s.root, 0, map[waitKey]int64{})
+				sends, retries := x.walk(b, s, s.program, 0, map[waitKey]int64{})
 				x.accumulate(next, id, sends, retries, r)
 			}
 		}

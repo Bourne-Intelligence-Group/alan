@@ -110,6 +110,11 @@ type ExecutionRun = executor.ExecutionRun
 // activation after recovery.
 type ExecutionStep = executor.ExecutionStep
 
+// RunUpgrade is one change of a run's version (Store.UpgradeRun). It took
+// effect after the commit at sequence After, zero for one before the first
+// commit. ExecutionRun.Upgrades lists them in order.
+type RunUpgrade = executor.RunUpgrade
+
 // ReductionRef identifies one committed reduction within a logical run.
 type ReductionRef = executor.ReductionRef
 
