@@ -31,6 +31,8 @@ func TestAgent(t *testing.T) {
 The [research agent's test](../examples/research-agent/agent_test.go) is a
 complete example.
 
+Before running a program, `author.Check` can look for likely mistakes in it, such as a result used without checking that it is valid. [Checking a program](program-checks.md)
+
 ## A scripted model
 
 `alantest.Model(proposals...)` is a model adapter for an
