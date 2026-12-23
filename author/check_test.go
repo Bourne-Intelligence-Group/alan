@@ -15,14 +15,15 @@ import (
 func checked(t *testing.T, edit func(*author.Definition), s ...author.Step) []string {
 	t.Helper()
 	record := schema.Record{"text": textUpTo(32), "state": {Kind: "string", MaxBytes: 8, Enum: []string{"", "open", "shut"}},
-		"rows": {Kind: "list", MaxItems: 4, MaxBytes: 512, Element: schema.Record{"row": textUpTo(8)}}}
+		"rows": {Kind: "list", MaxItems: 4, MaxBytes: 512, Element: schema.Record{"row": textUpTo(8)}},
+		"bad":  {Kind: "bool"}, "ms": {Kind: "int"}, "verdict": {Kind: "string", MaxBytes: 8, Enum: []string{"accept", "reject"}}}
 	d := author.Definition{Name: "checked", Steps: s,
-		Inputs:  schema.Record{"mode": {Kind: "string", MaxBytes: 8, Enum: []string{"fast", "slow"}}},
+		Inputs:  schema.Record{"mode": {Kind: "string", MaxBytes: 8, Enum: []string{"fast", "slow"}}, "jobs": {Kind: "list", MaxItems: 4, MaxBytes: 512, Element: schema.Record{"kind": {Kind: "string", MaxBytes: 8, Enum: []string{"hot", "cold"}}}}},
 		Values:  map[string]schema.Value{"note": schema.Text(""), "ok": schema.Bool(false)},
 		Effects: map[string]author.Effect{"a": {Capability: "a", Input: schema.Record{"q": textUpTo(64)}, Output: record}, "b": {Capability: "b", Input: schema.Record{"q": textUpTo(64)}, Output: record}},
 		Collections: map[string]schema.Field{
 			"list": {Kind: "list", MaxItems: 4, MaxBytes: 512, Element: schema.Record{"text": textUpTo(32)}},
-			"todo": {Kind: "list", MaxItems: 4, MaxBytes: 512, Element: schema.Record{"text": textUpTo(32)}},
+			"todo": {Kind: "list", MaxItems: 4, MaxBytes: 512, Element: schema.Record{"text": textUpTo(32), "kind": {Kind: "string", MaxBytes: 8, Enum: []string{"hot", "cold"}}}},
 		},
 		Ports: map[string]author.Port{"out": {Peer: "peer", Obligation: "work", Send: schema.Record{"text": textUpTo(64), "note": textUpTo(128)}, Receive: schema.Record{"text": textUpTo(32)}}},
 	}
@@ -63,7 +64,7 @@ func call(effect string) author.Step {
 }
 
 func result(effect string) author.Step {
-	return author.Await(effect, "req_"+effect, names{"text": effect + "_text", "state": effect + "_state", "rows": effect + "_rows", "valid": effect + "_valid", "disposition": effect + "_why"})
+	return author.Await(effect, "req_"+effect, names{"text": effect + "_text", "state": effect + "_state", "rows": effect + "_rows", "bad": effect + "_bad", "ms": effect + "_ms", "verdict": effect + "_verdict", "valid": effect + "_valid", "disposition": effect + "_why"})
 }
 
 func send(value, note author.Expr) author.Step {
@@ -103,9 +104,27 @@ func TestCheckFollowsPaths(t *testing.T) {
 		{"passed on with the disposition", steps{call("a"), result("a"), send(v("a_text"), v("a_why")), ok}, nil},
 		{"passed on with a note set per branch", steps{call("a"), result("a"), when("a_valid", steps{author.Set("note", author.String("ok"))}, steps{author.Set("note", author.String("no answer"))}), send(v("a_text"), v("note")), ok}, nil},
 		{"an allowed value implies a result", steps{call("a"), result("a"), author.IfEqual(v("a_state"), author.String("open"), steps{use, ok}, steps{fail})}, nil},
-		{"the empty value does not", steps{call("a"), result("a"), author.IfEqual(v("a_state"), none, steps{use, ok}, steps{fail})}, []string{"unchecked-result@steps/2:if/then/0:send:out"}},
+		{"the empty value does not", steps{call("a"), result("a"), author.IfEqual(v("a_state"), none, steps{use, ok}, steps{fail})}, []string{"unchecked-result@steps/2:if", "unchecked-result@steps/2:if/then/0:send:out"}},
 		// No rows can also mean that the call failed.
-		{"rows exist only in a result", steps{call("a"), result("a"), author.ForEach(v("a_rows"), names{"row": "row"}, send(v("row"), none)), ok}, []string{"unchecked-outcome@steps/1:await:a"}},
+		{"rows exist only in a result", steps{call("a"), result("a"), author.ForEach(v("a_rows"), names{"row": "row"}, send(v("row"), none)), ok}, []string{"unchecked-result@steps/2:foreach"}},
+
+		// Deciding by a result that may be missing. It matters only where the
+		// side that a missing result takes can succeed.
+		{"missing flag counts as false", steps{call("a"), result("a"), when("a_bad", steps{fail}, steps{ok})}, []string{"unchecked-result@steps/2:if"}},
+		{"the same, compared with false", steps{call("a"), result("a"), author.IfEqual(v("a_bad"), author.Boolean(false), steps{ok}, steps{fail})}, []string{"unchecked-result@steps/2:if"}},
+		{"missing flag fails the run", steps{call("a"), result("a"), when("a_bad", steps{ok}, steps{fail})}, nil},
+		{"flag compared after the check", steps{call("a"), result("a"), when("a_valid", nil, steps{fail}), when("a_bad", steps{fail}, steps{ok})}, nil},
+		{"flag compared before the check", steps{call("a"), result("a"), when("a_bad", steps{fail}, nil), when("a_valid", steps{ok}, steps{fail})}, nil},
+		{"checked on only one side", steps{call("a"), result("a"), when("a_bad", steps{when("a_valid", nil, steps{fail})}, nil), ok}, []string{"unchecked-result@steps/2:if"}},
+		{"flag copied before the comparison", steps{call("a"), result("a"), author.Set("copy", v("a_bad")), when("copy", steps{fail}, steps{ok})}, []string{"unchecked-result@steps/3:if"}},
+		{"missing text treated as another value", steps{call("a"), result("a"), author.IfEqual(v("a_text"), author.String("no"), steps{fail}, steps{ok})}, []string{"unchecked-result@steps/2:if"}},
+		{"empty text recognized as missing", steps{call("a"), result("a"), author.IfEqual(v("a_verdict"), none, steps{fail}, steps{send(v("a_verdict"), none), ok})}, nil},
+		{"empty text recognized and used", steps{call("a"), result("a"), author.IfEqual(v("a_verdict"), none, steps{use, fail}, steps{ok})}, []string{"invalid-result@steps/2:if/then/0:send:out"}},
+		{"looped over after the check", steps{call("a"), result("a"), when("a_valid", nil, steps{fail}), author.ForEach(v("a_rows"), names{"row": "row"}, send(v("row"), none)), ok}, nil},
+		{"list replaced inside its loop", steps{call("a"), result("a"), when("a_valid", nil, steps{fail}), author.ForEach(v("a_rows"), names{"row": "row"}, call("b"), result("b"), when("b_valid", nil, steps{fail}), author.Set("a_rows", v("b_rows")), send(v("row"), none)), ok}, nil},
+		{"unchecked waiting time", steps{call("a"), result("a"), author.Sleep(v("a_ms")), ok}, []string{"unchecked-result@steps/2:sleep:"}},
+		{"checked waiting time", steps{call("a"), result("a"), when("a_valid", nil, steps{fail}), author.Sleep(v("a_ms")), ok}, nil},
+		{"unchecked match", steps{call("a"), result("a"), author.Receive("out", names{"text": "reply"}).Matching(exprs{"text": v("a_text")}), ok}, []string{"unchecked-result@steps/2:receive:out"}},
 
 		// Success without looking.
 		{"outcome ignored", steps{call("a"), result("a"), ok}, []string{"unchecked-outcome@steps/1:await:a"}},
@@ -132,6 +151,11 @@ func TestCheckFollowsPaths(t *testing.T) {
 		{"input value outside its enum", steps{author.IfEqual(v("mode"), author.String("Fast"), steps{ok}, steps{fail})}, []string{"impossible-comparison@steps/0:if"}},
 		{"result value outside its enum", steps{call("a"), result("a"), author.IfEqual(v("a_state"), author.String("opened"), steps{ok}, steps{fail})}, []string{"impossible-comparison@steps/2:if"}},
 		{"longer than the field", steps{call("a"), result("a"), author.IfEqual(v("a_text"), author.String(strings.Repeat("x", 33)), steps{ok}, steps{fail})}, []string{"impossible-comparison@steps/2:if"}},
+		{"row value outside its enum", steps{author.ForEach(v("todo"), names{"kind": "kind"}, author.IfEqual(v("kind"), author.String("warm"), steps{fail}, nil)), ok}, nil},
+		{"input row outside its enum", steps{author.ForEach(v("jobs"), names{"kind": "kind"}, author.IfEqual(v("kind"), author.String("warm"), steps{fail}, nil)), ok}, []string{"impossible-comparison@steps/0:foreach/body/0:if"}},
+		{"input row inside its enum", steps{author.ForEach(v("jobs"), names{"kind": "kind"}, author.IfEqual(v("kind"), author.String("hot"), steps{fail}, nil)), ok}, nil},
+		{"variables without a common value", steps{author.ForEach(v("jobs"), names{"kind": "kind"}, author.IfEqual(v("kind"), v("mode"), steps{fail}, nil)), ok}, []string{"impossible-comparison@steps/0:foreach/body/0:if"}},
+		{"results that can both be missing", steps{call("a"), result("a"), call("b"), result("b"), author.IfEqual(v("a_state"), v("b_verdict"), steps{fail}, steps{fail})}, nil},
 		{"a value of its own", steps{author.Set("mine", v("mode")), author.IfEqual(v("ok"), author.Boolean(true), steps{author.Set("mine", author.String("other"))}, nil), author.IfEqual(v("mine"), author.String("other"), steps{ok}, steps{fail})}, []string{"impossible-comparison@steps/2:if"}},
 	}
 	for _, tc := range tests {
@@ -148,7 +172,7 @@ func TestCheckSeverityOfIgnoredOutcome(t *testing.T) {
 	for _, tc := range []struct {
 		await author.Step
 		want  author.Severity
-	}{{result("a"), author.SeverityWarning}, {author.Await("a", "req_a", nil), author.SeverityNotice}} {
+	}{{author.Await("a", "req_a", names{"text": "a_text"}), author.SeverityWarning}, {author.Await("a", "req_a", nil), author.SeverityNotice}} {
 		a, err := author.Compile(author.Definition{Name: "ignore", Steps: steps{call("a"), tc.await, author.Success()},
 			Effects: map[string]author.Effect{"a": {Capability: "a", Input: schema.Record{"q": textUpTo(64)}, Output: schema.Record{"text": textUpTo(32), "state": textUpTo(8), "rows": {Kind: "list", MaxItems: 1, MaxBytes: 512, Element: schema.Record{"row": textUpTo(8)}}}}}})
 		if err != nil {

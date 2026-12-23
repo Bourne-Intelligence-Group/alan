@@ -121,11 +121,12 @@ var envelopes = map[string]envelope{
 
 // origin says that a variable holds a field of the message received at pc, or
 // an input when pc is -1. A derived value was computed from the field, so
-// comparing it says nothing about the field.
+// comparing it says nothing about the field. When element is set, the value is
+// that field of one element of the list named by field.
 type origin struct {
-	pc      int
-	field   string
-	derived bool
+	pc             int
+	field, element string
+	derived        bool
 }
 
 // flowState is what is known on arrival at an instruction along some paths.
@@ -136,17 +137,18 @@ type flowState struct {
 	from    map[string]map[origin]bool
 	valid   map[int]bool            // await -> whether its result was valid
 	unseen  map[int]bool            // awaits whose outcome nothing looked at
+	assumed map[int]int             // await -> the step that compared or looped over its unchecked result
 	request map[string]map[int]bool // variable -> requests it may identify
 	open    map[int]bool            // requests not awaited yet
 }
 
 func newFlowState() *flowState {
-	return &flowState{map[string]schema.Value{}, map[string]map[origin]bool{}, map[int]bool{}, map[int]bool{}, map[string]map[int]bool{}, map[int]bool{}}
+	return &flowState{map[string]schema.Value{}, map[string]map[origin]bool{}, map[int]bool{}, map[int]bool{}, map[int]int{}, map[string]map[int]bool{}, map[int]bool{}}
 }
 
 // clone copies the outer maps. The inner sets are never changed in place.
 func (s *flowState) clone() *flowState {
-	return &flowState{maps.Clone(s.consts), maps.Clone(s.from), maps.Clone(s.valid), maps.Clone(s.unseen), maps.Clone(s.request), maps.Clone(s.open)}
+	return &flowState{maps.Clone(s.consts), maps.Clone(s.from), maps.Clone(s.valid), maps.Clone(s.unseen), maps.Clone(s.assumed), maps.Clone(s.request), maps.Clone(s.open)}
 }
 
 func (s *flowState) key() string {
@@ -163,7 +165,7 @@ func (s *flowState) key() string {
 	for _, pc := range intKeys(s.valid) {
 		fmt.Fprintf(&b, "%d=%t;", pc, s.valid[pc])
 	}
-	fmt.Fprintf(&b, "%v%v", intKeys(s.unseen), intKeys(s.open))
+	fmt.Fprintf(&b, "%v%v%v", intKeys(s.unseen), intKeys(s.open), s.assumed)
 	return b.String()
 }
 
@@ -178,6 +180,22 @@ func (s *flowState) merge(o *flowState) {
 	}
 	maps.Copy(s.unseen, o.unseen)
 	maps.Copy(s.open, o.open)
+	for call, pc := range o.assumed {
+		s.assume(call, pc)
+	}
+}
+
+// assume records that the step at pc went on as if call had a result.
+func (s *flowState) assume(call, pc int) {
+	if at, ok := s.assumed[call]; !ok || pc < at {
+		s.assumed[call] = pc
+	}
+}
+
+// know records whether the result of call is valid.
+func (s *flowState) know(call int, valid bool) {
+	s.valid[call] = valid
+	delete(s.assumed, call)
 }
 
 func union[K comparable](a, b map[K]bool) map[K]bool {
@@ -193,7 +211,7 @@ func intKeys(m map[int]bool) []int { return slices.Sorted(maps.Keys(m)) }
 
 func sortedOrigins(m map[origin]bool) []origin {
 	return slices.SortedFunc(maps.Keys(m), func(a, b origin) int {
-		return cmp.Or(cmp.Compare(a.pc, b.pc), strings.Compare(a.field, b.field), strings.Compare(fmt.Sprint(a.derived), fmt.Sprint(b.derived)))
+		return cmp.Or(cmp.Compare(a.pc, b.pc), strings.Compare(a.field, b.field), strings.Compare(a.element, b.element), strings.Compare(fmt.Sprint(a.derived), fmt.Sprint(b.derived)))
 	})
 }
 
@@ -228,8 +246,9 @@ type checker struct {
 	uses        map[use][]sample
 	outcomes    map[int][]int // await -> successes that never looked at it
 	awaited     map[int]bool
-	openAt      map[int]int // request -> a success that leaves it open
-	overwritten map[int]int // request -> the step that overwrites its identity
+	assumed     map[[2]int]int // step and the await it relied on -> a success after it
+	openAt      map[int]int    // request -> a success that leaves it open
+	overwritten map[int]int    // request -> the step that overwrites its identity
 	impossible  map[int]string
 	possible    map[int]bool
 }
@@ -244,7 +263,7 @@ const (
 func newChecker(p executor.Program) *checker {
 	c := &checker{p: p, limit: max(1, min(maxPathStates, maxPathWork/len(p.Code))),
 		states: make([]map[string]*flowState, len(p.Code)), merged: make([]bool, len(p.Code)), reached: make([]bool, len(p.Code)),
-		uses: map[use][]sample{}, outcomes: map[int][]int{}, awaited: map[int]bool{}, openAt: map[int]int{}, overwritten: map[int]int{}, impossible: map[int]string{}, possible: map[int]bool{}}
+		uses: map[use][]sample{}, outcomes: map[int][]int{}, awaited: map[int]bool{}, assumed: map[[2]int]int{}, openAt: map[int]int{}, overwritten: map[int]int{}, impossible: map[int]string{}, possible: map[int]bool{}}
 	c.findLive()
 	return c
 }
@@ -268,6 +287,9 @@ func (c *checker) operandsAt(pc int) []executor.Operand {
 	if in.Op == "append" {
 		out = append(out, executor.Ref(in.Dst))
 	}
+	if in.Op == "next" {
+		out = append(out, executor.Ref(rowsOf(in.Target)))
+	}
 	if in.Op == "end" && in.Outcome == "succeeded" {
 		for name := range c.p.Author.Outputs.Record {
 			out = append(out, executor.Ref(name))
@@ -276,9 +298,16 @@ func (c *checker) operandsAt(pc int) []executor.Operand {
 	return out
 }
 
+// rowsOf names the copy of its list that the loop starting at pc goes through.
+// Its steps can change the list itself.
+func rowsOf(pc int) string { return "\x00rows" + strconv.Itoa(pc) }
+
 func (c *checker) writesAt(pc int) []string {
 	in := c.p.Code[pc]
 	out := slices.Collect(maps.Values(in.Bind))
+	if in.Op == "foreach" {
+		out = append(out, rowsOf(pc))
+	}
 	if in.Op == "emit" {
 		out = slices.AppendSeq(out, maps.Keys(in.Updates))
 	}
@@ -396,6 +425,9 @@ func (c *checker) forget(pc int, s *flowState) {
 		return true
 	})
 	needed := maps.Clone(s.unseen)
+	for call := range s.assumed {
+		needed[call] = true
+	}
 	for _, set := range s.from {
 		for o := range set {
 			needed[o.pc] = true
@@ -456,10 +488,14 @@ func (c *checker) value(s *flowState, o executor.Operand) (schema.Value, bool) {
 
 // field is the declared schema of what an origin names.
 func (c *checker) field(o origin) schema.Field {
-	if o.pc < 0 {
-		return c.p.Author.Inputs.Record[o.field]
+	record := c.p.Author.Inputs.Record
+	if o.pc >= 0 {
+		record = c.p.Author.Receives[o.pc].Record
 	}
-	return c.p.Author.Receives[o.pc].Record[o.field]
+	if o.element != "" {
+		return record[o.field].Element[o.element]
+	}
+	return record[o.field]
 }
 
 // callName names an awaited call in a message.
@@ -487,9 +523,16 @@ func (c *checker) step(pc int, s *flowState, arrive func(int, *flowState)) {
 	case "append":
 		c.consume(pc, s, in.Updates, func(field string) string { return "the element's " + strconv.Quote(field) + " for " + in.Dst })
 		delete(s.consts, in.Dst)
+		if from := s.from[in.Dst]; len(from) > 0 {
+			s.from[in.Dst] = derive(from) // not only the field's elements any more
+		}
 	case "emit":
 		c.emit(pc, s, in)
 	case "receive":
+		if in.Within != nil {
+			c.consume(pc, s, map[string]executor.Operand{"": *in.Within}, func(string) string { return "the waiting time" })
+		}
+		c.consume(pc, s, in.Where, func(field string) string { return "the match on " + strconv.Quote(field) })
 		if in.Match.Kind == "timer" {
 			break
 		}
@@ -502,9 +545,11 @@ func (c *checker) step(pc int, s *flowState, arrive func(int, *flowState)) {
 	case "branch":
 		c.branch(pc, s, in, arrive)
 		return
+	case "foreach":
+		c.assign(s, pc, map[string]executor.Operand{rowsOf(pc): in.A})
 	case "next":
 		done, row := s.clone(), s
-		source := c.p.Code[in.Target].A
+		source := executor.Ref(rowsOf(in.Target))
 		from := derive(s.from[source.Ref])
 		if o, ok := s.sole(source); ok {
 			if _, call := c.envelopeOf(o.pc); call {
@@ -512,15 +557,25 @@ func (c *checker) step(pc int, s *flowState, arrive func(int, *flowState)) {
 					arrive(c.p.Code[in.Target].Otherwise, done)
 					return
 				}
-				row.valid[o.pc] = true // a missing result has no rows
+				row.know(o.pc, true) // a missing result has no rows
 				delete(row.unseen, o.pc)
-				delete(done.unseen, o.pc)
 			}
 		}
-		for _, name := range slices.Sorted(maps.Values(in.Bind)) {
+		for o := range done.from[source.Ref] {
+			c.relied(done, pc, in.Target, o)
+		}
+		for _, field := range keys(in.Bind) {
+			name := in.Bind[field]
+			set := map[origin]bool{}
+			for o := range from {
+				if exact := (origin{pc: o.pc, field: o.field}); s.from[source.Ref][exact] {
+					o.element = field
+				}
+				set[o] = true
+			}
 			c.clear(row, pc, name)
-			if len(from) > 0 {
-				row.from[name] = from
+			if len(set) > 0 {
+				row.from[name] = set
 			}
 		}
 		arrive(pc+1, row)
@@ -543,7 +598,7 @@ func derive(set map[origin]bool) map[origin]bool {
 		if out == nil {
 			out = map[origin]bool{}
 		}
-		o.derived = true
+		o.derived, o.element = true, ""
 		out[o] = true
 	}
 	return out
@@ -640,6 +695,7 @@ func (c *checker) consume(pc int, s *flowState, values map[string]executor.Opera
 	}
 	for call := range told {
 		delete(s.unseen, call)
+		delete(s.assumed, call)
 	}
 	if !c.reporting {
 		return
@@ -728,6 +784,13 @@ func (c *checker) branch(pc int, s *flowState, in executor.Instruction, arrive f
 			c.possible[pc] = true
 		}
 	}
+	if c.reporting && a.Ref != "" && b.Ref != "" && a.Offset == nil && b.Offset == nil {
+		if why := c.disjoint(s, a, b); why != "" {
+			c.impossible[pc] = why
+		} else {
+			c.possible[pc] = true
+		}
+	}
 	x, okX := c.value(s, a)
 	y, okY := c.value(s, b)
 	if okX && okY && x.Kind != "list" {
@@ -738,6 +801,7 @@ func (c *checker) branch(pc int, s *flowState, in executor.Instruction, arrive f
 		}
 		return
 	}
+	before := s.from
 	equal, differ := s.clone(), s
 	if okY || okX {
 		if okX {
@@ -746,8 +810,36 @@ func (c *checker) branch(pc int, s *flowState, in executor.Instruction, arrive f
 		c.learn(equal, a, y, true)
 		c.learn(differ, a, y, false)
 	}
+	// On a side that a missing result can take, the program goes on as if there
+	// had been one. That is reported if the run then succeeds without a check.
+	for _, side := range []*flowState{equal, differ} {
+		for _, o := range []executor.Operand{a, b} {
+			for from := range before[o.Ref] {
+				c.relied(side, pc, pc, from)
+			}
+		}
+	}
 	arrive(in.Target, equal)
 	arrive(in.Otherwise, differ)
+}
+
+// relied records that the step at pc read a field of a result that may be
+// missing. at is the step to report.
+func (c *checker) relied(s *flowState, pc, at int, from origin) {
+	e, ok := c.envelopeOf(from.pc)
+	if _, known := s.valid[from.pc]; !ok || known || slices.Contains(e.fields, from.field) {
+		return
+	}
+	if c.p.Code[from.pc].Match.Kind == "adapter" {
+		s.assume(from.pc, at)
+		delete(s.unseen, from.pc)
+		return
+	}
+	// Reading a field of a sub-agent that did not answer stops the run.
+	if c.reporting {
+		u := use{at, from.pc, "this step", from.field}
+		c.uses[u] = append(c.uses[u], sample{})
+	}
 }
 
 // learn adds to s that the variable in o does, or does not, equal v.
@@ -771,22 +863,25 @@ func (c *checker) learn(s *flowState, o executor.Operand, v schema.Value, equal 
 	adapter := c.p.Code[from.pc].Match.Kind == "adapter"
 	switch {
 	case from.field == e.flag && v.Kind == "bool":
-		s.valid[from.pc] = v.Flag == equal
+		s.know(from.pc, v.Flag == equal)
 	case adapter && from.field == schema.ResultDisposition:
 		if v.Text == "validated" {
-			s.valid[from.pc] = equal
+			s.know(from.pc, equal)
 		} else if equal {
-			s.valid[from.pc] = false
+			s.know(from.pc, false)
 		}
 	case !adapter && from.field == "status":
 		if v.Text == "succeeded" && equal {
-			s.valid[from.pc] = true // success implies a response
+			s.know(from.pc, true) // success implies a response
 		}
 	case !adapter && slices.Contains(e.fields, from.field):
 	case adapter && equal != v.Equal(schema.Default(c.field(from))):
 		// Not the empty value, so there was a result. This needs a field whose
 		// empty value the comparison excludes.
-		s.valid[from.pc] = true
+		s.know(from.pc, true)
+	case adapter && equal && v.Kind == "string" && c.field(from).Validate(v) != nil:
+		// The empty text, where a result cannot have it.
+		s.know(from.pc, false)
 	}
 }
 
@@ -804,10 +899,10 @@ func (c *checker) neverEqual(s *flowState, o executor.Operand, v schema.Value) s
 		if from.pc >= 0 && c.p.Code[from.pc].Match.Kind == "terminal" {
 			values = []string{"succeeded", "failed", "cancelled", "abandoned"}
 		}
-		if from.derived || f.Kind != "string" {
+		if from.derived && from.element == "" || f.Kind != "string" {
 			return ""
 		}
-		if from.pc >= 0 && c.p.Code[from.pc].Match.Kind == "adapter" && !s.valid[from.pc] && v.Text == "" {
+		if from.element == "" && from.pc >= 0 && c.p.Code[from.pc].Match.Kind == "adapter" && !s.valid[from.pc] && v.Text == "" {
 			return "" // a missing result has the empty text
 		}
 		var why string
@@ -826,6 +921,32 @@ func (c *checker) neverEqual(s *flowState, o executor.Operand, v schema.Value) s
 	return fmt.Sprintf("%q is declared to hold %s, so it never equals %q", first.field, allowed, v.Text)
 }
 
+// disjoint explains why two variables never hold the same text.
+func (c *checker) disjoint(s *flowState, a, b executor.Operand) string {
+	x, y := c.allowed(s, a), c.allowed(s, b)
+	if len(x) == 0 || len(y) == 0 || slices.ContainsFunc(x, func(v string) bool { return slices.Contains(y, v) }) {
+		return ""
+	}
+	return fmt.Sprintf("%q is declared to hold only %s, and %q only %s, so they are never equal", a.Ref, quoted(x), b.Ref, quoted(y))
+}
+
+// allowed lists the texts a variable can hold, or nil where Check cannot tell.
+func (c *checker) allowed(s *flowState, o executor.Operand) []string {
+	var out []string
+	for _, from := range sortedOrigins(s.from[o.Ref]) {
+		f := c.field(from)
+		if from.derived && from.element == "" || f.Kind != "string" || len(f.Enum) == 0 {
+			return nil
+		}
+		out = append(out, f.Enum...)
+		if from.element == "" && from.pc >= 0 && c.p.Code[from.pc].Match.Kind == "adapter" && !s.valid[from.pc] {
+			out = append(out, "") // a missing result has the empty text
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 func (c *checker) succeed(pc int, s *flowState) {
 	outputs := map[string]executor.Operand{}
 	for name := range c.p.Author.Outputs.Record {
@@ -838,6 +959,11 @@ func (c *checker) succeed(pc int, s *flowState) {
 	for _, r := range intKeys(s.open) {
 		if _, ok := c.openAt[r]; !ok {
 			c.openAt[r] = pc
+		}
+	}
+	for call, at := range s.assumed {
+		if end, ok := c.assumed[[2]int{at, call}]; !ok || pc < end {
+			c.assumed[[2]int{at, call}] = pc
 		}
 	}
 	for _, call := range intKeys(s.unseen) {
@@ -884,6 +1010,13 @@ func (c *checker) report() []Diagnostic {
 		add(u.pc, id, SeverityWarning,
 			fmt.Sprintf("%s uses %q from %s without checking that the result is valid; without one the field %s", u.what, u.field, call, without),
 			"Bind "+flag+" in the Await and use the field only inside IfEqual("+flag+", true)")
+	}
+	for at, end := range c.assumed {
+		call, flag := at[1], c.flagText(at[1])
+		consumed[call] = true
+		add(at[0], CheckUncheckedResult, SeverityWarning,
+			fmt.Sprintf("this step decides by a field of %s without checking that the result is valid; without one the field is empty (false, 0, \"\" or no rows), and the run can still succeed at %s", c.callName(call), c.p.Author.Positions[end]),
+			"Bind "+flag+" in the Await and compare the field only inside IfEqual("+flag+", true)")
 	}
 	for call, ends := range c.outcomes {
 		if consumed[call] {
