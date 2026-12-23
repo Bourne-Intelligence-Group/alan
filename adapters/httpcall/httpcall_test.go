@@ -241,6 +241,8 @@ func TestLostResponseIsUnknown(t *testing.T) {
 		"headers only": "HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n",
 		"half a body":  "HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n{\"booking_id\":",
 		"no framing":   "HTTP/1.1 200 OK\r\n\r\n{\"booking_id\":",
+		"empty gzip":   "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n",
+		"gzip member":  "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n" + zipped("{}"),
 		"HTTP/1.0":     "HTTP/1.0 200 OK\r\n\r\nbooking-12",
 		"open chunk":   "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n",
 	} {
@@ -409,15 +411,20 @@ func TestUnresolvedHostIsNotSent(t *testing.T) {
 	}
 }
 
+func zipped(s string) string {
+	var b bytes.Buffer
+	z := gzip.NewWriter(&b)
+	io.WriteString(z, s)
+	z.Close()
+	return b.String()
+}
+
 // Complete answers that carry no Content-Length are still accepted.
 func TestCompleteWithoutContentLength(t *testing.T) {
-	var zipped bytes.Buffer
-	z := gzip.NewWriter(&zipped)
-	io.WriteString(z, "{}")
-	z.Close()
+	z := zipped("{}")
 	for name, c := range map[string]struct{ method, raw, body string }{
 		"chunked":    {"POST", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n\r\n", "{}"},
-		"gzip":       {"POST", fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n%s", zipped.Len(), zipped.String()), "{}"},
+		"gzip":       {"POST", fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n%s", len(z), z), z},
 		"no content": {"POST", "HTTP/1.1 204 No Content\r\n\r\n", ""},
 		"HEAD":       {"HEAD", "HTTP/1.1 200 OK\r\n\r\n", ""},
 	} {

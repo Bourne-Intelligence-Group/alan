@@ -101,7 +101,8 @@ type Options struct {
 	AllowPlaintext bool
 }
 
-// Response is a complete response.
+// Response is a complete response. Body holds the bytes as the provider sent
+// them: Do neither asks for compression nor undoes it.
 type Response struct {
 	StatusCode int
 	Header     http.Header
@@ -157,14 +158,15 @@ func Do(req *http.Request, o Options) (resp *Response, err error) {
 	once := req.Clone(ctx)
 	once.GetBody = nil // without it net/http cannot send the body again
 	client, dialer := httpguard.Client(req.URL.Scheme+"://", httpguard.Options{EnvironmentProxy: o.EnvironmentProxy, TLS: o.TLS, AllowPlaintext: o.AllowPlaintext})
+	// Otherwise net/http unpacks gzip and hides how the body was framed.
+	client.Transport.(*http.Transport).DisableCompression = true
 	r, err := client.Do(once)
 	if err != nil {
 		notSent = dialer.NotSent(err)
 		return nil, err
 	}
 	defer r.Body.Close()
-	// A decompressed body has no length either, but gzip carries its own end.
-	if r.ContentLength < 0 && len(r.TransferEncoding) == 0 && !r.Uncompressed && req.Method != http.MethodHead {
+	if r.ContentLength < 0 && len(r.TransferEncoding) == 0 && req.Method != http.MethodHead {
 		return nil, ErrUnframedResponse
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, int64(o.MaxResponseBytes)+1))
