@@ -91,8 +91,6 @@ type ExecutionRun struct {
 	// ProgramID is the version in force; the first upgrade's FromProgramID is
 	// the one the run started with.
 	Upgrades []RunUpgrade `json:",omitempty"`
-
-	firstProgramID string
 }
 
 // PendingObligation is a retained dependency or outstanding local delivery.
@@ -506,7 +504,7 @@ func (b *inspectionBuilder) buildRuns() error {
 		if err = validateProjection(current, p, b.limits); err != nil {
 			return fmt.Errorf("current projection: %w", errors.Join(ErrCorrupt, err))
 		}
-		run := &ExecutionRun{RunState: RunState{ID: id, ProgramID: pid, Epoch: epoch, Sequence: sequence, Revision: subject.Revision, Projection: current}, Initial: initial, Subject: subject, Semantics: p.Semantics, firstProgramID: first}
+		run := &ExecutionRun{RunState: RunState{ID: id, ProgramID: pid, Epoch: epoch, Sequence: sequence, Revision: subject.Revision, Projection: current}, Initial: initial, Subject: subject, Semantics: p.Semantics}
 		for _, t := range b.upgrades[id] {
 			run.Upgrades = append(run.Upgrades, RunUpgrade{After: t.after, FromProgramID: t.from, ToProgramID: t.to})
 		}

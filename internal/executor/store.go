@@ -1250,12 +1250,14 @@ func (s *Store) holdLock() func() {
 	}
 }
 
+const loadRunSQL = `SELECT r.program_id,r.epoch,r.sequence,s.revision,r.projection,(SELECT schema_version FROM metadata WHERE singleton=1) FROM runs r JOIN subjects s ON s.id=r.subject WHERE r.subject=? AND r.generation=?`
+
 // loadRun reads a run's current state. Its ProgramID is the version in force.
 func loadRun(ctx context.Context, q queryer, id RunID) (RunState, error) {
 	r := RunState{ID: id}
 	var data []byte
 	var physical int
-	err := q.QueryRowContext(ctx, `SELECT r.program_id,r.epoch,r.sequence,s.revision,r.projection,(SELECT schema_version FROM metadata WHERE singleton=1) FROM runs r JOIN subjects s ON s.id=r.subject WHERE r.subject=? AND r.generation=?`, id.Subject, id.Generation).Scan(&r.ProgramID, &r.Epoch, &r.Sequence, &r.Revision, &data, &physical)
+	err := q.QueryRowContext(ctx, loadRunSQL, id.Subject, id.Generation).Scan(&r.ProgramID, &r.Epoch, &r.Sequence, &r.Revision, &data, &physical)
 	if err != nil {
 		return RunState{}, err
 	}

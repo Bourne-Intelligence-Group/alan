@@ -431,7 +431,7 @@ func TestRootCompletionsReportBatchDuplicateFallback(t *testing.T) {
 		{"root", reportRootsSQL,
 			"SELECT descriptor FROM composition_roots WHERE id=?"},
 		{"run", reportRunsSQL,
-			"SELECT r.program_id,r.epoch,r.sequence,s.revision,r.projection FROM runs r JOIN subjects s ON s.id=r.subject WHERE r.subject=? AND r.generation=?"},
+			loadRunSQL},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := reportScaleStore(t, 1)

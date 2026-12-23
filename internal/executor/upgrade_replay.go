@@ -311,7 +311,15 @@ func (b *inspectionBuilder) witnessed(run *ExecutionRun, seq int64, program stri
 	return version == program && reflect.DeepEqual(left, state)
 }
 
+// firstVersion returns the version a run started with.
+func (r *ExecutionRun) firstVersion() string {
+	if len(r.Upgrades) > 0 {
+		return r.Upgrades[0].FromProgramID
+	}
+	return r.ProgramID
+}
+
 // hadVersion reports whether a run ever executed the given version.
 func (r *ExecutionRun) hadVersion(program string) bool {
-	return program == r.firstProgramID || slices.ContainsFunc(r.Upgrades, func(u RunUpgrade) bool { return u.ToProgramID == program })
+	return program == r.firstVersion() || slices.ContainsFunc(r.Upgrades, func(u RunUpgrade) bool { return u.ToProgramID == program })
 }
