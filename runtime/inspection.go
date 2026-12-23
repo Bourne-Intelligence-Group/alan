@@ -126,6 +126,8 @@ type HistoryPage = executor.HistoryPage
 // ReceiveWait identifies the exact receive contract at a run's current
 // instruction and the admitted observations that match it. Resolved is false
 // when a dynamic operand cannot be read from the retained data.
+// SourceGeneration is zero when the receive matches any generation of Source,
+// as in a program compiled with author's FollowGenerations.
 type ReceiveWait = executor.ReceiveWait
 
 // PendingObligation is a retained dependency or outstanding local delivery at a
