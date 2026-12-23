@@ -23,11 +23,13 @@ For these workloads, ordinary Go with SQLite, DBOS, Temporal or another establis
 ALAN is particularly useful when repeating an external action can be worse than stopping, when uncertainty must remain explicit, and when execution history must be independently inspectable. It is meant for:
 
 - external actions that are irreversible or expensive, such as a payment or a message to a customer;
-- workflows with low volume and high consequences, where recovery should be conservative: a call whose outcome is unknown stops and waits instead of being sent again;
+- workflows with low volume and high consequences, where recovery should be conservative: by default, a call whose outcome is unknown stops and waits instead of being sent again;
 - steps that need explicit authorization, such as a grant for each capability or a person's approval of one call;
 - a local or isolated environment, with one active process on one host.
 
 ALAN guarantees properties of its execution and retained history within its documented trust assumptions. It cannot independently establish that an external provider or adapter has reported the truth. [What each guarantee covers](#what-each-guarantee-covers)
+
+Stopping is ALAN's default, not a limit on what an application can do. In a store created with `Provision.UnknownRelease`, an application can [release the unknown call](docs/tool-loop.md#releasing-an-unknown-call) and go on, for example by looking the action up at the provider with a new call. An application that releases a call and then repeats the action can duplicate it, as it could with any other library.
 
 ## Run an agent that chooses its own tools
 
@@ -206,13 +208,13 @@ These are separate questions, and an answer to one does not answer the next.
 
 | Question | What ALAN does | What it does not establish |
 | --- | --- | --- |
-| **Dispatch**: did the runtime call the adapter? | Calls the adapter at most once by itself for an ordinary committed request, within the fault model below. | That the adapter sent anything. |
+| **Dispatch**: did the runtime call the adapter? | Calls the adapter at most once by itself for an ordinary committed request, within the fault model below. | That the adapter sent anything, or that the application asks only once: a new call after a release is a new request. |
 | **Transmission**: how many requests left the machine? | Nothing. This belongs to the adapter and its HTTP client. | That one dispatch is one request. Go's `net/http` can send a request again by itself on a reused connection, including a `POST` with an `Idempotency-Key` header, and by default it follows redirects. |
 | **External execution**: did the provider act, and how often? | Keeps the outcome unknown when no answer was retained. | Exactly-once execution, or that a call whose outcome is unknown did not happen. |
 | **Result validation**: is the answer usable? | Checks the answer's request identity and declared schema, and sets `valid`. | That a valid answer means the action succeeded in business terms, or that an invalid one means nothing happened. |
 | **History integrity**: is the retained record consistent? | Recomputes every committed decision offline. With an admission log it also detects the edits, insertions and deletions listed below. | Protection from a consistent rewrite, a rollback to an earlier copy, or a downgrade that drops the log. |
 | **External truth**: is what the provider or adapter said true? | Retains what was reported. | Whether it is true. A history that replays can contain a false report. |
-| **Settlement**: what may the program do about an unknown call? | Records an operator's [release](docs/tool-loop.md#releasing-an-unknown-call), or a [peer store's statement](docs/tool-loop.md#settling-a-send-between-two-stores) about exactly that call. | What happened, after a release: it is permission to continue, not evidence that the action did not happen. A peer's statement is that store's own answer, which ALAN checks only for being about this call. |
+| **Settlement**: what may the program do about an unknown call? | Records an operator's [release](docs/tool-loop.md#releasing-an-unknown-call), or a [peer store's statement](docs/tool-loop.md#settling-a-send-between-two-stores) about exactly that call. | What happened, after a release: it is permission to continue, not evidence that the action did not happen. A later lookup is a separate call with its own evidence. A peer's statement is that store's own answer, which ALAN checks only for being about this call. |
 
 ### Details
 
