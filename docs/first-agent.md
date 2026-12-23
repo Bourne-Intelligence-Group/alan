@@ -358,9 +358,9 @@ https, or http to localhost. Each prepared request records the endpoint, and
 the model must support structured (JSON schema) output. ALAN checks every
 reply against the declared schema either way.
 
-Press Ctrl-C during `run` and run it again: it continues from the store. If the
-process dies while a call is in flight, that call is reported as unresolved by
-`status` and is not sent again; see [the tool loop limits](tool-loop.md#limits).
+Press Ctrl-C during `run` and run it again: it continues from the store. If you
+press it, or the process dies, while a call is in flight, that call is usually
+reported as unresolved by `status` and is not sent again; see [the tool loop limits](tool-loop.md#limits).
 
 ## 7. Test it
 

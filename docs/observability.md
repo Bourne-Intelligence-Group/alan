@@ -40,6 +40,7 @@ An application built on [`host`](host.md) takes `run --events text STORE` or `ru
 
 ```sh
 go get github.com/Bourne-Intelligence-Group/alan/observe/otel@v0.4.0 github.com/Bourne-Intelligence-Group/alan@v0.4.0
+go mod tidy   # once your code imports it
 ```
 
 Both v0.4.0 tags are on the same commit. To build it against an unreleased checkout instead, add `replace github.com/Bourne-Intelligence-Group/alan => /path/to/alan` and `replace github.com/Bourne-Intelligence-Group/alan/observe/otel => /path/to/alan/observe/otel` to your `go.mod`.

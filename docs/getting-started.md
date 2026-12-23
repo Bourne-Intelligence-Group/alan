@@ -394,9 +394,10 @@ does not (what happened next), and the next section shows the one, recorded
 way to move on.
 
 A crash, a power cut or `kill -9` from another terminal at the same moment
-would leave the store in the same state. A first Ctrl-C is gentler: `host`
-asks the run to stop and waits for calls already started to report, so their
-results are usually saved ([interrupts and crashes](host.md#interrupts-and-crashes)).
+would leave the store in the same state. So can a single Ctrl-C: it ends the
+context of a call in progress, and an HTTP request made with that context is
+cut off. This mailer ignores its context and finishes at once, so its result
+would be saved ([interrupts and crashes](host.md#interrupts-and-crashes)).
 
 ## 7. Settle what ALAN cannot know
 
@@ -546,6 +547,8 @@ exactly what it promises.
 - [Your first durable agent](first-agent.md): a model chooses the tools,
   a person approves a refund, and a sub-agent does research. It builds on
   everything above.
+- [Write a program without a model](programs.md): more than one call, every
+  kind of result, and HTTP services.
 - [Run an application with `host`](host.md): every command and what happens
   on an interrupt.
 - [Tool loops](tool-loop.md): the reference for agents that call tools.

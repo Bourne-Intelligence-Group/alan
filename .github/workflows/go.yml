@@ -205,6 +205,13 @@ jobs:
       - name: Relative Markdown links resolve
         # Files, heading anchors and #L line anchors; archived evidence is skipped.
         run: python3 tools/check_links.py .
+      - name: Release documentation agrees
+        # Also check that the script can fail: no release is v0.0.0.
+        run: |
+          python3 tools/check_release_docs.py
+          if python3 tools/check_release_docs.py --tag v0.0.0; then
+            echo "check_release_docs.py accepted a wrong tag"; exit 1
+          fi
 
   secrets:
     # gitleaks over the commits a pull request or push adds. The full history
