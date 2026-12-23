@@ -98,7 +98,7 @@ type Provision struct {
 	// (146-157), and is created in formats 47-54 without it. Other lines have
 	// no log form and ignore this.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments creates the list-segment form (formats 136-169) of the
+	// ListSegments creates the list-segment form (formats 136-173) of the
 	// admission-log format Create would otherwise make: every list value in
 	// history rows and intent and attempt descriptors is stored once, in
 	// append-only chained segments, so a run whose lists grow each step (a
@@ -218,7 +218,7 @@ type Store struct {
 
 	execution          *staticExecution
 	intentKinds        *intentKindCache // protected by mu; see intent_kinds.go
-	admissionOrder     bool             // receives consume in admission order (formats 136-169)
+	admissionOrder     bool             // receives consume in admission order (formats 136-173)
 	timers             bool             // retains timed waits (formats 162-165, 170-173)
 	callTimers         bool             // also retains deadlines on adapter calls (formats 170-173)
 	segments           segmentCache     // list-segment writer cache, protected by mu; nil unless 126-145

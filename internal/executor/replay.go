@@ -23,8 +23,8 @@ type ReplayReport struct {
 	// Contested counts the adopted calls whose retained evidence contradicts
 	// the adoption (PeerAdoptionStatus.Contested).
 	Contested int `json:",omitempty"`
-	// AdmissionLog is the verified admission log, present only for a store in an
-	// admission-log format (110-119).
+	// AdmissionLog is the verified admission log, present only for a store that
+	// keeps one.
 	AdmissionLog *AdmissionLogReport `json:",omitempty"`
 }
 

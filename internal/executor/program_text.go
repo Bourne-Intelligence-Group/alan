@@ -16,7 +16,7 @@ import (
 )
 
 // refusesAmbiguousPrograms reports whether a format requires strict program
-// text: 136-169.
+// text: 136-173.
 func refusesAmbiguousPrograms(physical int) bool { return consumesInAdmissionOrder(physical) }
 
 // strictProgramText checks raw against the program it decoded into, by the

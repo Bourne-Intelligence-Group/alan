@@ -128,4 +128,4 @@ Each of these is Go's current behavior, pinned by a characterization file. The s
 Found while building the characterization and tracked separately. They are not fixed by the specification work:
 
 - A deleted intent row made `Replay` fail without classifying the error as corruption ([#110](https://github.com/Bourne-Intelligence-Group/alan/issues/110)). Fixed by ALN-140.
-- The format registry and the README still describe list segments as opt-in ([#111](https://github.com/Bourne-Intelligence-Group/alan/issues/111)).
+- The format registry and the README described list segments as opt-in ([#111](https://github.com/Bourne-Intelligence-Group/alan/issues/111)). Both now describe the default.

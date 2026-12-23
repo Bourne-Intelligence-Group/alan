@@ -103,9 +103,10 @@ type Provision struct {
 	// that declare Admissions or DynamicInvocations need it.
 	TemplateAdmission bool `json:",omitempty"`
 	// WithoutAdmissionLog creates the store without an admission log. By
-	// default, a new ordinary store (format 110, or 116 with asset scopes)
-	// and a new alan/composition/v2 composition (111, or 118 with asset
-	// scopes) or reconciliation (112) keep a hash-chained admission log, so
+	// default, a new ordinary store (format 136, or 142 with asset scopes),
+	// a new alan/composition/v2 composition (137, or 144 with asset scopes)
+	// or reconciliation (138), and a new store with UnknownRelease or
+	// PeerSettlement (146-157) keep a hash-chained admission log, so
 	// Replay detects an out-of-band edit of a stored observation, a run's
 	// program binding or initial projection, or a history row. Set it to
 	// create the format without a log (3, 17, 31, 35 or 32, or 47-54 with
@@ -113,7 +114,7 @@ type Provision struct {
 	// by alan v0.2 or earlier. Stores of every other line have no log form
 	// and are unaffected. See docs/admission-log.md.
 	WithoutAdmissionLog bool `json:",omitempty"`
-	// ListSegments requires the list-segment form (formats 136-169) of the
+	// ListSegments requires the list-segment form (formats 136-173) of the
 	// admission-log store. Since v0.5, Create makes that form by default
 	// wherever it makes an admission-log store, so set this only to make
 	// Create fail with ErrVersion when the form is unavailable: with
