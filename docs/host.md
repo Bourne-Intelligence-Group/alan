@@ -45,7 +45,7 @@ A program that books a seat and then sends an email needs two adapters. If the s
 run: steps=1 dispatched=0; waiting for an adapter this process did not register (adapter capability unavailable: no adapter "email" for effect "send_confirmation")
 ```
 
-The exit status is 0, since a process with the adapter can still do the work. It is 1 when an adapter is registered but its `effects.Func` map has no function for the effect, since that is a mistake in this process. New applications should set the option, and the tutorials and most examples do. It is off by default, and then nothing changes from v0.4:
+The exit status is 0, since a process with the adapter can still do the work. It is 1 when an adapter is registered but its `effects.Func` map has no function for the effect, since that is a mistake in this process. New applications should set the option, as the quickstart does. The two tutorials do not yet, because they install v0.4.0, which does not have it. It is off by default, and then nothing changes from v0.4:
 
 | | Option off (default) | Option on |
 | --- | --- | --- |
