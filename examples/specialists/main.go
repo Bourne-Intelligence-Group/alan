@@ -55,8 +55,18 @@ var Spec = schema.Record{
 // Build is the operator's instantiator. It is deterministic: the same spec
 // always gives the same template, and so the same template ID. The helper
 // calls each tool it holds once, in a fixed order, and answers with the last
-// result. The instructions become a string in the program's data, never code.
+// result. If a tool gives no valid result, the helper fails without an answer,
+// and the planner records that status. The instructions become a string in the program's data, never code.
 func Build(spec map[string]schema.Value) (author.Template, error) {
+	a, err := Helper(spec)
+	if err != nil {
+		return author.Template{}, err
+	}
+	return author.NewTemplate(author.Application{"entry": {Artifact: a}}, "entry", "public")
+}
+
+// Helper compiles the program of the helper that spec describes.
+func Helper(spec map[string]schema.Value) (author.Artifact, error) {
 	effects := map[string]author.Effect{}
 	steps := []author.Step{author.Receive("public", map[string]string{"task": "task"})}
 	last := author.String("")
@@ -67,7 +77,8 @@ func Build(spec map[string]schema.Value) (author.Template, error) {
 		effects[t] = author.Effect{Capability: t, Input: schema.Record{"query": text(256)}, Output: schema.Record{"text": text(256)}}
 		steps = append(steps,
 			author.Request("call_"+t, t, map[string]author.Expr{"query": author.Var("task")}, nil),
-			author.Await(t, "call_"+t, map[string]string{"text": "result_" + t}),
+			author.Await(t, "call_"+t, map[string]string{"text": "result_" + t, schema.ResultValid: "valid_" + t}),
+			author.IfEqual(author.Var("valid_"+t), author.Boolean(true), nil, []author.Step{author.Failure()}),
 		)
 		last = author.Var("result_" + t)
 	}
@@ -76,17 +87,13 @@ func Build(spec map[string]schema.Value) (author.Template, error) {
 		author.Send("public", map[string]author.Expr{"answer": last}),
 		author.Success(),
 	)
-	a, err := author.Compile(author.Definition{
+	return author.Compile(author.Definition{
 		Name:    "helper",
 		Values:  map[string]schema.Value{"instructions": schema.Text("")},
 		Effects: effects,
 		Ports:   map[string]author.Port{"public": {Peer: "caller", Obligation: "work", Receive: taskRecord, Send: answerRecord}},
 		Steps:   steps,
 	})
-	if err != nil {
-		return author.Template{}, err
-	}
-	return author.NewTemplate(author.Application{"entry": {Artifact: a}}, "entry", "public")
 }
 
 // Planner returns the planner's definition for the given subtasks. Each
