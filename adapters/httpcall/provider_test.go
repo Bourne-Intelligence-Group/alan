@@ -55,6 +55,10 @@ func startRaw(t *testing.T, serve func(*provider, net.Conn)) *provider {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return serveOn(t, l, serve)
+}
+
+func serveOn(t *testing.T, l net.Listener, serve func(*provider, net.Conn)) *provider {
 	p := &provider{t: t, l: l}
 	p.handled.Add(1)
 	go func() {

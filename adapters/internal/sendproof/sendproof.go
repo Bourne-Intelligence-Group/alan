@@ -61,8 +61,20 @@ func (d *Dialer) NotSent(err error) bool {
 	d.mu.Lock()
 	connected := d.connected
 	d.mu.Unlock()
+	if connected {
+		return false
+	}
 	var op *net.OpError
-	return !connected && errors.As(err, &op) && op.Op == "dial"
+	for errors.As(err, &op) {
+		if op.Op == "dial" {
+			return true
+		}
+		if op.Op != "proxyconnect" { // net/http's wrapper of a dial to a proxy
+			return false
+		}
+		err = op.Err
+	}
+	return false
 }
 
 // ErrNotLoopback is the dial error of a loopback-only Dialer asked to connect
