@@ -1,0 +1,21 @@
+name: Release documentation
+# Fails when a pushed release tag does not describe itself as the latest
+# release. This reports a mistake; it cannot prevent one. Run the same command
+# before tagging (docs/releases/consumer.md, "Prepare the documentation").
+on:
+  push:
+    tags: ["v*", "observe/otel/v*"]
+permissions:
+  contents: read
+jobs:
+  docs:
+    name: Tagged documentation names its own version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/check_release_docs.py --tag "$TAG"
