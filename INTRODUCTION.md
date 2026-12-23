@@ -133,7 +133,7 @@ go test -count=1 -tags integration \
 2. Two `weather-agent resume` runs reopen the store. Because `["weather-1",1,1,0]` already passed local dispatch admission and its response is missing, `resume` **does not re-send** `weather-1`; provider contacts remain `1`, and `weather-1` stays `"open"` in `reserved_unknown`.
 3. Approving Read 2 (`weather-agent refresh --db ... --read 2`) and running `resume` preserves `["weather-1",1,1,0]` as unresolved (`new_read_after_unknown_response`) and executes a second operation `["weather-2",1,2,0]`, reporting `76.1 °F with 77% relative humidity at 2026-11-03T10:00:00Z` (`contacts=2 charged=2/2`).
 
-*(For a short Go program, run [`examples/quickstart/main.go`](examples/quickstart/main.go); clean up with `rm -rf "$work"`.)*
+*(For a short Go program, follow the README's [quickstart commands](README.md#run-a-computation), which run [`examples/quickstart/main.go`](examples/quickstart/main.go); clean up with `rm -rf "$work"`.)*
 
 ---
 
@@ -147,6 +147,6 @@ go test -count=1 -tags integration \
 
 ## Going Deeper
 
-- **[Technical Guide (`technical-guide.md`)](technical-guide.md)** — `Projection` internals, identity tiers, admission gates, SQLite storage formats (3–60 and 110–119), and exact theorem and counterexample mappings.
+- **[Technical Guide (`technical-guide.md`)](technical-guide.md)** — `Projection` internals, identity tiers, admission gates, SQLite storage formats, and exact theorem and counterexample mappings.
 - **Examples & Contracts:** **[Research Agent](examples/research-agent/README.md)** · **[Tool Loop](docs/tool-loop.md)** · **[Host Commands](docs/host.md)** · **[Long-Lived Agents](docs/long-lived-agents.md)** · **[Weather Agent](examples/weather-agent/README.md)** · **[Quickstart](examples/quickstart/main.go)** · **[Document Investigator](examples/investigator/README.md)** · **[Reciprocal Delegation](examples/delegation/README.md)** · **[Inspection](docs/inspection.md)** · **[Continuations](docs/continuations.md)**
 - **[ALAN Research Monograph (`paper/alan-dissertation.md`)](https://github.com/Bourne-Intelligence-Group/alan-research/blob/56deff820eb529c0ce2c71c47664b8ffc5ec841c/paper/alan-dissertation.md)** and **[Foundational Notes (`docs/foundational/`)](https://github.com/Bourne-Intelligence-Group/alan-research/blob/56deff820eb529c0ce2c71c47664b8ffc5ec841c/docs/foundational/01-foundations.md)**
