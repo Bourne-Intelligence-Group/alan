@@ -135,7 +135,7 @@ type InvocationOutcomeBindings struct {
 // root decides whether the child starts; a refused invocation's outcome has
 // status "rejected".
 func Invoke(pending, template string, values, updates map[string]Expr) Step {
-	return Step{kind: "invoke", destination: pending, declaration: template, values: values, updates: updates}
+	return written(Step{kind: "invoke", destination: pending, declaration: template, values: values, updates: updates})
 }
 
 // AwaitInvocation waits for the outcome of the invocation stored in pending
@@ -145,7 +145,7 @@ func AwaitInvocation(template, pending string, b InvocationOutcomeBindings) Step
 	for field, dst := range b.Response {
 		bindings["response."+field] = dst
 	}
-	return Step{kind: "await-invocation", declaration: template, request: pending, bindings: bindings}
+	return written(Step{kind: "await-invocation", declaration: template, request: pending, bindings: bindings})
 }
 
 type templateCatalogue struct {
