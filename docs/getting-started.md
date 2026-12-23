@@ -195,7 +195,9 @@ A real email service would also get `r.Key`, which names this one request, as
 its idempotency key, so that the service itself can refuse a duplicate. ALAN's
 promise is narrower than "exactly once": within its fault model, it does not
 send a committed request twice by itself. Whether the email is delivered
-exactly once is the service's guarantee, not ALAN's.
+exactly once is the service's guarantee, not ALAN's. Before you send that key
+over HTTP, read [Calling an HTTP service from a tool](http-tools.md): Go's
+ordinary client can repeat such a request by itself.
 
 ## 4. Add the commands
 

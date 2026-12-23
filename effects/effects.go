@@ -25,6 +25,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Bourne-Intelligence-Group/alan/internal/sendscope"
 	"github.com/Bourne-Intelligence-Group/alan/schema"
 	"io"
 	"os"
@@ -109,9 +110,10 @@ type attemptKey struct{}
 
 // WithAttempt returns a context that carries attempt for Attempt to read. The
 // runtime sets it on the context of each Execute call. A test of an adapter
-// can set it too.
+// can set it too. Each call starts a new attempt, which also scopes the
+// evidence of adapters/httpcall: do not call it inside a tool.
 func WithAttempt(ctx context.Context, attempt int64) context.Context {
-	return context.WithValue(ctx, attemptKey{}, attempt)
+	return context.WithValue(sendscope.With(ctx), attemptKey{}, attempt)
 }
 
 // Attempt returns the attempt number of the call that ctx belongs to: the
