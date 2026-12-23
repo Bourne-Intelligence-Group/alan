@@ -83,3 +83,7 @@ On the first SIGINT or SIGTERM, `Main` cancels the run. The runtime stops schedu
 | SIGKILL or a crash | The same as the previous row: the call may have happened and nothing records its outcome. |
 
 `host/process_test.go` runs each row as separate processes against [a minimal application](../host/testdata/hostapp/main.go), with and without the race detector.
+
+## Backups and copies
+
+Run `init` once for each agent. A copied store is the same agent with the same effect keys, and a restored backup can send later calls again. [Move, copy, back up and restore a store](store-operations.md)
