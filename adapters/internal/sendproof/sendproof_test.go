@@ -90,3 +90,16 @@ func TestProofNeedsBothConditions(t *testing.T) {
 		t.Fatal("dial error with no connection not counted")
 	}
 }
+
+// net/http wraps a refused dial to a proxy in a "proxyconnect" error. The same
+// wrapper around anything else, or after a connection, is not proof.
+func TestRefusedProxyDialIsNotSent(t *testing.T) {
+	wrap := func(err error) error { return &net.OpError{Op: "proxyconnect", Net: "tcp", Err: err} }
+	refused := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("refused")}
+	if d := (&Dialer{}); !d.NotSent(wrap(refused)) || d.NotSent(wrap(errors.New("bad gateway"))) {
+		t.Fatal("proxyconnect misread before any connection")
+	}
+	if d := (&Dialer{connected: true}); d.NotSent(wrap(refused)) {
+		t.Fatal("refused proxy dial after a connection counted as not sent")
+	}
+}

@@ -113,7 +113,21 @@ When `ctx` ends, because of `RunOptions.ExternalTimeout` or an interrupt, your s
 
 ### A connection error is not proof
 
-"Connection refused" and similar errors describe the last connection that was tried. Go's `net/http` can send a request again by itself when a reused connection breaks: it does so for a `GET`, and for a `POST` that carries an `Idempotency-Key` header. A redirect also makes a second request. The error can then come from the second attempt, after the first one arrived. Leave every error from `client.Do` unknown.
+"Connection refused" and similar errors describe the last connection that was tried. Go's `net/http` can send a request again by itself when a reused connection breaks: it does so for a `GET`, and for a `POST` that carries an `Idempotency-Key` header. A redirect also makes a second request. The error can then come from the second attempt, after the first one arrived. Leave every error from an ordinary `client.Do` unknown.
+
+If the program should continue when nothing was sent, send the request with [`adapters/httpcall`](http-tools.md) instead of your own client. It makes one connection for each call, sends the request at most once and follows no redirect, so it can sometimes tell:
+
+```go
+resp, err := httpcall.Do(req, httpcall.Options{}) // req uses the ctx the function received
+if httpcall.NotSent(err) {
+	return nil, effects.Known("connect_failed")
+}
+if err != nil {
+	return nil, err // unknown
+}
+```
+
+`NotSent` is true only when no connection was made for any `Do` call of this attempt. It says nothing about an earlier attempt or what the provider did, and it cannot see a request that you send with another client. False means unknown, not "sent". The answer still needs the checks above. [Calling an HTTP service from a tool](http-tools.md) has the full claim and its limits, and the [seat booker](../examples/seatbooker/services.go) is a complete example.
 
 ### A negative lookup is not proof
 
