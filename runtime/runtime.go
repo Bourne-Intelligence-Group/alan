@@ -221,6 +221,21 @@ type RunOptions struct {
 	// Adapters maps retained capability names to trusted implementations for
 	// this call. Nil registers none. Use the committed capability's exact name.
 	Adapters map[string]effects.Adapter
+	// RequireAdapters makes Run check, before its first external call, that
+	// Adapters serves every effect that the open runs can still request. If
+	// one is missing, Run sends nothing and returns a *MissingAdaptersError.
+	// Without it, a run finds out when it reaches the missing adapter, with
+	// its earlier effects already sent. Local work that needs no adapter is
+	// done either way, and Run checks again after an upgrade or an admitted
+	// template.
+	//
+	// A declared effect counts only when a step that requests it can still be
+	// reached, whichever way later comparisons go. Leave this false in a
+	// process that serves only some of the adapters on purpose. The check
+	// calls no adapter: for an effects.Func adapter it also finds effects
+	// without a function, and any other adapter counts as serving every
+	// effect of its capability.
+	RequireAdapters bool
 	// MaxSteps caps committed reductions. MaxDispatch caps charged work,
 	// including deliveries and settlements as well as external dispatch.
 	MaxSteps, MaxDispatch int
@@ -391,6 +406,14 @@ var ErrAdapterAbandoned = executor.ErrAdapterAbandoned
 // from the current registry. Register it on a subsequent Run to continue.
 var ErrCapabilityUnavailable = executor.ErrCapabilityUnavailable
 
+// MissingAdaptersError lists the adapters that RunOptions.RequireAdapters found
+// missing. It matches ErrCapabilityUnavailable.
+type MissingAdaptersError = executor.MissingAdaptersError
+
+// MissingAdapter is one effect that an open run can still request and that no
+// registered adapter serves.
+type MissingAdapter = executor.MissingAdapter
+
 // ErrIneligible means the selected observation or continuation prerequisite
 // is currently ineligible.
 var ErrIneligible = executor.ErrIneligible
@@ -477,6 +500,20 @@ func DefaultLimits() Limits {
 
 func (l Limits) bounds() executor.Limits {
 	return executor.Limits{MaxProgramBytes: l.MaxProgramBytes, MaxDataBytes: l.MaxDataBytes, MaxObservationBytes: l.MaxObservationBytes, MaxOutputBytes: l.MaxOutputBytes}
+}
+
+// OversizedResult is a declared effect whose largest allowed result might not
+// fit Limits.MaxObservationBytes. See OversizedResults.
+type OversizedResult = executor.OversizedResult
+
+// OversizedResults lists the effects in p whose declared output allows a
+// result too large to retain under l. A result over the bound leaves its call
+// unresolved although it was made, so check this before Create, declare smaller
+// fields, or raise MaxObservationBytes for every call that opens or reads the
+// store. It is advice: Create accepts such a program, because its real results
+// may be small. It reads p and changes nothing.
+func OversizedResults(p Provision, l Limits) ([]OversizedResult, error) {
+	return executor.OversizedResults(executor.Provision(p), l.bounds())
 }
 
 // Create provisions a new database at path and returns its exclusive owner.

@@ -35,7 +35,7 @@ const TokenBytes = 64
 // host's clock, in the commit that reaches the step, and survives a restart.
 // A timer fires at the first Run at or after its deadline, not by itself:
 // RunReport.NextDeadline says when to run again.
-func Sleep(d Expr) Step { return Step{kind: "sleep", a: d} }
+func Sleep(d Expr) Step { return written(Step{kind: "sleep", a: d}) }
 
 // ReceiveWithin waits for one message on port, like Receive, for at most d
 // milliseconds (see For). It then runs onMessage, where the bindings are
@@ -53,7 +53,7 @@ func Sleep(d Expr) Step { return Step{kind: "sleep", a: d} }
 // than once. A run that may be retried should use it too: an input that names
 // no generation goes to the current one.
 func ReceiveWithin(port string, d Expr, bindings map[string]string, onMessage, onTimeout []Step) Step {
-	return Step{kind: "receive-within", declaration: port, a: d, bindings: bindings, yes: onMessage, no: onTimeout}
+	return written(Step{kind: "receive-within", declaration: port, a: d, bindings: bindings, yes: onMessage, no: onTimeout})
 }
 
 // AwaitWithin waits for the result of the request that Request stored in
@@ -73,7 +73,7 @@ func ReceiveWithin(port string, d Expr, bindings map[string]string, onMessage, o
 // gives a result at once, with schema.ResultValid false and the disposition
 // "withdrawn".
 func AwaitWithin(effect, request string, d Expr, bindings map[string]string, onResult, onTimeout []Step) Step {
-	return Step{kind: "await-within", declaration: effect, request: request, a: d, bindings: bindings, yes: onResult, no: onTimeout}
+	return written(Step{kind: "await-within", declaration: effect, request: request, a: d, bindings: bindings, yes: onResult, no: onTimeout})
 }
 
 // Sent makes AwaitWithin store in variable, for onTimeout, whether the call
@@ -97,7 +97,7 @@ func For(d time.Duration) Expr {
 // Token stores in name a text of TokenBytes characters that is different for
 // every step a store's runs commit. Send it with a question and require it in
 // the answer with Matching. It is an identifier, not a secret.
-func Token(name string) Step { return Step{kind: "token", destination: name} }
+func Token(name string) Step { return written(Step{kind: "token", destination: name}) }
 
 // Matching restricts a Receive or ReceiveWithin to messages whose fields have
 // the given values. Any other message stays pending and does not affect the

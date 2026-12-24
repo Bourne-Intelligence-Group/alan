@@ -12,8 +12,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/Bourne-Intelligence-Group/alan/host"
 	"github.com/Bourne-Intelligence-Group/alan/internal/executor"
 	"github.com/Bourne-Intelligence-Group/alan/observe"
+	"github.com/Bourne-Intelligence-Group/alan/runtime"
 )
 
 type usageError struct{ message string }
@@ -29,7 +31,7 @@ func main() {
 		if errors.As(err, &usage) {
 			os.Exit(2)
 		}
-		os.Exit(1)
+		os.Exit(host.ExitStatus(err))
 	}
 }
 
@@ -51,7 +53,7 @@ func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 	db := flags.String("db", "", "SQLite store path")
 	var provision, request, demo, successorInput, endpoint, profile *string
 	var retryBudget *int64
-	events := new(string)
+	events, strict := new(string), new(bool)
 	if command == "init" {
 		provision = flags.String("provision", "", "JSON provision file")
 		demo = flags.String("demo", "", "ordinary demo fixture: nested or external")
@@ -69,6 +71,7 @@ func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 		flags.DurationVar(&options.ExternalTimeout, "external-timeout", options.ExternalTimeout, "positive external request timeout")
 		flags.IntVar(&options.MaxSteps, "max-steps", options.MaxSteps, "maximum execution commits")
 		flags.IntVar(&options.MaxDispatch, "max-dispatch", options.MaxDispatch, "maximum supported deliveries")
+		flags.BoolVar(strict, "strict", false, "exit 3 if a run failed, 4 if a call is unresolved, 5 if a run is still open")
 		flags.StringVar(events, "events", "", "log live run events to stderr: text or json")
 	}
 	limits := executor.DefaultLimits()
@@ -191,7 +194,14 @@ func runCLI(ctx context.Context, args []string, out io.Writer) (err error) {
 		if writeErr := encode(report); writeErr != nil {
 			return errors.Join(e, writeErr)
 		}
-		return e
+		if e != nil || !*strict {
+			return e
+		}
+		snapshot, e := executor.InspectExecution(ctx, *db, limits)
+		if e != nil {
+			return e
+		}
+		return host.Outcome((*runtime.ExecutionSnapshot)(snapshot))
 	}
 	return usageError{"unsupported command"}
 }

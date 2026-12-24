@@ -41,8 +41,11 @@
 // commits, followed by a new owner. It does not kill a process while an
 // adapter call is in flight; the runtime's own crash tests cover that, and a
 // call cut off that way stays unknown rather than being sent again (see the
-// package runtime documentation). The check assumes deterministic adapters: a
-// request answered differently on the second run makes the two runs differ.
+// package runtime documentation). Both owners live in the test's process: the
+// adapters, and anything else the program keeps in memory, survive the restart
+// unless [Agent].AdaptersPerOwner rebuilds the adapters. The check assumes
+// deterministic adapters: a request answered differently on the second run
+// makes the two runs differ.
 package alantest
 
 import (
@@ -81,12 +84,23 @@ type Agent struct {
 	Arrivals []Arrival
 	// Adapters returns a fresh set of adapters for one store. CheckRestarts
 	// calls it once for each of its two stores and keeps the same set across
-	// every reopen of that store.
+	// every reopen of that store, so what an adapter keeps in memory survives
+	// a restart in the test although it would not in production. Set
+	// AdaptersPerOwner to test for that.
 	Adapters func() map[string]effects.Adapter
 	// Unsent names capabilities whose calls are never sent, as when nothing
 	// runs the agent before their deadline. A wait for one with a deadline
 	// (author.AwaitWithin, author.Tool.Timeout) withdraws the call.
 	Unsent []string
+	// AdaptersPerOwner replaces Adapters and rebuilds the adapters at each
+	// restart. It is called once for each store, to set up whatever outlives a
+	// process, such as a fake provider. The function it returns is called for
+	// each owner and builds that owner's adapters from nothing but that. In
+	// CheckRestarts the store that is restarted gets new adapters every time it
+	// is opened to run, and the other store keeps one set throughout, so an
+	// adapter that depends on its own memory makes the two differ. Set
+	// Adapters or AdaptersPerOwner, not both.
+	AdaptersPerOwner func() (newOwner func() map[string]effects.Adapter)
 	// Options are the run options. Adapters in them are ignored. Zero
 	// MaxSteps and MaxDispatch mean 10000.
 	Options runtime.RunOptions
@@ -215,6 +229,9 @@ func CheckRestarts(t testing.TB, a Agent) *runtime.ExecutionSnapshot {
 // for a stepped run, the number of owners that opened the store.
 func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, error) {
 	t.Helper()
+	if a.Adapters != nil && a.AdaptersPerOwner != nil {
+		return nil, 0, errors.New("set Agent.Adapters or Agent.AdaptersPerOwner, not both")
+	}
 	line := newTimeline(a.Arrivals)
 	ctx := storeclock.With(context.Background(), line.read)
 	if len(a.Unsent) > 0 {
@@ -247,14 +264,22 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 	if options.MaxDispatch == 0 {
 		options.MaxDispatch = 10000
 	}
-	var adapters map[string]effects.Adapter
-	if a.Adapters != nil {
-		adapters = a.Adapters()
-	}
 	counter := &executions{seen: map[string]int{}}
-	options.Adapters = make(map[string]effects.Adapter, len(adapters))
-	for name, adapter := range adapters {
-		options.Adapters[name] = counted{adapter, counter}
+	register := func(adapters map[string]effects.Adapter) {
+		options.Adapters = make(map[string]effects.Adapter, len(adapters))
+		for name, adapter := range adapters {
+			options.Adapters[name] = counted{adapter, counter}
+		}
+	}
+	var newOwner func() map[string]effects.Adapter
+	switch {
+	case a.AdaptersPerOwner != nil:
+		newOwner = a.AdaptersPerOwner()
+		register(newOwner())
+	case a.Adapters != nil:
+		register(a.Adapters())
+	default:
+		register(nil)
 	}
 	opens := 1
 	if !step {
@@ -311,6 +336,9 @@ func run(t testing.TB, a Agent, step bool) (*runtime.ExecutionSnapshot, int, err
 				return nil, opens, fmt.Errorf("open after %d restarts: %w", opens, err)
 			}
 			opens++
+			if newOwner != nil {
+				register(newOwner())
+			}
 		}
 	}
 	if twice := counter.repeated(); len(twice) > 0 {

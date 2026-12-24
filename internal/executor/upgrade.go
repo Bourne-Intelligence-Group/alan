@@ -212,10 +212,12 @@ func (s *Store) UpgradeRun(ctx context.Context, id RunID, program Artifact) (Run
 
 // upgradedSince reports whether an upgrade was committed after a runner read
 // the count.
-func (s *Store) upgradedSince(transitions int) bool {
+func (s *Store) upgradedSince(transitions int) bool { return s.transitionCount() != transitions }
+
+func (s *Store) transitionCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.transitions != transitions
+	return s.transitions
 }
 
 func retainTransition(ctx context.Context, tx *sql.Tx, t runTransition) error {

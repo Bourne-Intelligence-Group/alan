@@ -37,7 +37,9 @@
 // Program compilation and provisioning also have their own validation errors.
 //
 // ErrCapabilityUnavailable leaves the committed request available. Supply the
-// capability on a later Run. ErrLimit covers exhausted budgets and configured
+// capability on a later Run. With RunOptions.RequireAdapters, Run looks for
+// missing adapters before its first external call, sends nothing if it finds
+// any, and names them in a *MissingAdaptersError. ErrLimit covers exhausted budgets and configured
 // size limits. An ineligible continuation basis matches ErrIneligible. ErrStale
 // identifies a changed basis and ErrClosed identifies a closed target.
 //

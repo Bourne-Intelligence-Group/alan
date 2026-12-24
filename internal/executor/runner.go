@@ -23,6 +23,7 @@ var ErrRunActive = errors.New("runner already active")
 
 type RunOptions struct {
 	Adapters              map[string]effects.Adapter
+	RequireAdapters       bool
 	MaxSteps, MaxDispatch int
 	MaxInFlight           int
 	ExternalTimeout       time.Duration
@@ -179,6 +180,9 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 	}()
 	var last *RunID
 	attempted := map[string]bool{}
+	// The state the adapters were last checked against. An upgrade or an
+	// admitted template can add effects to it. Everything else only uses them up.
+	checked := -1
 	for {
 		if err := ctx.Err(); err != nil {
 			return report, err
@@ -240,6 +244,9 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 				return report, err
 			}
 			emit(ctx, obs, deliveryEvent(*internal))
+			if internal.kind == "admission" {
+				checked = -1
+			}
 			progressed = true
 		}
 		if external != nil && active < options.MaxInFlight {
@@ -251,6 +258,17 @@ func (s *Store) run(ctx context.Context, options RunOptions, fullReport bool) (r
 				attempted[external.intent] = true
 				external = nil
 				progressed = true
+			}
+		}
+		if options.RequireAdapters && external != nil && active < options.MaxInFlight {
+			if transitions := s.transitionCount(); transitions != checked {
+				done, err := s.preflight(ctx, options.Adapters, *external, pending)
+				if err != nil {
+					return report, err
+				}
+				if done {
+					checked = transitions
+				}
 			}
 		}
 		if external != nil && active < options.MaxInFlight {

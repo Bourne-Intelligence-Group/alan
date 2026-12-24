@@ -31,6 +31,8 @@ func TestAgent(t *testing.T) {
 The [research agent's test](../examples/research-agent/agent_test.go) is a
 complete example.
 
+Before running a program, `author.Check` can look for likely mistakes in it, such as a result used without checking that it is valid. [Checking a program](program-checks.md)
+
 ## A scripted model
 
 `alantest.Model(proposals...)` is a model adapter for an
@@ -72,6 +74,41 @@ A run created while the agent runs, such as a [sub-agent](tool-loop.md#handing-a
 has an ID derived from its store, so the two stores name it differently.
 `CheckRestarts` matches such runs by program, generation and projection, with
 the IDs of created runs written as a placeholder, and compares the rest by ID.
+
+### Rebuilding the adapters
+
+Both owners live in the test's process, so by default an adapter keeps its
+memory across the restart. A real process loses it. A tool that counts the
+seats it has sold in a Go variable passes the check above, and sells a seat
+twice in production.
+
+`Agent.AdaptersPerOwner` rebuilds the adapters for every owner. Set it instead
+of `Adapters`:
+
+```go
+agent.AdaptersPerOwner = func() func() map[string]effects.Adapter {
+	provider := newFakeProvider() // once for each store: what outlives a process
+	return func() map[string]effects.Adapter {
+		return map[string]effects.Adapter{"seats": newSeats(provider)} // for each owner
+	}
+}
+```
+
+Put in the outer function only what a restart would not lose, such as a fake
+provider or a file. The straight run keeps one owner, so an adapter that
+depends on its own memory makes the two runs differ, and the test fails.
+
+This is still a simulated restart:
+
+| | `Adapters` | `AdaptersPerOwner` | Processes |
+| --- | --- | --- | --- |
+| Store closed and opened again | yes | yes | yes |
+| Adapter memory lost | no | yes | yes |
+| Package variables, caches and captured variables lost | no | no | yes |
+| Stopped in the middle of a call | no | no | with a kill |
+
+Only running the real binary, as described [below](#what-it-does-not-check),
+tests the last two rows.
 
 ### Deadlines
 

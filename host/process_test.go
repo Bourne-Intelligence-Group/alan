@@ -209,3 +209,45 @@ func TestProcessesCompleteAJob(t *testing.T) {
 		t.Fatalf("usage exit %d", code)
 	}
 }
+
+// The exit status that a script sees, for an ordinary and a strict run.
+func TestRunExitStatus(t *testing.T) {
+	status := func(args ...string) int {
+		t.Helper()
+		cmd := appCmd(t, nil, args...)
+		out, err := cmd.CombinedOutput()
+		t.Logf("%v: %s", args, out)
+		return exitCode(err)
+	}
+	check := func(state, store string, strict int) {
+		t.Helper()
+		if got := status("run", store); got != 0 {
+			t.Errorf("%s: run exits %d, want 0", state, got)
+		}
+		if got := status("run", "--strict", store); got != strict {
+			t.Errorf("%s: run --strict exits %d, want %d", state, got, strict)
+		}
+	}
+	store := filepath.Join(t.TempDir(), "jobs.sqlite")
+	app(t, "init", store)
+	check("waiting for a job", store, 5)
+	app(t, "admit", store, "7")
+	if err := os.WriteFile(store+".release", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("succeeded", store, 0)
+
+	store, cmd, _ := startInFlight(t)
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Wait()
+	check("killed during the call", store, 4)
+
+	if got := status("run", "--strict", store+".missing"); got != 1 {
+		t.Errorf("missing store: exit %d, want 1", got)
+	}
+	if got := status("run", "--strict"); got != 2 {
+		t.Errorf("no store: exit %d, want 2", got)
+	}
+}

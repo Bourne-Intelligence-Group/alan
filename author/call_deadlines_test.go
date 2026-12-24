@@ -1,6 +1,7 @@
 package author
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +60,79 @@ func TestCompileCallDeadlines(t *testing.T) {
 		if err != nil || a.Program().Semantics != want {
 			t.Errorf("semantics %q, want %q: %v", a.Program().Semantics, want, err)
 		}
+	}
+}
+
+// Check follows both ends of a wait with a deadline.
+func TestCheckCallDeadlines(t *testing.T) {
+	bind := map[string]string{"text": "found", schema.ResultValid: "valid"}
+	wait := func(onResult, onTimeout []Step) Step {
+		return AwaitWithin("search", "call", For(time.Minute), bind, onResult, onTimeout).Sent("sent")
+	}
+	checkedUse := IfEqual(Var("valid"), Boolean(true), []Step{Set("answer", Var("found"))}, nil)
+	again := Request("call", "search", map[string]Expr{"text": String("more")}, nil)
+	for name, c := range map[string]struct {
+		steps []Step
+		want  []string
+	}{
+		"handled":                        {[]Step{wait([]Step{checkedUse}, []Step{IfEqual(Var("sent"), Boolean(true), []Step{Failure()}, nil)}), Success()}, nil},
+		"asks again after the timeout":   {[]Step{wait([]Step{checkedUse}, []Step{again, Await("search", "call", bind), checkedUse}), Success()}, nil},
+		"result used without a check":    {[]Step{wait([]Step{Set("answer", Var("found"))}, nil), Success()}, []string{CheckUncheckedResult}},
+		"second request never awaited":   {[]Step{wait([]Step{checkedUse}, []Step{again}), Success()}, []string{CheckUnawaitedRequest}},
+		"Sent replaces an older request": {[]Step{Request("other", "search", map[string]Expr{"text": String("more")}, nil), wait([]Step{checkedUse}, nil), Success()}, []string{CheckUnawaitedRequest}},
+	} {
+		d := callDefinition(c.steps...)
+		d.Values = map[string]schema.Value{"answer": schema.Text("")}
+		d.Outputs = schema.Record{"answer": {Kind: "string", MaxBytes: 16}}
+		a, err := Compile(d)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		found, err := Check(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, d := range found {
+			ids = append(ids, d.ID)
+		}
+		if !slices.Equal(ids, c.want) {
+			t.Errorf("%s: %v, want %v", name, found, c.want)
+		}
+	}
+}
+
+// Timeouts add no report to a tool loop.
+func TestCheckToolLoopTimeouts(t *testing.T) {
+	o := ToolLoopOptions{Turns: 2, Instructions: "x", ModelCapability: "model", TaskBytes: 16, AnswerBytes: 16, TextBytes: 32,
+		Tools: map[string]Tool{"search": {Capability: "corpus", Input: schema.Record{"query": {Kind: "string", MaxBytes: 16}}, Output: schema.Record{"text": {Kind: "string", MaxBytes: 16}}, Approval: true}}}
+	ids := func() []string {
+		d, err := ToolLoop(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := Compile(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found, err := Check(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, d := range found {
+			t.Log(d)
+			out = append(out, d.ID)
+		}
+		return out
+	}
+	before := ids()
+	o.ModelTimeout, o.ModelAttempts = time.Minute, 2
+	x := o.Tools["search"]
+	x.Timeout, x.ApprovalTimeout = time.Minute, time.Hour
+	o.Tools["search"] = x
+	if after := ids(); !slices.Equal(before, after) {
+		t.Errorf("reports %v, and %v without timeouts", after, before)
 	}
 }
 

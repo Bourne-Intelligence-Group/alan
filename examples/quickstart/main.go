@@ -82,7 +82,7 @@ var app = host.App{
 		}
 		return nil
 	},
-	Options: runtime.RunOptions{MaxSteps: 32, MaxDispatch: 8},
+	Options: runtime.RunOptions{MaxSteps: 32, MaxDispatch: 8, RequireAdapters: true},
 }
 
 func main() { app.Main() }

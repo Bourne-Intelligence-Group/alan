@@ -57,8 +57,11 @@ runtime.InvocationView = executor.InvocationView
 runtime.LifecycleRequest = executor.LifecycleRequest
 runtime.LifecycleResult = executor.LifecycleResult
 runtime.Limits = runtime.Limits
+runtime.MissingAdapter = executor.MissingAdapter
+runtime.MissingAdaptersError = executor.MissingAdaptersError
 runtime.Observation = executor.Observation
 runtime.ObservationView = executor.ObservationView
+runtime.OversizedResult = executor.OversizedResult
 runtime.PeerAdoption = executor.PeerAdoption
 runtime.PeerAdoptionStatus = executor.PeerAdoptionStatus
 runtime.PeerEvidence = executor.PeerEvidence
@@ -526,6 +529,17 @@ executor.LifecycleResult: struct
 	field Before *executor.TargetState
 	field After *executor.TargetState
 
+executor.MissingAdapter: struct
+	field Capability string
+	field Effect string
+	field Run executor.RunID
+	field Registered bool
+
+executor.MissingAdaptersError: struct
+	field Missing []executor.MissingAdapter
+	method (*) Error func() (string)
+	method (*) Is func(error) (bool)
+
 executor.Observation: struct
 	field ID string
 	field Run executor.RunID
@@ -546,6 +560,14 @@ executor.ObservationView: struct
 	field Admissions []string
 	field SelectedAt *executor.ReductionRef
 	field Reading time.Time `json:",omitzero"`
+
+executor.OversizedResult: struct
+	field Program string
+	field Effect string
+	field Capability string
+	field PlainBytes int
+	field EscapedBytes int
+	field Limit int
 
 executor.PeerAdoption: struct
 	field Basis executor.ReleaseBasis
@@ -1004,6 +1026,7 @@ runtime.Provision: struct
 
 runtime.RunOptions: struct
 	field Adapters map[string]effects.Adapter
+	field RequireAdapters bool
 	field MaxSteps int
 	field MaxDispatch int
 	field MaxInFlight int
