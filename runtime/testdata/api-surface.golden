@@ -61,6 +61,7 @@ runtime.MissingAdapter = executor.MissingAdapter
 runtime.MissingAdaptersError = executor.MissingAdaptersError
 runtime.Observation = executor.Observation
 runtime.ObservationView = executor.ObservationView
+runtime.OversizedResult = executor.OversizedResult
 runtime.PeerAdoption = executor.PeerAdoption
 runtime.PeerAdoptionStatus = executor.PeerAdoptionStatus
 runtime.PeerEvidence = executor.PeerEvidence
@@ -558,6 +559,14 @@ executor.ObservationView: struct
 	field Admissions []string
 	field SelectedAt *executor.ReductionRef
 	field Reading time.Time `json:",omitzero"`
+
+executor.OversizedResult: struct
+	field Program string
+	field Effect string
+	field Capability string
+	field PlainBytes int
+	field EscapedBytes int
+	field Limit int
 
 executor.PeerAdoption: struct
 	field Basis executor.ReleaseBasis

@@ -502,6 +502,20 @@ func (l Limits) bounds() executor.Limits {
 	return executor.Limits{MaxProgramBytes: l.MaxProgramBytes, MaxDataBytes: l.MaxDataBytes, MaxObservationBytes: l.MaxObservationBytes, MaxOutputBytes: l.MaxOutputBytes}
 }
 
+// OversizedResult is a declared effect whose largest allowed result might not
+// fit Limits.MaxObservationBytes. See OversizedResults.
+type OversizedResult = executor.OversizedResult
+
+// OversizedResults lists the effects in p whose declared output allows a
+// result too large to retain under l. A result over the bound leaves its call
+// unresolved although it was made, so check this before Create, declare smaller
+// fields, or raise MaxObservationBytes for every call that opens or reads the
+// store. It is advice: Create accepts such a program, because its real results
+// may be small. It reads p and changes nothing.
+func OversizedResults(p Provision, l Limits) ([]OversizedResult, error) {
+	return executor.OversizedResults(executor.Provision(p), l.bounds())
+}
+
 // Create provisions a new database at path and returns its exclusive owner.
 // Supply a local filesystem path, a validated deployment, and explicit limits.
 // Deterministic provision validation precedes path creation. Invalid provisioning

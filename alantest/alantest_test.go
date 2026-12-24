@@ -190,3 +190,78 @@ func TestCheckRestartsAdmitsInputs(t *testing.T) {
 		t.Fatalf("run %+v", r)
 	}
 }
+
+// sellTwice asks for one seat twice, one after the other, and keeps both
+// answers.
+func sellTwice(t *testing.T) runtime.Provision {
+	t.Helper()
+	sell := func(id, sold string) []author.Step {
+		return []author.Step{
+			author.Request(id, "sell", map[string]author.Expr{}, nil),
+			author.Await("sell", id, map[string]string{schema.ResultValid: sold}),
+		}
+	}
+	artifact, err := author.Compile(author.Definition{
+		Name:    "seller",
+		Outputs: schema.Record{"first": {Kind: "bool"}, "second": {Kind: "bool"}},
+		Effects: map[string]author.Effect{"sell": {Capability: "seats", Input: schema.Record{}, Output: schema.Record{}}},
+		Steps:   append(append(sell("one", "first"), sell("two", "second")...), author.Success()),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := author.Application{"agent": {Artifact: artifact}}.Provision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// seats sells while *left is positive.
+func seats(left *int) map[string]effects.Adapter {
+	return map[string]effects.Adapter{"seats": effects.Func("alantest-test/seats/v1", map[string]effects.ToolFunc{
+		"sell": func(context.Context, effects.Request) (map[string]schema.Value, error) {
+			if *left == 0 {
+				return nil, effects.Known("sold_out")
+			}
+			*left--
+			return map[string]schema.Value{}, nil
+		},
+	})}
+}
+
+func TestAdaptersPerOwner(t *testing.T) {
+	p := sellTwice(t)
+	inMemory := func() map[string]effects.Adapter { left := 1; return seats(&left) }
+
+	// A tool that counts its seats in memory sells one of them again after a
+	// real restart. With Adapters the check does not notice.
+	if r := check(t, alantest.Agent{Provision: p, Adapters: inMemory}); len(r.logs) != 0 {
+		t.Errorf("Adapters: behavior changed: %v", r.logs)
+	}
+	stores, owners := 0, 0
+	r := check(t, alantest.Agent{Provision: p, AdaptersPerOwner: func() func() map[string]effects.Adapter {
+		stores++
+		return func() map[string]effects.Adapter { owners++; return inMemory() }
+	}})
+	if len(r.logs) == 0 || !strings.Contains(r.logs[0], "differs after restarts") {
+		t.Errorf("the in-memory count was not reported: %v", r.logs)
+	}
+	if stores != 2 || owners < 4 {
+		t.Errorf("%d stores, %d owners", stores, owners)
+	}
+
+	// A count outside the process survives, and the check passes.
+	r = check(t, alantest.Agent{Provision: p, AdaptersPerOwner: func() func() map[string]effects.Adapter {
+		left := 1
+		return func() map[string]effects.Adapter { return seats(&left) }
+	}})
+	if len(r.logs) != 0 {
+		t.Errorf("count kept outside the owner: %v", r.logs)
+	}
+
+	r = check(t, alantest.Agent{Provision: p, Adapters: inMemory, AdaptersPerOwner: func() func() map[string]effects.Adapter { return inMemory }})
+	if len(r.logs) == 0 || !strings.Contains(r.logs[0], "not both") {
+		t.Errorf("both fields set: %v", r.logs)
+	}
+}

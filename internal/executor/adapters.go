@@ -609,6 +609,17 @@ func runtimeDisposition(d string) bool {
 	return false
 }
 
+// jsonSafe reports whether every field name and value in a payload is a value
+// of the protocol, which JSON retains unchanged. Text that is not UTF-8 is not.
+func jsonSafe(payload map[string]Value) bool {
+	for name, v := range payload {
+		if !utf8.ValidString(name) || !v.Valid() {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Store) recordAdapterResult(ctx context.Context, a AdapterAttempt, c effects.Candidate) (AdapterResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -667,6 +678,11 @@ func (s *Store) recordAdapterResult(ctx context.Context, a AdapterAttempt, c eff
 		c.Disposition = "protocol_invalid"
 	}
 	c = s.limits.protocol.boundCandidate(c)
+	if c.Disposition == "validated" && !jsonSafe(c.Payload) {
+		// JSON would replace the invalid bytes, and the altered payload could
+		// then pass the schema that the original fails.
+		c.Disposition, c.Payload = "schema_invalid", nil
+	}
 	values, d := effects.Result(a.Prepared.Request.Output.Record, c)
 	// Build the retained copy using the same JSON representation as historical
 	// results. Invalid RawMessage or other unencodable response data must surface
@@ -893,7 +909,7 @@ func checkAdapterResult(a AdapterAttempt, r AdapterResult, l Limits, class error
 	}
 	if err := checkSize(r, l.MaxObservationBytes); err != nil {
 		if class == ErrAdapterOutput {
-			return fmt.Errorf("%w: result size: %w", class, err)
+			return resultSizeError(a, r, l.MaxObservationBytes, err)
 		}
 		return err
 	}

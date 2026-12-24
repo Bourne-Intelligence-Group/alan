@@ -95,13 +95,39 @@ If the function returns fields that break the declared output, the store retains
 - a program must not repeat an action because it saw `schema_invalid`;
 - declare the longest value the provider documents, and return an ordinary error if you cannot represent what it sent.
 
+Text that is not valid UTF-8 is treated the same way, because JSON cannot keep it: ALAN records `schema_invalid` instead of a changed copy. If a provider can send other encodings, convert them in the function.
+
+### A result can be too large to keep
+
+A result is retained twice, as the adapter sent it and as the program sees it, in JSON, and the whole record must fit `Limits.MaxObservationBytes` (1 MiB by default). That leaves about 512 KiB for plain text, and about 85 KiB for text that JSON writes in six bytes for each byte, such as `<` or a control character. Multibyte characters take their UTF-8 size.
+
+A result over the bound is not cut short and not recorded. `Run` returns an error that names the effect and the sizes, and **the call stays unresolved although it was made**. To avoid that:
+
+- declare output fields no longer than you need, and keep large documents outside the store with a reference in the result;
+- in a test, call `runtime.OversizedResults(provision, limits)`. It lists the effects whose declared output could exceed the bound. It is advice, and `Create` accepts such a program;
+- or raise `MaxObservationBytes`, for every call that creates, opens, inspects or replays the store.
+
 ### Cancellation is not proof
 
 When `ctx` ends, because of `RunOptions.ExternalTimeout` or an interrupt, your side stops waiting. The provider does not know, and may finish the work. Return the context error as it is.
 
 ### A connection error is not proof
 
-"Connection refused" and similar errors describe the last connection that was tried. Go's `net/http` can send a request again by itself when a reused connection breaks: it does so for a `GET`, and for a `POST` that carries an `Idempotency-Key` header. A redirect also makes a second request. The error can then come from the second attempt, after the first one arrived. Leave every error from `client.Do` unknown.
+"Connection refused" and similar errors describe the last connection that was tried. Go's `net/http` can send a request again by itself when a reused connection breaks: it does so for a `GET`, and for a `POST` that carries an `Idempotency-Key` header. A redirect also makes a second request. The error can then come from the second attempt, after the first one arrived. Leave every error from an ordinary `client.Do` unknown.
+
+If the program should continue when nothing was sent, send the request with [`adapters/httpcall`](http-tools.md) instead of your own client. It makes one connection for each call, sends the request at most once and follows no redirect, so it can sometimes tell:
+
+```go
+resp, err := httpcall.Do(req, httpcall.Options{}) // req uses the ctx the function received
+if httpcall.NotSent(err) {
+	return nil, effects.Known("connect_failed")
+}
+if err != nil {
+	return nil, err // unknown
+}
+```
+
+`NotSent` is true only when no connection was made for any `Do` call of this attempt. It says nothing about an earlier attempt or what the provider did, and it cannot see a request that you send with another client. False means unknown, not "sent". The answer still needs the checks above. [Calling an HTTP service from a tool](http-tools.md) has the full claim and its limits, and the [seat booker](../examples/seatbooker/services.go) is a complete example.
 
 ### A negative lookup is not proof
 
