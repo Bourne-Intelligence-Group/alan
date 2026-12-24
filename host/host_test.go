@@ -186,3 +186,111 @@ func TestCustomStatusReplacesSummary(t *testing.T) {
 		t.Fatalf("status: %q", out)
 	}
 }
+
+// twoCalls books and then emails, through two capabilities. With branch, it
+// emails only if the booking failed. The adapters are the ones named, and
+// "misnamed" is an email adapter whose function has another name.
+func twoCalls(t *testing.T, calls *[]string, branch bool, options runtime.RunOptions, registered ...string) host.App {
+	t.Helper()
+	call := func(name string) []author.Step {
+		return []author.Step{author.Request(name+"_req", name, nil, nil), author.Await(name, name+"_req", map[string]string{schema.ResultValid: name + "_ok"})}
+	}
+	steps := append(call("book"), call("email")...)
+	if branch {
+		steps = append(call("book"), author.IfEqual(author.Var("book_ok"), author.Boolean(false), call("email"), nil))
+	}
+	program, err := author.Compile(author.Definition{Name: "two", Effects: map[string]author.Effect{"book": {Capability: "book"}, "email": {Capability: "email"}},
+		Steps: append(steps, author.Success())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host.App{
+		Name: "two",
+		Provision: func([]string) (runtime.Provision, error) {
+			return author.Application{"agent": {Artifact: program}}.Provision()
+		},
+		Adapters: func(string, []string) (map[string]effects.Adapter, error) {
+			out := map[string]effects.Adapter{}
+			for _, name := range registered {
+				capability, function := name, name
+				if name == "misnamed" {
+					capability, function = "email", "mail"
+				}
+				out[capability] = effects.Func("test/"+capability, map[string]effects.ToolFunc{function: func(context.Context, effects.Request) (map[string]schema.Value, error) {
+					*calls = append(*calls, capability)
+					return map[string]schema.Value{}, nil
+				}})
+			}
+			return out, nil
+		},
+		Options: options,
+	}
+}
+
+// Without RunOptions.RequireAdapters, the run command does what it did in
+// v0.4: the output, errors and calls under "off" were recorded there. With it,
+// nothing is sent. An error is exit status 1.
+func TestRunWithAMissingAdapter(t *testing.T) {
+	const waiting = "; waiting for an adapter this process did not register (adapter capability unavailable: "
+	type result struct {
+		out, err string
+		calls    int
+	}
+	for name, c := range map[string]struct {
+		branch      bool
+		maxDispatch int
+		adapters    []string
+		off, on     result
+	}{
+		"missing": {adapters: []string{"book"},
+			off: result{out: "run: steps=3 dispatched=2" + waiting + "\"email\")\n", calls: 1},
+			on:  result{out: "run: steps=1 dispatched=0" + waiting + "no adapter \"email\" for effect \"email\")\n"}},
+		"function missing": {adapters: []string{"book", "misnamed"},
+			off: result{err: `adapter configuration/preparation rejected for capability "email" effect "email"`, calls: 1},
+			on:  result{err: `adapter capability unavailable: adapter "email" has no function for effect "email"`}},
+		"missing on a branch not taken": {branch: true, adapters: []string{"book"},
+			off: result{out: "run: steps=4 dispatched=1 open=0\n", calls: 1},
+			on:  result{out: "run: steps=1 dispatched=0" + waiting + "no adapter \"email\" for effect \"email\")\n"}},
+		"missing after the budget ends": {maxDispatch: 1, adapters: []string{"book"},
+			off: result{err: "dispatch budget exhausted: resource limit", calls: 1},
+			on:  result{out: "run: steps=1 dispatched=0" + waiting + "no adapter \"email\" for effect \"email\")\n"}},
+		"none registered": {
+			off: result{out: "run: steps=1 dispatched=1" + waiting + "\"book\")\n"},
+			on:  result{out: "run: steps=1 dispatched=0" + waiting + "no adapter \"book\" for effect \"book\"; no adapter \"email\" for effect \"email\")\n"}},
+		"none missing": {adapters: []string{"book", "email"},
+			off: result{out: "run: steps=5 dispatched=2 open=0\n", calls: 2},
+			on:  result{out: "run: steps=5 dispatched=2 open=0\n", calls: 2}},
+	} {
+		for _, require := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/%t", name, require), func(t *testing.T) {
+				var calls []string
+				app := twoCalls(t, &calls, c.branch, runtime.RunOptions{MaxDispatch: c.maxDispatch, RequireAdapters: require}, c.adapters...)
+				store := filepath.Join(t.TempDir(), "s.sqlite")
+				execute(t, app, "init", store)
+				var out strings.Builder
+				err := app.Execute(t.Context(), []string{"run", store}, &out)
+				got, want := result{out: out.String(), calls: len(calls)}, c.off
+				if require {
+					want = c.on
+				}
+				if err != nil {
+					got.err = err.Error()
+				}
+				if got != want {
+					t.Fatalf("got  %+v\nwant %+v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// A run that has passed a call needs no adapter for it.
+func TestRunRequiresOnlyRemainingAdapters(t *testing.T) {
+	var calls []string
+	store := filepath.Join(t.TempDir(), "s.sqlite")
+	execute(t, twoCalls(t, &calls, false, runtime.RunOptions{}), "init", store)
+	execute(t, twoCalls(t, &calls, false, runtime.RunOptions{}, "book"), "run", store)
+	if out := execute(t, twoCalls(t, &calls, false, runtime.RunOptions{RequireAdapters: true}, "email"), "run", store); !strings.Contains(out, "open=0") || len(calls) != 2 {
+		t.Fatalf("%q, calls %v", out, calls)
+	}
+}

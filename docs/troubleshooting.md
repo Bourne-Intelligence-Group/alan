@@ -45,3 +45,18 @@ The installed Go is older and may not download a newer toolchain. Install Go
 `go get github.com/Bourne-Intelligence-Group/alan@VERSION` records ALAN but not
 the checksums of its own dependencies. Run `go mod tidy` after writing the code
 that imports ALAN, as [Getting started](getting-started.md#5-run-it) does.
+
+**`steps/0:request:book_reqbook_seat: payload fields differ from schema: missing "seat" … (step written at booking/main.go:42)`**
+and other errors from `author.Compile`. An error starts with the step's position
+in the program, which does not change when you move code, and ends with the line
+that built the step. That line is found while compiling and is not part of the
+program, so it does not change the program's identity. It is left out where Go
+has no source information, and for a problem with a declaration instead of a
+step.
+
+**`adapter capability unavailable: no adapter "email" for effect "send_confirmation"`.**
+The open runs can still request an effect for which this process registered no
+adapter. Register one under exactly that capability name and run again. Nothing
+is lost, and with this text nothing was sent after the check
+([missing adapters](host.md#missing-adapters)). `adapter "email" has no function
+for effect …` means that the map given to `effects.Func` lacks that name.

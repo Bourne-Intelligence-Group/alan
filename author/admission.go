@@ -45,20 +45,20 @@ type Boundary struct{ Input, Output schema.Record }
 // obligation and stores the request identity in request. The store decides
 // it; AwaitAdmission receives the decision.
 func Admit(request, admission string, bundle Expr) Step {
-	return Step{kind: "admit", destination: request, declaration: admission, values: map[string]Expr{"template": bundle}}
+	return written(Step{kind: "admit", destination: request, declaration: admission, values: map[string]Expr{"template": bundle}})
 }
 
 // AwaitAdmission waits for the decision on request and binds fields of
 // NewAdmissionRecord.
 func AwaitAdmission(admission, request string, bindings map[string]string) Step {
-	return Step{kind: "await-admission", declaration: admission, request: request, bindings: bindings}
+	return written(Step{kind: "await-admission", declaration: admission, request: request, bindings: bindings})
 }
 
 // InvokeTemplate spawns the template whose ID is in template through the
 // dynamic invocation site invocation. The runtime checks the spawn against
 // the spawning run's ceiling (Phase 4F, F4).
 func InvokeTemplate(pending, invocation string, template Expr, values, updates map[string]Expr) Step {
-	return Step{kind: "invoke", destination: pending, declaration: invocation, a: template, values: values, updates: updates, generation: true}
+	return written(Step{kind: "invoke", destination: pending, declaration: invocation, a: template, values: values, updates: updates, generation: true})
 }
 
 // AwaitTemplate waits for the outcome of a spawn by InvokeTemplate. template

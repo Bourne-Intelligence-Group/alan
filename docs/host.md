@@ -10,6 +10,9 @@ var app = host.App{
 	Adapters:  adapters,  // run STORE [ARGS...]: the trusted adapters for this run
 	Status:    status,    // optional: replaces the default status summary
 	Approvals: true,      // optional: approve and deny for tools that need approval
+
+	// Recommended: send nothing if an adapter the program may need is missing.
+	Options: runtime.RunOptions{RequireAdapters: true},
 }
 
 func main() { app.Main() }
@@ -23,7 +26,7 @@ func main() { app.Main() }
 | --- | --- |
 | `init STORE [ARGS...]` | Calls `Provision` and `runtime.Create`. It refuses an existing store. |
 | `admit STORE [ARGS...]` | Calls `Input` and `Store.AdmitInput`. A refused input is an error that wraps `host.ErrRejected`. Redelivering the same transport ID and content does not start a second job. Offered only when `Input` is set. |
-| `run [--events text\|json] STORE [ARGS...]` | Calls `Adapters`, opens the store and runs until no supported work remains. It prints steps, dispatched work, open runs and calls that ended without a known result, and `next deadline 2026-12-24 09:00 UTC` when a run waits for a [deadline](deadlines.md): schedule a run at or after that time. If a committed request needs a capability that this process did not register, it says so and exits 0; the request stays unspent for a later run. `--events` (or `--events=FORMAT`) also logs each live event to `App.Events`, standard error by default, as text or JSON lines; see [watching a run](observability.md). |
+| `run [--events text\|json] STORE [ARGS...]` | Calls `Adapters`, opens the store and runs until no supported work remains. It prints steps, dispatched work, open runs and calls that ended without a known result, and `next deadline 2026-12-24 09:00 UTC` when a run waits for a [deadline](deadlines.md): schedule a run at or after that time. If it reaches a request for an adapter that this process did not register, it says so and exits 0, and the request stays unspent for a later run. It can check for that before its first call ([missing adapters](#missing-adapters)). `--events` (or `--events=FORMAT`) also logs each live event to `App.Events`, standard error by default, as text or JSON lines; see [watching a run](observability.md). |
 | `approve STORE [--run SUBJECT] [NOTE]`, `deny STORE [--run SUBJECT] [NOTE]` | Decides the tool call a run waits to have approved ([approving a call](tool-loop.md#approving-a-call)): finds it with `author.PendingToolCall` and admits `ToolCall.Decide`. With several waiting, `--run` names the run's subject. The decision takes effect on the next `run`. Offered only when `Approvals` is set. |
 | `status STORE` | Reads the store with `runtime.InspectExecution`. By default it prints each run's status, what an open run waits for (for a tool call that needs approval, the tool and its arguments), and every request that is waiting, sent without a retained result, or not yet delivered. A call sent without a retained result is in flight while a run is active and unresolved otherwise. A run that a [sub-agent](tool-loop.md#handing-a-task-to-a-sub-agent) tool or another invocation created is named after its caller and the tool (`lead/1 > research`, then `research#2` for a second call), listed after the provisioned runs, and its waiting or unresolved calls end with `(in lead/1 > research)`. A run waiting on one says `waiting for sub-agent research`. A run with a [deadline](deadlines.md) says `waiting for input approval until 2026-12-24 09:00 UTC`, or `waiting until …` for a sleep, and adds `(passed; times out at the next run)` when the time has come. |
 | `replay STORE` | Verifies retained history with `runtime.Replay`. It makes no calls. |
@@ -33,6 +36,37 @@ Each command is its own process, opens the store, and closes it before exiting. 
 To receive events in code instead, set `App.Options.Observer`. With `--events` as well, both receive every event.
 
 `Main` exits 0 on success, 2 for a usage error, 130 after an interrupt and 1 for any other error. Use `App.Execute` to run a command from your own `main` or a test.
+
+## Missing adapters
+
+A program that books a seat and then sends an email needs two adapters. If the second is missing, finding out after the booking is too late. Set `Options: runtime.RunOptions{RequireAdapters: true}` in the `App`, and before its first external call `run` checks that the adapters serve every effect that the open runs can still request. If one is missing, nothing is sent:
+
+```text
+run: steps=1 dispatched=0; waiting for an adapter this process did not register (adapter capability unavailable: no adapter "email" for effect "send_confirmation")
+```
+
+The exit status is 0, since a process with the adapter can still do the work. It is 1 when an adapter is registered but its `effects.Func` map has no function for the effect, since that is a mistake in this process. New applications should set the option, as the quickstart does. The two tutorials do not yet, because they install v0.4.0, which does not have it. It is off by default, and then nothing changes from v0.4:
+
+| | Option off (default) | Option on |
+| --- | --- | --- |
+| Adapter not registered | Sends the calls before it, then says it is waiting. Exit 0 | Sends nothing and says it is waiting. Exit 0 |
+| Adapter registered without the effect's function | Sends the calls before it, then fails. Exit 1 | Sends nothing and fails. Exit 1 |
+| Adapter missing only on a branch that the run does not take | Finishes. Exit 0 | Sends nothing and says it is waiting. Exit 0 |
+| Another error, such as a spent `MaxDispatch`, before the missing adapter is reached | Fails with that error. Exit 1 | Sends nothing and says it is waiting. Exit 0 |
+
+What counts:
+
+- **Effects a run can still reach.** Steps the run has passed do not count, so a resumed run needs only what is left. A declared effect that no remaining step requests does not count either. A step behind a comparison counts whichever way the comparison would go, because the check does not guess values.
+- **Every open run in the store,** since one `run` serves them all.
+- **Sub-agents.** Those a reachable step can start, from their first step. For helpers that a [model proposes](model-proposed-agents.md), those admitted so far; a run checks again after each admission. A template that was provisioned and is chosen by a value in the program is not checked.
+- **Workers that a supervisor can still retry,** from their first step.
+- **The new version after an [upgrade](agent-upgrades.md),** also when the upgrade commits during the run.
+
+The check reads the store and the adapter map. It calls no adapter. An `effects.Func` adapter without a function for the effect counts as missing. For any other adapter the check sees only the capability name, so an effect that it does not know is still found at its own call. Wrapping a `Func` adapter in one of your own has the same result.
+
+Leave the option off when several processes each serve some of the capabilities on purpose. A run then sends what it can and stops at the first request it has no adapter for.
+
+With the same option, `Store.Run` and `host.Run` return a `*runtime.MissingAdaptersError`, which matches `runtime.ErrCapabilityUnavailable` and lists each capability, effect and run.
 
 ## What the package does not change
 

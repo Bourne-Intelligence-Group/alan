@@ -221,6 +221,21 @@ type RunOptions struct {
 	// Adapters maps retained capability names to trusted implementations for
 	// this call. Nil registers none. Use the committed capability's exact name.
 	Adapters map[string]effects.Adapter
+	// RequireAdapters makes Run check, before its first external call, that
+	// Adapters serves every effect that the open runs can still request. If
+	// one is missing, Run sends nothing and returns a *MissingAdaptersError.
+	// Without it, a run finds out when it reaches the missing adapter, with
+	// its earlier effects already sent. Local work that needs no adapter is
+	// done either way, and Run checks again after an upgrade or an admitted
+	// template.
+	//
+	// A declared effect counts only when a step that requests it can still be
+	// reached, whichever way later comparisons go. Leave this false in a
+	// process that serves only some of the adapters on purpose. The check
+	// calls no adapter: for an effects.Func adapter it also finds effects
+	// without a function, and any other adapter counts as serving every
+	// effect of its capability.
+	RequireAdapters bool
 	// MaxSteps caps committed reductions. MaxDispatch caps charged work,
 	// including deliveries and settlements as well as external dispatch.
 	MaxSteps, MaxDispatch int
@@ -390,6 +405,14 @@ var ErrAdapterAbandoned = executor.ErrAdapterAbandoned
 // ErrCapabilityUnavailable means a committed request needs an adapter absent
 // from the current registry. Register it on a subsequent Run to continue.
 var ErrCapabilityUnavailable = executor.ErrCapabilityUnavailable
+
+// MissingAdaptersError lists the adapters that RunOptions.RequireAdapters found
+// missing. It matches ErrCapabilityUnavailable.
+type MissingAdaptersError = executor.MissingAdaptersError
+
+// MissingAdapter is one effect that an open run can still request and that no
+// registered adapter serves.
+type MissingAdapter = executor.MissingAdapter
 
 // ErrIneligible means the selected observation or continuation prerequisite
 // is currently ineligible.

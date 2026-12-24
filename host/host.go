@@ -64,7 +64,9 @@ type App struct {
 	Status func(snapshot *runtime.ExecutionSnapshot, out io.Writer) error
 	// Limits bounds the store. A zero value means runtime.DefaultLimits.
 	Limits runtime.Limits
-	// Options bounds each run. Its Adapters field is ignored. Zero MaxSteps
+	// Options bounds each run. Its Adapters field is ignored. Set its
+	// RequireAdapters field to have the run command check, before its first
+	// external call, that no adapter is missing. Zero MaxSteps
 	// and MaxDispatch default to 1000 and 64. Options.Observer, when set,
 	// receives every run's live events (package observe); the run command's
 	// --events flag adds a log observer next to it.
@@ -249,6 +251,12 @@ func (a App) run(ctx context.Context, store string, args []string, events string
 		options.Observer = both(options.Observer, log)
 	}
 	report, err := Run(ctx, store, a.limits(), options)
+	if missing := (*runtime.MissingAdaptersError)(nil); errors.As(err, &missing) &&
+		slices.ContainsFunc(missing.Missing, func(m runtime.MissingAdapter) bool { return m.Registered }) {
+		// An adapter without the function it needs is a mistake in this
+		// process, not work left for another one.
+		return err
+	}
 	if errors.Is(err, runtime.ErrCapabilityUnavailable) {
 		// The request stays committed and unattempted. A later run with the
 		// adapter registered dispatches it.

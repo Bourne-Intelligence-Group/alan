@@ -66,6 +66,8 @@ func ExampleApp() {
 			})
 			return map[string]effects.Adapter{"ledger": ledger}, nil
 		},
+		// Send nothing if an adapter the clerk may still need is missing.
+		Options: runtime.RunOptions{RequireAdapters: true},
 	}
 
 	dir, err := os.MkdirTemp("", "alan-host-")
