@@ -319,6 +319,8 @@ func TestUpgradeRules(t *testing.T) {
 			agent(hear("x"), hear("x"), tell(v("x")), tell(v("x"))), again, executor.UpgradeProtocolChanged, nil},
 		{"what an effect decides changes", agent(hear("x"), call("h", "e", "old"), await("e", "h", "r"), tell(v("r"))),
 			agent(hear("x"), call("h", "e", "new"), await("e", "h", "r"), tell(v("r"))), again, executor.UpgradeProtocolChanged, nil},
+		{"condition that decides a message changes (S2)", agent(hear("x"), author.IfEqual(v("x"), author.String("A"), nil, []author.Step{tell(author.String("extra"))}), tell(author.String("end"))),
+			agent(hear("x"), author.IfEqual(v("x"), author.String("B"), nil, []author.Step{tell(author.String("extra"))}), tell(author.String("end"))), again, executor.UpgradeProtocolChanged, nil},
 		{"past request differs", agent(call("h", "e", "old"), await("e", "h", "r"), hear("x")),
 			agent(call("h", "e", "new"), await("e", "h", "r"), hear("x")), again, executor.UpgradeHistoryDiffers, nil},
 		{"open effect declared differently", agent(call("h", "e", "q"), hear("x"), await("e", "h", "r")),

@@ -126,8 +126,9 @@ func TestSoldOutOverHTTPIsKnown(t *testing.T) {
 func TestEmailLostWithItsServiceIsUnresolved(t *testing.T) {
 	for _, dies := range []bool{true, false} {
 		t.Run(fmt.Sprintf("dies=%v", dies), func(t *testing.T) {
-			var p *fakeProviders
-			p = newProviders(t, says(200, goodBooking), func(w http.ResponseWriter, _ *http.Request) {
+			var started atomic.Pointer[fakeProviders] // the handler runs on the server's goroutines
+			p := newProviders(t, says(200, goodBooking), func(w http.ResponseWriter, _ *http.Request) {
+				p := started.Load()
 				if p.mailed.Load() > 1 {
 					says(200, goodEmail)(w, nil) // a repeat would hide the loss
 					return
@@ -142,6 +143,7 @@ func TestEmailLostWithItsServiceIsUnresolved(t *testing.T) {
 				}
 				c.Close()
 			})
+			started.Store(p)
 			expect(t, bookVia(t, p.URL), p, 1, 1, "booker/1 open", "email send_confirmation: sent with no result retained")
 		})
 	}
