@@ -203,6 +203,7 @@ type Step struct {
 	count                                         int
 	generation                                    bool // a holds a generation operand
 	matching                                      map[string]Expr
+	callers                                       []uintptr // who built the step, for errors
 }
 
 // Value freezes a literal, including a bounded list used with a declared collection.
@@ -211,45 +212,53 @@ func Value(v schema.Value) Expr { return Expr{operand: executor.Lit(v.Clone())} 
 // Append adds one element, built from values, to the declared collection
 // name. values must fit the collection's element record.
 func Append(name string, values map[string]Expr) Step {
-	return Step{kind: "append", destination: name, values: values}
+	return written(Step{kind: "append", destination: name, values: values})
 }
 
 // ForEach runs body once per element of a list, in order. bindings maps each
 // element field to the variable that receives it.
 func ForEach(collection Expr, bindings map[string]string, body ...Step) Step {
-	return Step{kind: "foreach", a: collection, bindings: bindings, yes: body}
+	return written(Step{kind: "foreach", a: collection, bindings: bindings, yes: body})
 }
 
 // Set writes value to the variable name.
-func Set(name string, value Expr) Step { return Step{kind: "set", destination: name, a: value} }
+func Set(name string, value Expr) Step {
+	return written(Step{kind: "set", destination: name, a: value})
+}
 
 // Add writes the integer sum a+b to the variable name.
-func Add(name string, a, b Expr) Step { return Step{kind: "add", destination: name, a: a, b: b} }
+func Add(name string, a, b Expr) Step {
+	return written(Step{kind: "add", destination: name, a: a, b: b})
+}
 
 // Label marks a position that a Goto may jump forward to, from the same step
 // list or one nested inside it.
-func Label(name string) Step { return Step{kind: "label", name: name} }
+func Label(name string) Step { return written(Step{kind: "label", name: name}) }
 
 // Goto may only target a later label. Repeat and ForEach provide structured repetition.
-func Goto(label string) Step { return Step{kind: "goto", name: label} }
+func Goto(label string) Step { return written(Step{kind: "goto", name: label}) }
 
 // IfEqual runs yes when a and b are equal values and no otherwise.
-func IfEqual(a, b Expr, yes, no []Step) Step { return Step{kind: "if", a: a, b: b, yes: yes, no: no} }
+func IfEqual(a, b Expr, yes, no []Step) Step {
+	return written(Step{kind: "if", a: a, b: b, yes: yes, no: no})
+}
 
 // Repeat runs body count times. Compile unrolls it, so the copies count
 // toward MaxInstructions.
-func Repeat(count int, body ...Step) Step { return Step{kind: "repeat", count: count, yes: body} }
+func Repeat(count int, body ...Step) Step {
+	return written(Step{kind: "repeat", count: count, yes: body})
+}
 
 // Success ends the run with status "succeeded".
-func Success() Step { return Step{kind: "end", name: "succeeded"} }
+func Success() Step { return written(Step{kind: "end", name: "succeeded"}) }
 
 // Failure ends the run with status "failed".
-func Failure() Step { return Step{kind: "end", name: "failed"} }
+func Failure() Step { return written(Step{kind: "end", name: "failed"}) }
 
 // Send sends values as one message on port to generation 1 of its peer.
 // values must fit the port's Send record. A local port cannot send.
 func Send(port string, values map[string]Expr) Step {
-	return Step{kind: "send", declaration: port, values: values}
+	return written(Step{kind: "send", declaration: port, values: values})
 }
 
 // SendTo sends on port to the given generation of its peer, which must be a
@@ -257,14 +266,14 @@ func Send(port string, values map[string]Expr) Step {
 // reach a worker's later generation after an accepted Retry, or to reply to
 // the generation bound from SourceGeneration.
 func SendTo(port string, generation Expr, values map[string]Expr) Step {
-	return Step{kind: "send", declaration: port, values: values, a: generation, generation: true}
+	return written(Step{kind: "send", declaration: port, values: values, a: generation, generation: true})
 }
 
 // AwaitTerminal waits for the terminal outcome of the given generation of a
 // supervised worker and binds fields of NewTerminalRecord(). A process restart is
 // not a terminal outcome: a recovered worker continues and sends none.
 func AwaitTerminal(supervision string, generation Expr, bindings map[string]string) Step {
-	return Step{kind: "await-terminal", declaration: supervision, a: generation, bindings: bindings, generation: true}
+	return written(Step{kind: "await-terminal", declaration: supervision, a: generation, bindings: bindings, generation: true})
 }
 
 // RequestLifecycle requests a declared lifecycle operation for the given
@@ -272,13 +281,13 @@ func AwaitTerminal(supervision string, generation Expr, bindings map[string]stri
 // and applies updates in the same commit, so a counter updated here is charged
 // once even if the process stops right after.
 func RequestLifecycle(request, supervision, operation string, generation Expr, updates map[string]Expr) Step {
-	return Step{kind: "request-lifecycle", destination: request, declaration: supervision, name: operation, a: generation, updates: updates, generation: true}
+	return written(Step{kind: "request-lifecycle", destination: request, declaration: supervision, name: operation, a: generation, updates: updates, generation: true})
 }
 
 // AwaitLifecycle waits for the decision on request and binds fields of
 // NewLifecycleRecord(). generation must equal the one passed to RequestLifecycle.
 func AwaitLifecycle(supervision, request string, generation Expr, bindings map[string]string) Step {
-	return Step{kind: "await-lifecycle", declaration: supervision, request: request, a: generation, bindings: bindings, generation: true}
+	return written(Step{kind: "await-lifecycle", declaration: supervision, request: request, a: generation, bindings: bindings, generation: true})
 }
 
 // Receive waits for one message (or, on a local port, one admitted input) on
@@ -286,12 +295,12 @@ func AwaitLifecycle(supervision, request string, generation Expr, bindings map[s
 // that receives it; nil binds nothing. It waits without limit; ReceiveWithin
 // has a deadline.
 func Receive(port string, bindings map[string]string) Step {
-	return Step{kind: "receive", declaration: port, bindings: bindings}
+	return written(Step{kind: "receive", declaration: port, bindings: bindings})
 }
 
 // Request stores the committed intent identity in request and applies updates atomically.
 func Request(request, effect string, values, updates map[string]Expr) Step {
-	return Step{kind: "request", destination: request, declaration: effect, values: values, updates: updates}
+	return written(Step{kind: "request", destination: request, declaration: effect, values: values, updates: updates})
 }
 
 // Await waits for the result of the request that Request stored in request
@@ -300,7 +309,7 @@ func Request(request, effect string, values, updates map[string]Expr) Step {
 // A call whose outcome is unknown keeps the run waiting here, unless an
 // operator releases it in a store created with Provision.UnknownRelease.
 func Await(effect, request string, bindings map[string]string) Step {
-	return Step{kind: "await", declaration: effect, request: request, bindings: bindings}
+	return written(Step{kind: "await", declaration: effect, request: request, bindings: bindings})
 }
 
 // Artifact owns immutable encoded bytes. Accessors return independent copies.

@@ -86,6 +86,8 @@ var publicTypes = map[string]reflect.Type{
 	"Projection":            reflect.TypeFor[Projection](),
 	"Provision":             reflect.TypeFor[Provision](),
 	"ReceiptEvidence":       reflect.TypeFor[ReceiptEvidence](),
+	"MissingAdapter":        reflect.TypeFor[MissingAdapter](),
+	"MissingAdaptersError":  reflect.TypeFor[MissingAdaptersError](),
 	"PeerAdoption":          reflect.TypeFor[PeerAdoption](),
 	"PeerAdoptionStatus":    reflect.TypeFor[PeerAdoptionStatus](),
 	"PeerEvidence":          reflect.TypeFor[PeerEvidence](),

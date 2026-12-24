@@ -262,7 +262,7 @@ var app = host.App{
 	Provision: readCase,
 	Adapters:  adapters,
 	Status:    status,
-	Options:   runtime.RunOptions{MaxSteps: 1000, MaxDispatch: 32},
+	Options:   runtime.RunOptions{MaxSteps: 1000, MaxDispatch: 32, RequireAdapters: true},
 }
 
 func main() { app.Main() }

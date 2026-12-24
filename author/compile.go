@@ -17,6 +17,8 @@ type compiler struct {
 	records  map[int]schema.Record
 	requests map[int]string
 	await    map[int]string
+	sources  [][]uintptr // who built the step of each instruction
+	building []uintptr   // who built the step being lowered
 	visits   int
 	fields   map[string]schema.Field
 	follow   bool // FollowGenerations: peer receives match any generation
@@ -47,7 +49,7 @@ func Compile(d Definition) (Artifact, error) {
 	for _, name := range keys(d.Effects) {
 		e := d.Effects[name]
 		if name == "" || e.Capability == "" {
-			return Artifact{}, fmt.Errorf("effect %q: missing capability", name)
+			return Artifact{}, fmt.Errorf("effect %q: missing capability: set Effect.Capability to the name its adapter is registered under", name)
 		}
 		input, err := e.Input.Retain()
 		if err != nil {
@@ -66,15 +68,15 @@ func Compile(d Definition) (Artifact, error) {
 	for _, name := range keys(d.Ports) {
 		p := d.Ports[name]
 		if name == "" || p.Peer == "" || p.Obligation == "" || p.Local && (p.Peer != "local" || len(p.Send) > 0) {
-			return Artifact{}, fmt.Errorf("port %q: invalid boundary", name)
+			return Artifact{}, fmt.Errorf("port %q: invalid boundary: a port needs a Peer and an Obligation, and a Local port has Peer \"local\" and no Send record", name)
 		}
 		send, err := p.Send.Retain()
 		if err != nil {
-			return Artifact{}, err
+			return Artifact{}, fmt.Errorf("port %q send: %w", name, err)
 		}
 		receive, err := p.Receive.Retain()
 		if err != nil {
-			return Artifact{}, err
+			return Artifact{}, fmt.Errorf("port %q receive: %w", name, err)
 		}
 		m.Ports[name] = executor.PortDeclaration{Peer: p.Peer, Obligation: p.Obligation, Send: send, Receive: receive, Local: p.Local}
 	}
@@ -197,13 +199,13 @@ func Compile(d Definition) (Artifact, error) {
 	for pc, label := range c.jumps {
 		target, ok := c.labels[label]
 		if !ok {
-			return Artifact{}, c.err(pc, "missing label %q", label)
+			return Artifact{}, c.err(pc, "missing label %q: a Goto reaches a Label in its own step list or in one around it", label)
 		}
 		if target <= pc {
-			return Artifact{}, c.err(pc, "unbounded backward branch to %q", label)
+			return Artifact{}, c.err(pc, "unbounded backward branch to %q: a Goto can only go to a later Label. Use Repeat or ForEach to repeat steps", label)
 		}
 		if target >= len(c.program.Code) {
-			return Artifact{}, c.err(pc, "label %q has no step", label)
+			return Artifact{}, c.err(pc, "label %q has no step after it. Add one, such as Success or Failure", label)
 		}
 		c.program.Code[pc].Target = target
 	}
@@ -227,23 +229,30 @@ func Compile(d Definition) (Artifact, error) {
 }
 func keys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
 func (c *compiler) err(pc int, format string, args ...any) error {
-	return fmt.Errorf("%s: %s", c.program.Author.Positions[pc], fmt.Sprintf(format, args...))
+	return withSource(fmt.Errorf("%s: %s", c.program.Author.Positions[pc], fmt.Sprintf(format, args...)), c.sources[pc])
 }
 func (c *compiler) append(in executor.Instruction, name string) error {
 	if len(c.program.Code) >= MaxInstructions {
-		return fmt.Errorf("instruction limit")
+		return fmt.Errorf("instruction limit: the program has more than %d instructions after Repeat is unrolled. Use ForEach over a list, or a smaller Repeat", MaxInstructions)
 	}
 	c.program.Code = append(c.program.Code, in)
 	c.program.Author.Positions = append(c.program.Author.Positions, name)
+	c.sources = append(c.sources, c.building)
 	return nil
 }
-func (c *compiler) expand(steps []Step, path string, scopes []map[string]string, depth int) error {
+func (c *compiler) expand(steps []Step, path string, scopes []map[string]string, depth int) (err error) {
+	outer := c.building
+	defer func() {
+		err = withSource(err, c.building)
+		c.building = outer
+	}()
 	if depth > MaxNesting {
-		return fmt.Errorf("nesting limit")
+		return fmt.Errorf("nesting limit: steps are nested more than %d deep", MaxNesting)
 	}
 	local := map[string]string{}
 	for _, s := range steps {
 		if s.kind == "label" {
+			c.building = s.callers
 			if err := schema.CheckIdentifier(s.name); err != nil {
 				return fmt.Errorf("%s label: %w", path, err)
 			}
@@ -254,7 +263,9 @@ func (c *compiler) expand(steps []Step, path string, scopes []map[string]string,
 		}
 	}
 	scopes = append(slices.Clone(scopes), local)
+	c.building = outer
 	for i, s := range steps {
+		c.building = s.callers
 		c.visits++
 		if c.visits > MaxInstructions*10 {
 			return fmt.Errorf("author expansion limit")
@@ -361,7 +372,7 @@ func (c *compiler) step(s Step, name string) error {
 	case "append":
 		f, ok := c.program.Author.Collections[s.destination]
 		if !ok {
-			return fmt.Errorf("%s: append needs declared collection %q", name, s.destination)
+			return fmt.Errorf("%s: append needs declared collection %q; %s", name, s.destination, undeclared(s.destination, keys(c.program.Author.Collections)))
 		}
 		in.Updates = operands(s.values)
 		c.records[pc] = f.Element
@@ -373,7 +384,7 @@ func (c *compiler) step(s Step, name string) error {
 	case "send", "receive":
 		p, ok := c.program.Author.Ports[s.declaration]
 		if !ok {
-			return fmt.Errorf("%s: unknown port %q", name, s.declaration)
+			return fmt.Errorf("%s: unknown port %q; %s", name, s.declaration, undeclared(s.declaration, keys(c.program.Author.Ports)))
 		}
 		if s.kind == "send" {
 			p.SendUsed = true
@@ -418,7 +429,7 @@ func (c *compiler) step(s Step, name string) error {
 	case "await-terminal", "request-lifecycle", "await-lifecycle":
 		d, ok := c.program.Author.Supervises[s.declaration]
 		if !ok {
-			return fmt.Errorf("%s: unknown supervision %q", name, s.declaration)
+			return fmt.Errorf("%s: unknown supervision %q; %s", name, s.declaration, undeclared(s.declaration, keys(c.program.Author.Supervises)))
 		}
 		worker, obligation := executor.Lit(executor.Text(d.Worker)), executor.Lit(executor.Text(d.Obligation))
 		switch s.kind {
@@ -462,7 +473,7 @@ func (c *compiler) step(s Step, name string) error {
 	case "invoke", "await-invocation":
 		e, ok := c.program.Author.Invocations[s.declaration]
 		if !ok {
-			return fmt.Errorf("unknown invocation %q", s.declaration)
+			return fmt.Errorf("%s: unknown invocation %q; %s", name, s.declaration, undeclared(s.declaration, keys(c.program.Author.Invocations)))
 		}
 		if e.Dynamic != s.generation {
 			return fmt.Errorf("%s: invocation %q needs InvokeTemplate and AwaitTemplate exactly when declared dynamic", name, s.declaration)
@@ -495,7 +506,7 @@ func (c *compiler) step(s Step, name string) error {
 		}
 	case "admit", "await-admission":
 		if !slices.Contains(c.program.Author.Admissions, s.declaration) {
-			return fmt.Errorf("%s: undeclared admission %q", name, s.declaration)
+			return fmt.Errorf("%s: undeclared admission %q; %s", name, s.declaration, undeclared(s.declaration, c.program.Author.Admissions))
 		}
 		obligation := executor.Lit(executor.Text(s.declaration))
 		if s.kind == "admit" {
@@ -522,11 +533,17 @@ func (c *compiler) step(s Step, name string) error {
 	case "request", "await":
 		e, ok := c.program.Author.Effects[s.declaration]
 		if !ok {
-			return fmt.Errorf("%s: unsupported effect %q", name, s.declaration)
+			if _, swapped := c.program.Author.Effects[s.request]; swapped && s.kind == "await" {
+				return fmt.Errorf("%s: unsupported effect %q: Await takes the effect first and then the request, so this is Await(%q, %q, ...)", name, s.declaration, s.request, s.declaration)
+			}
+			if _, swapped := c.program.Author.Effects[s.destination]; swapped && s.kind == "request" {
+				return fmt.Errorf("%s: unsupported effect %q: Request takes the request first and then the effect, so this is Request(%q, %q, ...)", name, s.declaration, s.declaration, s.destination)
+			}
+			return fmt.Errorf("%s: unsupported effect %q; %s", name, s.declaration, undeclared(s.declaration, keys(c.program.Author.Effects)))
 		}
 		if s.kind == "request" {
 			if s.destination == "" {
-				return fmt.Errorf("%s: request requires name", name)
+				return fmt.Errorf("%s: request requires name: the first argument is the variable that Await reads", name)
 			}
 			in.Op = "emit"
 			in.Effect = &executor.Effect{Kind: "adapter", Target: executor.Lit(executor.Text(e.Capability)), Generation: executor.Lit(executor.Int(1)), Obligation: executor.Lit(executor.Text(s.declaration)), Payload: operands(s.values)}
@@ -559,7 +576,7 @@ func (c *compiler) step(s Step, name string) error {
 // At joins a value is available only when every reachable predecessor defines it.
 func (c *compiler) validate() error {
 	if len(c.program.Code) == 0 {
-		return fmt.Errorf("missing terminal step")
+		return fmt.Errorf("missing terminal step: the definition has no steps. End every path with Success or Failure")
 	}
 	incoming := make([]map[string]string, len(c.program.Code))
 	incoming[0] = map[string]string{}
@@ -641,7 +658,7 @@ func (c *compiler) validate() error {
 				return want.Validate(v)
 			}
 			if o.Ref != "" && o.Offset == nil && want.Kind == "string" && !mField[o.Ref].fits(want) {
-				return fmt.Errorf("source string schema exceeds destination bound or enum")
+				return fmt.Errorf("source string schema exceeds destination bound or enum: %s", tooWide(mField[o.Ref], want))
 			}
 			return nil
 		}
@@ -670,7 +687,7 @@ func (c *compiler) validate() error {
 			if o.Ref != "" {
 				kind = state[o.Ref]
 				if kind == "" {
-					return "", c.err(pc, "value %q is not definitely available", o.Ref)
+					return "", c.err(pc, "value %q is not definitely available: %s", o.Ref, c.unavailable(o.Ref))
 				}
 			} else {
 				if !o.Literal.Valid() {
@@ -692,7 +709,7 @@ func (c *compiler) validate() error {
 				}
 			}
 			if o.Offset != nil && kind != "int" {
-				return "", c.err(pc, "offset requires int")
+				return "", c.err(pc, "offset requires int, and %q has type %s", o.Ref, kindText(kind))
 			}
 			return kind, nil
 		}
@@ -736,7 +753,7 @@ func (c *compiler) validate() error {
 				return s
 			}
 			if old := types[name]; old != "" && base(old) != base(kind) {
-				return c.err(pc, "value %q type changes from %s to %s", name, old, kind)
+				return c.err(pc, "value %q type changes from %s to %s. A variable keeps one type; use another name", name, kindText(old), kindText(kind))
 			}
 			types[name] = kind
 			next[name] = kind
@@ -754,7 +771,7 @@ func (c *compiler) validate() error {
 					return err
 				}
 				if kind != "int" || other != "int" {
-					return c.err(pc, "add requires int")
+					return c.err(pc, "add requires int, and this adds %s and %s", kindText(kind), kindText(other))
 				}
 				a, okA := evalConst(cstate, in.A)
 				b, okB := evalConst(cstate, in.B)
@@ -789,7 +806,7 @@ func (c *compiler) validate() error {
 			}
 			f, ok := c.fields[kind]
 			if !ok {
-				return c.err(pc, "foreach requires typed list")
+				return c.err(pc, "foreach requires typed list, and this has type %s", kindText(kind))
 			}
 			field := f
 			c.program.Code[pc].Collection = &field
@@ -842,8 +859,11 @@ func (c *compiler) validate() error {
 			for _, field := range keys(in.Bind) {
 				name := in.Bind[field]
 				bound, ok := f.Element[field]
-				if !ok || seen[name] {
-					return c.err(pc, "unknown or duplicate loop binding")
+				if !ok {
+					return c.err(pc, "unknown or duplicate loop binding: the element has no field %q; %s", field, undeclared(field, keys(f.Element)))
+				}
+				if seen[name] {
+					return c.err(pc, "unknown or duplicate loop binding: two fields are bound to %q", name)
 				}
 				seen[name] = true
 				delete(nextConst, name)
@@ -879,22 +899,22 @@ func (c *compiler) validate() error {
 				return c.err(pc, "append schema mismatch")
 			}
 			if len(in.Updates) != len(f.Element) {
-				return c.err(pc, "append fields differ")
+				return c.err(pc, "append fields differ: %s", fieldsDiffer(f.Element, in.Updates))
 			}
 			for field, o := range in.Updates {
 				want, ok := f.Element[field]
 				if !ok {
-					return c.err(pc, "unknown append field")
+					return c.err(pc, "unknown append field: %s", fieldsDiffer(f.Element, in.Updates))
 				}
 				got, err := readAs(o, want)
 				if err != nil {
 					return err
 				}
 				if got != c.kind(want) {
-					return c.err(pc, "append field type mismatch")
+					return c.err(pc, "append field type mismatch: %q must be %s, and the value is %s", field, want.Kind, kindText(got))
 				}
 				if err := checkOperand(cstate, fstate, o, want); err != nil {
-					return c.err(pc, "append field: %v", err)
+					return c.err(pc, "append field %q: %v", field, err)
 				}
 			}
 			delete(nextConst, in.Dst)
@@ -912,7 +932,7 @@ func (c *compiler) validate() error {
 				return err
 			}
 			if a != b {
-				return c.err(pc, "branch type mismatch: %s and %s", a, b)
+				return c.err(pc, "branch type mismatch: %s and %s%s", kindText(a), kindText(b), mismatchHint(in, a, b))
 			}
 		case "emit":
 			if t := in.Effect.Target; in.Effect.Kind == "invocation" && t.Literal == nil {
@@ -929,20 +949,20 @@ func (c *compiler) validate() error {
 			}
 			record := c.records[pc]
 			if len(record) != len(in.Effect.Payload) {
-				return c.err(pc, "payload fields differ from schema")
+				return c.err(pc, "payload fields differ from schema: %s", fieldsDiffer(record, in.Effect.Payload))
 			}
 			for _, name := range keys(in.Effect.Payload) {
 				o := in.Effect.Payload[name]
 				f, ok := record[name]
 				if !ok {
-					return c.err(pc, "unknown payload field %q", name)
+					return c.err(pc, "unknown payload field %q: %s", name, fieldsDiffer(record, in.Effect.Payload))
 				}
 				kind, err := readAs(o, f)
 				if err != nil {
 					return err
 				}
 				if kind != c.kind(f) {
-					return c.err(pc, "payload %q expects %s", name, f.Kind)
+					return c.err(pc, "payload %q expects %s, and the value is %s", name, f.Kind, kindText(kind))
 				}
 				if err = checkOperand(cstate, fstate, o, f); err != nil {
 					return c.err(pc, "payload %q: %v", name, err)
@@ -950,7 +970,7 @@ func (c *compiler) validate() error {
 			}
 			for _, name := range keys(in.Updates) {
 				if name == in.Dst {
-					return c.err(pc, "update conflicts with request %q", name)
+					return c.err(pc, "update conflicts with request %q: the step stores the request in that variable. Use another name", name)
 				}
 				kind, err := readAs(in.Updates[name], c.fields[state[name]])
 				if err != nil {
@@ -993,14 +1013,14 @@ func (c *compiler) validate() error {
 				o := in.Where[field]
 				f, ok := c.records[pc][field]
 				if !ok {
-					return c.err(pc, "unknown field %q in Matching", field)
+					return c.err(pc, "unknown field %q in Matching; %s", field, undeclared(field, keys(c.records[pc])))
 				}
 				kind, err := readAs(o, f)
 				if err != nil {
 					return err
 				}
 				if kind != c.kind(f) {
-					return c.err(pc, "Matching %q expects %s", field, f.Kind)
+					return c.err(pc, "Matching %q expects %s, and the value is %s", field, f.Kind, kindText(kind))
 				}
 				if err = checkOperand(cstate, fstate, o, f); err != nil {
 					return c.err(pc, "Matching %q: %v", field, err)
@@ -1020,7 +1040,7 @@ func (c *compiler) validate() error {
 					return err
 				}
 				if kind != "request:"+effect && !(kind == "string" && strings.HasPrefix(effect, "invocation:")) {
-					return c.err(pc, "await requires request for effect %q", effect)
+					return c.err(pc, "await requires request for effect %q: %s", effect, notItsRequest(in.Match.Operation.Ref, kind))
 				}
 			}
 			seen := map[string]bool{}
@@ -1031,10 +1051,10 @@ func (c *compiler) validate() error {
 					f, ok = schema.Field{Kind: "int"}, true
 				}
 				if !ok {
-					return c.err(pc, "unknown binding field %q", field)
+					return c.err(pc, "unknown binding field %q; %s", field, undeclared(field, keys(c.records[pc])))
 				}
 				if seen[name] {
-					return c.err(pc, "duplicate binding %q", name)
+					return c.err(pc, "duplicate binding %q: two fields are bound to one variable", name)
 				}
 				seen[name] = true
 				delete(nextConst, name)
@@ -1068,8 +1088,11 @@ func (c *compiler) validate() error {
 			if in.Outcome == "succeeded" {
 				for _, name := range keys(c.program.Author.Outputs.Record) {
 					want := c.program.Author.Outputs.Record[name]
+					if next[name] == "" {
+						return c.err(pc, "output %q missing or wrong type: %s", name, c.unavailable(name))
+					}
 					if next[name] != c.kind(want) {
-						return c.err(pc, "output %q missing or wrong type", name)
+						return c.err(pc, "output %q missing or wrong type: it is declared %s, and the variable is %s", name, want.Kind, kindText(next[name]))
 					}
 					if err := checkOperand(nextConst, nextField, executor.Ref(name), want); err != nil {
 						return c.err(pc, "output %q: %v", name, err)
@@ -1104,7 +1127,7 @@ func (c *compiler) validate() error {
 		}
 		for edge, target := range successors {
 			if target <= pc || target >= len(incoming) {
-				return c.err(pc, "control requires later terminal step")
+				return c.err(pc, "control requires later terminal step: a path goes on after this step and ends without Success or Failure. End every path with one of them")
 			}
 			edgeExecutable := executable[pc] && !(empty && target == pc+1)
 			// Structural-only paths cannot contribute values at an executable join.
@@ -1279,7 +1302,7 @@ func definitionHasCollections(d Definition) (bool, error) {
 	var walk func([]Step, int) (bool, error)
 	walk = func(steps []Step, depth int) (bool, error) {
 		if depth > MaxNesting {
-			return false, fmt.Errorf("nesting limit")
+			return false, fmt.Errorf("nesting limit: steps are nested more than %d deep", MaxNesting)
 		}
 		for _, s := range steps {
 			visits++

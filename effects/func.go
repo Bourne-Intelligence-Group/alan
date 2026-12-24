@@ -98,6 +98,10 @@ func FuncWith(o FuncOptions) Adapter {
 
 type funcAdapter struct{ o FuncOptions }
 
+// HasEffect reports whether the adapter has a function for an effect. The
+// runtime uses it to find a missing one before the first call of a run.
+func (a funcAdapter) HasEffect(name string) bool { return a.o.Effects[name] != nil }
+
 func (a funcAdapter) Prepare(r Request) (Prepared, error) {
 	if a.o.Protocol == "" || !utf8.ValidString(a.o.Protocol) {
 		return Prepared{}, errors.New("effects: Func adapter needs a protocol name")

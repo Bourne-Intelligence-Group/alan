@@ -54,6 +54,13 @@ func TestStrictRun(t *testing.T) {
 		})
 	}
 	a := testApp(t, &doubler{})
+	a.Options.RequireAdapters = true
+	store := filepath.Join(t.TempDir(), "s.sqlite")
+	execute(t, a, "init", store)
+	execute(t, a, "admit", store, "x")
+	if err := a.Execute(t.Context(), []string{"run", "--strict", store, "--offline"}, new(bytes.Buffer)); !errors.Is(err, host.ErrIncomplete) {
+		t.Errorf("RequireAdapters: %v", err)
+	}
 	for _, args := range [][]string{{"run", "--strict"}, {"run", "--strict", "--strict", "s"}} {
 		if err := a.Execute(t.Context(), args, new(bytes.Buffer)); !errors.Is(err, host.ErrUsage) {
 			t.Errorf("%v: %v", args, err)

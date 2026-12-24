@@ -6,6 +6,31 @@ ALAN (Agentic Lambda Abstraction Network) is a Go library for agents that can ou
 
 For a workflow with fixed steps and no model, see [Write a program without a model](docs/programs.md).
 
+## When not to use ALAN
+
+ALAN is designed for applications where external actions, uncertainty, recovery and inspectable execution history matter more than throughput or automatic completion.
+
+ALAN may not be the right choice when:
+
+- Your workflow is a short, deterministic sequence of ordinary application operations.
+- External services provide reliable idempotency and reconciliation, and conventional retry mechanisms are sufficient.
+- Interrupted workflows must complete automatically without external reconciliation or human intervention.
+- Your workload requires distributed execution across multiple active hosts or high-throughput parallel workers.
+- The cost of implementing conventional recovery logic is small relative to the complexity of adopting a separate execution model.
+
+For these workloads, ordinary Go with SQLite, DBOS, Temporal or another established workflow system may be more appropriate.
+
+ALAN is particularly useful when repeating an external action can be worse than stopping, when uncertainty must remain explicit, and when execution history must be independently inspectable. It is meant for:
+
+- external actions that are irreversible or expensive, such as a payment or a message to a customer;
+- workflows with low volume and high consequences, where recovery should be conservative: by default, a call whose outcome is unknown stops and waits instead of being sent again;
+- steps that need explicit authorization, such as a grant for each capability or a person's approval of one call;
+- a local or isolated environment, with one active process on one host.
+
+ALAN guarantees properties of its execution and retained history within its documented trust assumptions. It cannot independently establish that an external provider or adapter has reported the truth. [What each guarantee covers](#what-each-guarantee-covers)
+
+Stopping is ALAN's default, not a limit on what an application can do. In a store created with `Provision.UnknownRelease`, an application can [release the unknown call](docs/tool-loop.md#releasing-an-unknown-call) and go on, for example by looking the action up at the provider with a new call. An application that releases a call and then repeats the action can duplicate it, as it could with any other library.
+
 ## Run an agent that chooses its own tools
 
 In the [research agent](examples/research-agent/README.md), Claude answers a question from a small document collection. Each turn it proposes `search`, `read`, `note` or `finish`. The program, built with [`author.ToolLoop`](docs/tool-loop.md), checks each proposal against the declared tools and their arguments before requesting anything. An argument can be a bounded list, such as the lines of an order ([list arguments](docs/tool-loop.md#list-arguments)), a tool can return typed fields and lists beside its text ([structured results](docs/tool-loop.md#structured-results)), the tools can come from an MCP server, run locally or reached over HTTPS ([using MCP server tools](docs/mcp.md)), a tool can require a person's approval of each call, which the store keeps waiting for as long as it takes ([approving a call](docs/tool-loop.md#approving-a-call)), and a tool can be another agent that runs as a child in the same store ([sub-agents](docs/tool-loop.md#handing-a-task-to-a-sub-agent)). Refusals and denied grants go back to the model as values. Kill the process at any point and the next `run` continues from SQLite.
@@ -75,6 +100,8 @@ Edit the local `main.go` to change the agent. `program` defines its checked inpu
 ## Test an agent
 
 Package `alantest` tests an agent inside `go test` with no network or model provider. `alantest.Model` is a scripted model for a tool loop, and `alantest.CheckRestarts` runs the agent twice: straight through, and with the owner closed and reopened after every committed step. It fails the test unless both end the same way, `Replay` accepts both stores and no adapter call ran twice. Kills during an in-flight call are outside it. [Testing an agent](docs/testing.md)
+
+`author.Check` reads a compiled program and reports likely mistakes, such as a step that uses a booking's seat without checking that the booking succeeded. It is advice: it changes nothing, and a program without reports can still be wrong. A test can fail on the reports you choose. [Checking a program](docs/program-checks.md)
 
 ## A durable weather agent
 
@@ -173,9 +200,25 @@ Set `runtime.RunOptions.Observer` to see a run while it runs: each committed ste
 
 In the quickstart, the definition declares an effect named `search`, its capability `corpus`, and its input and output schemas. Provisioning derives an adapter grant in `p.Permissions` for subject `reader`, revision 1, capability `corpus` and operation/obligation `search`. Review the grants when creating the store. To withhold this authority, omit that adapter grant before calling `runtime.Create`. Bind the documents this capability needs in `p.AssetScopes`. [Capability-scoped inputs](docs/asset-scopes.md)
 
-At execution time the quickstart's `Adapters` hook returns `map[string]effects.Adapter{"corpus": lookup.New()}`, which `host` passes in `runtime.RunOptions`. To write a tool of your own, `effects.Func` turns a Go function per effect into an adapter; an error it returns leaves the call unknown unless it is `effects.Known(disposition)` ([writing a tool](docs/tool-loop.md#writing-a-tool), [calling an HTTP service](docs/http-tools.md)). For an ordinary adapter, trusted `Prepare` code validates and serializes the request without I/O. The runner checks source authority and the retained grant, reserves an attempt and applies its local dispatch gate before calling `Execute`. That method performs one context-aware operation and returns the supplied request ID and key. `author.Request` saves the original operation ID and `author.Await` selects its result. A missing registry entry leaves the committed request available for the next run without spending an attempt.
+At execution time the quickstart's `Adapters` hook returns `map[string]effects.Adapter{"corpus": lookup.New()}`, which `host` passes in `runtime.RunOptions`. To write a tool of your own, `effects.Func` turns a Go function per effect into an adapter; an error it returns leaves the call unknown unless it is `effects.Known(disposition)` ([writing a tool](docs/tool-loop.md#writing-a-tool), [calling an HTTP service](docs/http-tools.md)). For an ordinary adapter, trusted `Prepare` code validates and serializes the request without I/O. The runner checks source authority and the retained grant, reserves an attempt and applies its local dispatch gate before calling `Execute`. That method performs one context-aware operation and returns the supplied request ID and key. `author.Request` saves the original operation ID and `author.Await` selects its result. A missing registry entry leaves the committed request available for the next run without spending an attempt. With `RunOptions.RequireAdapters`, which is off by default and which the quickstart sets, a run checks before its first external call that every effect the open runs can still request has an adapter, and otherwise sends nothing ([missing adapters](docs/host.md#missing-adapters)).
 
 ## Guarantees and limits
+
+### What each guarantee covers
+
+These are separate questions, and an answer to one does not answer the next.
+
+| Question | What ALAN does | What it does not establish |
+| --- | --- | --- |
+| **Dispatch**: did the runtime call the adapter? | Calls the adapter at most once by itself for an ordinary committed request, within the fault model below. | That the adapter sent anything, or that the application asks only once: a new call after a release is a new request. |
+| **Transmission**: how many requests left the machine? | Nothing. This belongs to the adapter and its HTTP client. | That one dispatch is one request. Go's `net/http` can send a request again by itself on a reused connection, including a `POST` with an `Idempotency-Key` header, and by default it follows redirects. [`adapters/httpcall`](docs/http-tools.md) sends at most one for each call to `Do`. |
+| **External execution**: did the provider act, and how often? | Keeps the outcome unknown when no answer was retained. | Exactly-once execution, or that a call whose outcome is unknown did not happen. |
+| **Result validation**: is the answer usable? | Checks the answer's request identity and declared schema, and sets `valid`. | That a valid answer means the action succeeded in business terms, or that an invalid one means nothing happened. |
+| **History integrity**: is the retained record consistent? | Recomputes every committed decision offline. With an admission log it also detects the edits, insertions and deletions listed below. | Protection from a consistent rewrite, a rollback to an earlier copy, or a downgrade that drops the log. |
+| **External truth**: is what the provider or adapter said true? | Retains what was reported. | Whether it is true. A history that replays can contain a false report. |
+| **Settlement**: what may the program do about an unknown call? | Records an operator's [release](docs/tool-loop.md#releasing-an-unknown-call), or a [peer store's statement](docs/tool-loop.md#settling-a-send-between-two-stores) about exactly that call. | What happened, after a release: it is permission to continue, not evidence that the action did not happen. A later lookup is a separate call with its own evidence. A peer's statement is that store's own answer, which ALAN checks only for being about this call. |
+
+### Details
 
 - One active executor owns a store on a single host. With working filesystem locks, SQLite WAL and durable synchronization, a replacement process can recover committed decisions after the owner exits or is killed. Qualification exercised process interruption at specific commit boundaries. Physical power loss, storage-device failure and network filesystems are outside that fault model. The owner lock is the only exclusion between live processes. If its `.lock` file is unlinked or replaced while held, a second owner can open the store. The first owner then refuses its next write or dispatch with `ErrOwnershipLost` ([two-owner witness](internal/executor/stale_owner_test.go)). That is detection, not exclusion: a loss in the moment between the check and a commit, or an adapter call reserved before the loss, is not stopped ([technical guide, section 2.2](technical-guide.md)). For a retained program and selected observation, local reduction is deterministic. Replay checks committed decisions offline.
 - **A store is one agent's identity and memory, so do not copy it to make another.** Copies of a provisioned store share effect keys, a restored backup has forgotten later calls and can send them again, and a database copied without its WAL can lose the record of a sent call. ALAN detects none of these and cannot tell a move from a copy. [Move, copy, back up and restore a store](docs/store-operations.md)
